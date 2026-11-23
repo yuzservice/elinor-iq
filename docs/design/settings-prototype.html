@@ -1,0 +1,1502 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="dark" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پروتوتایپ تنظیمات — ELINOR IQ v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root,
+  html[data-theme="dark"],
+  html.dark {
+    color-scheme: dark;
+    --bg: #06080d;
+    --surface: #0c1017;
+    --surface-glass: rgba(12, 16, 23, 0.85);
+    --elevated: #131924;
+    --text: #f8fafc;
+    --text-secondary: #94a3b8;
+    --text-faint: #64748b;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-card: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --glass-highlight: rgba(255, 255, 255, 0.12);
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.14);
+    --accent-ink: #60a5fa;
+    --on-accent: #ffffff;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --danger: #f43f5e;
+    --hover: rgba(255, 255, 255, 0.04);
+    --stripe: rgba(255, 255, 255, 0.02);
+    --glow-1: rgba(59, 130, 246, 0.15);
+    --glow-2: rgba(16, 185, 129, 0.12);
+    --glow-3: rgba(139, 92, 246, 0.10);
+    --shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.7);
+    --delta-up: #34d399;
+    --delta-down: #f87171;
+    --delta-up-bg: rgba(16, 185, 129, 0.18);
+    --delta-down-bg: rgba(244, 63, 94, 0.18);
+    --warn-bg: rgba(245, 158, 11, 0.16);
+    --ch-online: #3b82f6;
+    --ch-sari: #10b981;
+    --ch-gorgan: #f59e0b;
+    --ch-capri: #8b5cf6;
+    --dock-bg: rgba(12, 16, 23, 0.88);
+    --dock-border: rgba(255, 255, 255, 0.12);
+    --dock-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  }
+
+  html[data-theme="light"],
+  html:not(.dark) {
+    color-scheme: light;
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --surface-glass: rgba(255, 255, 255, 0.88);
+    --elevated: #f8fafc;
+    --text: #090d16;
+    --text-secondary: #475569;
+    --text-faint: #94a3b8;
+    --border: rgba(15, 23, 42, 0.09);
+    --border-card: rgba(15, 23, 42, 0.09);
+    --border-strong: rgba(15, 23, 42, 0.16);
+    --glass-highlight: rgba(255, 255, 255, 0.98);
+    --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, 0.10);
+    --accent-ink: #1d4ed8;
+    --on-accent: #ffffff;
+    --success: #059669;
+    --warning: #d97706;
+    --danger: #e11d48;
+    --hover: rgba(15, 23, 42, 0.04);
+    --stripe: rgba(15, 23, 42, 0.02);
+    --glow-1: rgba(59, 130, 246, 0.08);
+    --glow-2: rgba(16, 185, 129, 0.06);
+    --glow-3: rgba(139, 92, 246, 0.05);
+    --shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.08);
+    --delta-up: #059669;
+    --delta-down: #e11d48;
+    --delta-up-bg: rgba(5, 150, 105, 0.12);
+    --delta-down-bg: rgba(225, 29, 72, 0.10);
+    --warn-bg: rgba(217, 119, 6, 0.12);
+    --ch-online: #2563eb;
+    --ch-sari: #059669;
+    --ch-gorgan: #d97706;
+    --ch-capri: #7c3aed;
+    --dock-bg: rgba(255, 255, 255, 0.94);
+    --dock-border: rgba(15, 23, 42, 0.12);
+    --dock-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(1100px 550px at 85% -10%, var(--glow-1), transparent 60%),
+      radial-gradient(900px 500px at 15% 105%, var(--glow-2), transparent 55%),
+      radial-gradient(700px 450px at 50% 45%, var(--glow-3), transparent 65%);
+    color: var(--text);
+    font-family: Vazirmatn, ui-sans-serif, system-ui, sans-serif;
+    font-feature-settings: "ss01", "ss02";
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), color 0.3s ease;
+  }
+
+  button, input, select { font-family: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 2px;
+  }
+
+  .tabular { font-variant-numeric: tabular-nums; }
+  .ltr { direction: ltr; unicode-bidi: isolate; text-align: left; }
+  .hidden { display: none !important; }
+
+  /* ==================== APP SHELL LAYOUT ==================== */
+  .app-shell {
+    display: flex;
+    min-height: 100vh;
+  }
+
+  /* Desktop Sidebar (matches Sidebar.tsx) */
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    width: 264px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px;
+    border-left: 1px solid var(--border);
+    background: var(--surface-glass);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    z-index: 30;
+    user-select: none;
+    transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1), padding 0.3s ease;
+  }
+  .sidebar.collapsed {
+    width: 72px;
+    padding: 10px;
+  }
+  .sidebar.collapsed .sb-hide { display: none; }
+  .sidebar.collapsed .sb-brand { flex-direction: column; gap: 8px; padding: 4px 0; border-bottom: 0; }
+  .sidebar.collapsed .nav-link { width: 40px; height: 40px; margin: 0 auto; padding: 0; justify-content: center; }
+
+  .sb-brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    background: var(--accent);
+    color: var(--on-accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 900;
+    font-size: 14px;
+    box-shadow: 0 6px 18px -4px rgba(59, 130, 246, 0.45);
+    flex-shrink: 0;
+  }
+  .brand-eyebrow {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.22em;
+    color: var(--accent);
+    line-height: 1;
+  }
+  .brand-sub {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--text);
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    line-height: 1;
+  }
+  .collapse-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 11px;
+    background: var(--elevated);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .collapse-btn:hover { color: var(--text); background: var(--hover); }
+  .sidebar.collapsed .collapse-btn svg { transform: rotate(180deg); }
+
+  .sb-nav { display: flex; flex-direction: column; gap: 4px; padding-top: 12px; }
+  .nav-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-decoration: none;
+    cursor: pointer;
+    border: 0;
+    background: transparent;
+    width: 100%;
+    transition: all 0.18s;
+  }
+  .nav-link:hover { color: var(--text); background: var(--hover); }
+  .nav-link.active {
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 700;
+    box-shadow: 0 8px 20px -6px rgba(59, 130, 246, 0.45);
+  }
+  .nav-link-inner { display: flex; align-items: center; gap: 11px; }
+  .nav-pill-live {
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.12);
+    font-family: ui-monospace, monospace;
+  }
+  .nav-pill-count {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--elevated);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+  }
+
+  .ai-widget {
+    padding: 14px;
+    border-radius: 18px;
+    background: rgba(59, 130, 246, 0.06);
+    border: 1px solid rgba(59, 130, 246, 0.2);
+  }
+  .user-card {
+    padding: 12px;
+    border-radius: 18px;
+    background: var(--elevated);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .avatar-ring {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: 2px solid var(--accent);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--text);
+    flex-shrink: 0;
+  }
+
+  /* Main Area + Mobile Header + Mobile Floating VisionOS Dock */
+  .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .mobile-header {
+    display: none;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-glass);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+  .mobile-dock-wrap {
+    display: none;
+    position: fixed;
+    bottom: 12px;
+    inset-inline: 12px;
+    z-index: 50;
+    pointer-events: none;
+    justify-content: center;
+  }
+  .floating-dock {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 384px;
+    padding: 8px 12px;
+    border-radius: 36px;
+    background: var(--dock-bg);
+    border: 1px solid var(--dock-border);
+    box-shadow: var(--dock-shadow);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+  }
+  .dock-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 6px;
+    font-size: 9.5px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: transform 0.15s, color 0.15s;
+  }
+  .dock-item.active {
+    color: var(--accent);
+    font-weight: 700;
+    transform: scale(1.06);
+  }
+
+  .page-canvas {
+    width: 100%;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 28px 32px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  @media (max-width: 1023px) {
+    .sidebar { display: none; }
+    .mobile-header { display: flex; }
+    .mobile-dock-wrap { display: flex; }
+    .page-canvas { padding: 16px 14px 112px; gap: 16px; }
+  }
+
+  /* ==================== 2026 SPATIAL GLASS BENTO CARDS ==================== */
+  .bento-card {
+    position: relative;
+    background: var(--surface);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--border-card);
+    border-radius: 26px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+  }
+  .glass-rim { box-shadow: var(--shadow), inset 0 1px 0 0 var(--glass-highlight); }
+  .bento-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 26px;
+    padding: 1px;
+    background: radial-gradient(450px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(59, 130, 246, 0.22), transparent 45%);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  .bento-card:hover::before { opacity: 1; }
+
+  .sub-box {
+    padding: 14px;
+    border-radius: 18px;
+    background: var(--elevated);
+    border: 1px solid var(--border);
+  }
+
+  /* Typography & Flex utilities */
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .col { display: flex; flex-direction: column; }
+  .between { justify-content: space-between; }
+  .page-title { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
+  .h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+  .h3 { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--text); }
+  .mut { font-size: 12.5px; color: var(--text-secondary); line-height: 1.65; }
+  .faint { font-size: 11.5px; color: var(--text-faint); }
+
+  /* Dots & Badges */
+  @keyframes pulse-glow {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.55; transform: scale(1.15); }
+  }
+  .pulse-glow { animation: pulse-glow 2.4s infinite cubic-bezier(0.4, 0, 0.6, 1); }
+
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+  .dot-up { background: var(--delta-up); box-shadow: 0 0 0 3px var(--delta-up-bg); }
+  .dot-warn { background: var(--warning); box-shadow: 0 0 0 3px var(--warn-bg); }
+  .dot-down { background: var(--delta-down); box-shadow: 0 0 0 3px var(--delta-down-bg); }
+  .dot-accent { background: var(--accent-ink); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge-up { background: var(--delta-up-bg); color: var(--delta-up); }
+  .badge-down { background: var(--delta-down-bg); color: var(--delta-down); }
+  .badge-warn { background: var(--warn-bg); color: var(--warning); }
+  .badge-accent { background: var(--accent-soft); color: var(--accent-ink); }
+  .badge-muted { background: var(--hover); color: var(--text-secondary); border: 1px solid var(--border); }
+
+  /* Pill Controls (matches ui.tsx + glass-pill) */
+  .pill-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 9999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .tabs-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px;
+    border-radius: 9999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+  }
+  @media (max-width: 720px) {
+    .tabs-wrap { border-radius: 22px; padding: 8px; }
+  }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tab {
+    min-height: 38px;
+    padding: 0 16px;
+    border-radius: 9999px;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .tab:hover { color: var(--text); background: var(--hover); }
+  .tab[aria-selected="true"] {
+    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+    color: #ffffff;
+    box-shadow: 0 4px 16px rgba(37, 99, 235, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  .btn {
+    min-height: 38px;
+    padding: 0 16px;
+    border-radius: 9999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid transparent;
+    transition: all 0.2s;
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: 0 6px 18px -6px rgba(59, 130, 246, 0.5);
+  }
+  .btn-primary:hover:not(:disabled) { opacity: 0.92; }
+  .btn-ghost {
+    background: transparent;
+    border-color: var(--border-strong);
+    color: var(--text-secondary);
+  }
+  .btn-ghost:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+  .btn-danger {
+    background: var(--delta-down-bg);
+    border-color: rgba(244, 63, 94, 0.35);
+    color: var(--delta-down);
+  }
+  .btn-sm { min-height: 32px; padding: 0 12px; font-size: 12px; }
+
+  .inp, .sel {
+    width: 100%;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 9999px;
+    border: 1px solid var(--border);
+    background: var(--elevated);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .inp:focus, .sel:focus { border-color: var(--accent-ink); }
+
+  .glass-pill {
+    min-height: 34px;
+    padding: 0 13px;
+    border-radius: 9999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .glass-pill[aria-pressed="true"] {
+    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+    border-color: rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+    font-weight: 600;
+    box-shadow: 0 4px 16px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  /* Grids */
+  .grid-sync {
+    display: grid;
+    grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .grid-sync, .grid-2 { grid-template-columns: 1fr; }
+  }
+
+  /* Key-Value rows */
+  .kv {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .kv:last-child { border-bottom: 0; padding-bottom: 0; }
+
+  /* Tables */
+  .tbl-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: right;
+    font-weight: 600;
+    font-size: 12px;
+    color: var(--text-faint);
+    padding: 10px 10px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    padding: 10px 10px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  tbody tr:nth-child(even) { background: var(--stripe); }
+  tbody tr:hover { background: var(--hover); }
+
+  .t-inp {
+    width: 100%;
+    min-width: 78px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--elevated);
+    color: var(--text);
+    font-size: 12.5px;
+    text-align: left;
+    direction: ltr;
+    font-variant-numeric: tabular-nums;
+  }
+  .t-inp.dirty {
+    border-color: var(--accent-ink);
+    background: var(--accent-soft);
+  }
+
+  /* Live Sync Hero */
+  .sync-hero {
+    padding: 20px 22px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    background: radial-gradient(110% 140% at 100% 0%, var(--accent-soft), transparent 55%), var(--surface);
+  }
+  .stat-mini {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 8px 14px;
+    border-radius: 16px;
+    background: var(--elevated);
+    border: 1px solid var(--border);
+    min-width: 105px;
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+
+  <!-- ==================== 1. DESKTOP SIDEBAR (Sidebar.tsx) ==================== -->
+  <aside class="sidebar" id="desktop-sidebar">
+    <div>
+      <!-- Brand Bar -->
+      <div class="sb-brand">
+        <div class="row" style="gap: 10px; flex-wrap: nowrap;">
+          <div class="brand-mark">E</div>
+          <div class="sb-hide">
+            <div class="brand-eyebrow">ELINOR BOUTIQUE</div>
+            <div class="brand-sub">
+              <span class="dot" style="background: var(--success);" ></span>
+              <span>هوش فروشگاهی</span>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="collapse-btn" onclick="toggleSidebar()" title="جمع کردن منو" aria-label="جمع کردن منو">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+
+      <!-- Nav Links -->
+      <nav class="sb-nav" aria-label="ناوبری اصلی">
+        <a class="nav-link" href="#demo-home" onclick="return false;">
+          <span class="nav-link-inner">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+            <span class="sb-hide">فروش</span>
+          </span>
+          <span class="nav-pill-live sb-hide">Live</span>
+        </a>
+        <a class="nav-link" href="#demo-customers" onclick="return false;">
+          <span class="nav-link-inner">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M18 14.5c2.5.4 4 2.2 4 5.5"/></svg>
+            <span class="sb-hide">مشتریان</span>
+          </span>
+          <span class="nav-pill-count sb-hide tabular">۴,۲۱۸</span>
+        </a>
+        <a class="nav-link" href="#demo-products" onclick="return false;">
+          <span class="nav-link-inner">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v9"/></svg>
+            <span class="sb-hide">محصولات</span>
+          </span>
+        </a>
+        <a class="nav-link" href="#demo-store" onclick="return false;">
+          <span class="nav-link-inner">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 9l1.5-5h15L21 9v11H3z"/><path d="M9 20v-6h6v6"/></svg>
+            <span class="sb-hide">فروشگاه</span>
+          </span>
+        </a>
+        <a class="nav-link" href="#demo-calls" onclick="return false;">
+          <span class="nav-link-inner">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3.1 5.2 2 2 0 0 1 5.1 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9.1 11a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.6 1.9z"/></svg>
+            <span class="sb-hide">مرکز تماس</span>
+          </span>
+        </a>
+        <a class="nav-link active" href="#settings" onclick="return false;">
+          <span class="nav-link-inner">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+            <span class="sb-hide">تنظیمات</span>
+          </span>
+        </a>
+      </nav>
+    </div>
+
+    <!-- Bottom Sidebar: AI Copilot + User Card -->
+    <div class="col" style="gap: 12px;">
+      <div class="ai-widget sb-hide">
+        <div class="row" style="gap: 7px; font-size: 12px; font-weight: 700; color: var(--accent);">
+          <span class="dot pulse-glow" style="background: var(--accent);"></span>
+          <span>دستیار هوشمند الینور</span>
+        </div>
+        <p class="mut" style="font-size: 11px; margin: 6px 0 0; line-height: 1.7;">
+          فروش مانتو کتی شانتون در شعبه ساری ۳۴٪ بالاتر از میانگین است...
+        </p>
+      </div>
+
+      <div class="user-card sb-hide">
+        <div class="row between" style="flex-wrap: nowrap;">
+          <div class="row" style="gap: 9px; flex-wrap: nowrap; min-width: 0;">
+            <div class="avatar-ring">RE</div>
+            <div style="min-width: 0;">
+              <div style="font-size: 12px; font-weight: 700;" id="sb-username">reza_admin</div>
+              <div class="faint" style="font-size: 10px;" id="sb-role">سوپر ادمین</div>
+            </div>
+          </div>
+          <button type="button" class="collapse-btn" style="width: 28px; height: 28px; border: 0; background: transparent;" title="خروج از حساب">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+          </button>
+        </div>
+        <div class="row between" style="padding-top: 8px; border-top: 1px solid var(--border);">
+          <span class="faint" style="font-size: 10.5px;">پوسته ظاهری:</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="sb-theme-btn" onclick="toggleTheme()" style="min-height: 28px; padding: 0 10px; font-size: 11px; border-radius: 10px;">🌙 تیره</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ==================== 2. MAIN CONTENT COLUMN ==================== -->
+  <div class="main-col">
+
+    <!-- Mobile Top Header (AppShell.tsx) -->
+    <header class="mobile-header">
+      <div class="row" style="gap: 8px;">
+        <div class="brand-mark" style="width: 28px; height: 28px; font-size: 12px; border-radius: 10px;">E</div>
+        <div>
+          <div class="brand-eyebrow" style="font-size: 9px; letter-spacing: 0.14em;">ELINOR BOUTIQUE</div>
+          <div style="font-size: 12px; font-weight: 800; line-height: 1.2;">هوش فروش</div>
+        </div>
+      </div>
+      <div class="row" style="gap: 8px;">
+        <button type="button" class="collapse-btn" id="mob-theme-btn" onclick="toggleTheme()" aria-label="تغییر تم">☀️</button>
+        <div class="avatar-ring" style="width: 28px; height: 28px; border-radius: 10px; border-width: 1px; background: var(--accent-soft); color: var(--accent); font-size: 10px;">RE</div>
+      </div>
+    </header>
+
+    <!-- Page Content Canvas -->
+    <div class="page-canvas">
+
+      <!-- Page Header + Role/Sync Status Pills -->
+      <header class="row between">
+        <div class="col" style="gap: 4px;">
+          <h1 class="page-title">تنظیمات</h1>
+          <span class="mut">پروتوتایپ هم‌راستا با سبک Spatial Glass Bento، سایدبار و داک موبایل</span>
+        </div>
+        <div class="row">
+          <div class="pill-bar">
+            <span class="dot dot-up" id="hdr-api-dot"></span>
+            <span id="hdr-sync-text">آخرین همگام‌سازی: ۱۲ دقیقه پیش</span>
+          </div>
+          <div class="pill-bar" style="padding: 3px 6px;">
+            <span class="faint" style="padding-inline: 6px;">نقش نمایش:</span>
+            <button type="button" class="btn btn-sm btn-primary" id="role-super" onclick="setRole('super_admin')">سوپر ادمین</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="role-mgr" onclick="setRole('manager')">مدیر</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Segmented Pill Tabs -->
+      <nav class="tabs-wrap" aria-label="بخش‌های تنظیمات">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab" role="tab" aria-selected="true" data-tab="sync" onclick="switchTab('sync')">
+            همگام‌سازی و API
+            <span class="badge badge-up">متصل</span>
+          </button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="targets" onclick="switchTab('targets')">
+            تارگت‌های فروش
+          </button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="admins" onclick="switchTab('admins')" id="tab-btn-admins">
+            ادمین‌ها و دسترسی
+            <span class="badge badge-muted" id="admin-count-badge">۴</span>
+          </button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="account" onclick="switchTab('account')">
+            حساب کاربری و ظاهر
+          </button>
+        </div>
+        <span class="faint" style="padding-inline: 12px;" id="nav-hint">مدیریت کامل سامانه</span>
+      </nav>
+
+      <!-- ==================== TAB 1: SYNC & API ==================== -->
+      <main id="panel-sync" class="col" style="gap: 16px;">
+
+        <!-- Live Sync Hero Bento Card -->
+        <section class="bento-card glass-rim sync-hero" aria-label="وضعیت زنده همگام‌سازی">
+          <div class="col" style="gap: 6px;">
+            <div class="row" style="gap: 8px;">
+              <span class="dot dot-up" id="job-dot"></span>
+              <h2 class="h2" id="job-title">همگام‌سازی ساعتی آماده است</h2>
+              <span class="badge badge-up" id="job-badge">موفق</span>
+            </div>
+            <span class="mut">بازه فعال: ۱۴۰۵/۰۹/۰۶ تا ۱۴۰۵/۰۹/۰۸ · زمان‌بند ساعتی روشن</span>
+          </div>
+
+          <div class="row" style="gap: 8px;">
+            <div class="stat-mini">
+              <span class="faint">فروش ذخیره‌شده</span>
+              <strong class="tabular" style="font-size: 15px;" id="stat-sales">۴۸۲</strong>
+            </div>
+            <div class="stat-mini">
+              <span class="faint">درخواست API</span>
+              <strong class="tabular" style="font-size: 15px;" id="stat-reqs">۳۴</strong>
+            </div>
+            <div class="stat-mini">
+              <span class="faint">روزهای ردشده</span>
+              <strong class="tabular" style="font-size: 15px;">۲۹</strong>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-sync-now" onclick="simulateSync()">همگام‌سازی اکنون</button>
+            <button type="button" class="btn btn-danger hidden" id="btn-sync-stop" onclick="stopSimSync()">توقف</button>
+          </div>
+        </section>
+
+        <div class="grid-sync">
+          <!-- Main: Coverage & Range Sync -->
+          <section class="bento-card glass-rim col" style="padding: 22px; gap: 16px;">
+            <div class="row between">
+              <div class="col" style="gap: 2px;">
+                <h2 class="h2">پوشش همگام‌سازی شعب</h2>
+                <span class="mut">بررسی تطبیق تعداد فروش ذخیره‌شده با API الینور در هر روز</span>
+              </div>
+              <div class="row" style="gap: 6px;">
+                <span class="badge badge-up">تأیید شده</span>
+                <span class="badge badge-down">اختلاف</span>
+                <span class="badge badge-warn">نیمه‌کاره</span>
+                <span class="badge badge-accent">باز</span>
+              </div>
+            </div>
+
+            <!-- Range & Branches Sub-box -->
+            <div class="sub-box col" style="gap: 12px;">
+              <div class="row between">
+                <div class="row" style="gap: 8px;">
+                  <span class="faint">از</span>
+                  <input type="text" class="inp ltr tabular" style="width: 124px; height: 34px;" value="1405/09/01" aria-label="از تاریخ">
+                  <span class="faint">تا</span>
+                  <input type="text" class="inp ltr tabular" style="width: 124px; height: 34px;" value="1405/09/08" aria-label="تا تاریخ">
+                </div>
+                <div class="row" role="group" aria-label="شعبه‌ها">
+                  <button type="button" class="glass-pill" aria-pressed="true" onclick="toggleChip(this)">
+                    <span class="dot" style="background: var(--ch-online);"></span>اینترنتی
+                  </button>
+                  <button type="button" class="glass-pill" aria-pressed="true" onclick="toggleChip(this)">
+                    <span class="dot" style="background: var(--ch-sari);"></span>ساری
+                  </button>
+                  <button type="button" class="glass-pill" aria-pressed="true" onclick="toggleChip(this)">
+                    <span class="dot" style="background: var(--ch-gorgan);"></span>گرگان
+                  </button>
+                  <button type="button" class="glass-pill" aria-pressed="true" onclick="toggleChip(this)">
+                    <span class="dot" style="background: var(--ch-capri);"></span>کاپری
+                  </button>
+                </div>
+              </div>
+              <div class="row between" style="padding-top: 10px; border-top: 1px solid var(--border);">
+                <div class="row">
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('وضعیت بازه انتخاب‌شده بارگیری شد.')">نمایش وضعیت این بازه</button>
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="showToast('بازگردانی به ۷ روز اخیر.')">۷ روز اخیر</button>
+                </div>
+                <div class="row">
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="simulateSync()">اجرای دوباره (Force)</button>
+                  <button type="button" class="btn btn-primary btn-sm" onclick="simulateSync()">همگام‌سازی این بازه</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="row between">
+              <h3 class="h3">هفت روز اخیر</h3>
+              <span class="mut tabular">۲۰ تأیید شده · ۱ اختلاف · ۴ باز</span>
+            </div>
+
+            <div class="tbl-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>تاریخ</th>
+                    <th><span class="row" style="gap: 6px;"><span class="dot" style="background: var(--ch-online);"></span>اینترنتی</span></th>
+                    <th><span class="row" style="gap: 6px;"><span class="dot" style="background: var(--ch-sari);"></span>ساری</span></th>
+                    <th><span class="row" style="gap: 6px;"><span class="dot" style="background: var(--ch-gorgan);"></span>گرگان</span></th>
+                    <th><span class="row" style="gap: 6px;"><span class="dot" style="background: var(--ch-capri);"></span>کاپری</span></th>
+                  </tr>
+                </thead>
+                <tbody id="coverage-tbody"></tbody>
+              </table>
+            </div>
+
+            <p class="faint" style="margin: 0; line-height: 1.75;">
+              «تأیید شده» یعنی تعداد ذخیره‌شده با تعداد سفارش‌های برگردانده‌شده از API برای همان روز و شعبه برابر است. همگام‌سازی خودکار فقط امروز و دیروز و روزهای دارای اختلاف در ۳۰ روز گذشته را می‌خواند.
+            </p>
+          </section>
+
+          <!-- Side: API Connection + Backup & System -->
+          <aside class="col" style="gap: 16px;">
+            <section class="bento-card glass-rim col" style="padding: 22px; gap: 14px;">
+              <div class="row between">
+                <h2 class="h2">اتصال API الینور</h2>
+                <span class="badge badge-up">پیکربندی شده</span>
+              </div>
+
+              <form class="col" style="gap: 11px;" onsubmit="event.preventDefault(); saveApiDemo();" id="api-form">
+                <div class="col" style="gap: 4px;">
+                  <label class="faint" for="api-url">آدرس پایه (Base URL)</label>
+                  <input id="api-url" class="inp ltr" value="https://api.elinorboutique.com/v1">
+                </div>
+                <div class="col" style="gap: 4px;">
+                  <label class="faint" for="api-user">نام کاربری API</label>
+                  <input id="api-user" class="inp ltr" value="elinor_bi_sync">
+                </div>
+                <div class="col" style="gap: 4px;">
+                  <label class="faint" for="api-pass">رمز عبور API</label>
+                  <input id="api-pass" type="password" class="inp" placeholder="رمز جدید؛ خالی یعنی رمز فعلی بماند">
+                </div>
+                <div class="row between" style="margin-top: 4px;">
+                  <button type="submit" class="btn btn-primary btn-sm">ذخیره اتصال</button>
+                  <span class="faint">رمز نمایش داده نمی‌شود</span>
+                </div>
+              </form>
+
+              <p class="mut hidden" id="api-readonly-note" style="margin: 0;">
+                تنظیم اتصال API فقط در اختیار سوپر ادمین است.
+              </p>
+            </section>
+
+            <section class="bento-card glass-rim col" style="padding: 22px; gap: 8px;">
+              <h2 class="h2">پشتیبان‌گیری و مشخصات سیستم</h2>
+              <p class="mut" style="margin: 4px 0 6px;">
+                پشتیبان روزانه دیتابیس به‌صورت خودکار روی سرور ذخیره می‌شود. بازگردانی فقط از طریق خط فرمان سرور انجام‌پذیر است.
+              </p>
+              <div class="kv"><span class="mut">محصول</span><span class="ltr tabular">ELINOR IQ v2</span></div>
+              <div class="kv"><span class="mut">پایگاه داده</span><span class="ltr tabular">PostgreSQL 16</span></div>
+              <div class="kv"><span class="mut">نرخ مجاز API</span><span class="tabular">۴۵ درخواست / دقیقه</span></div>
+            </section>
+          </aside>
+        </div>
+      </main>
+
+      <!-- ==================== TAB 2: TARGETS ==================== -->
+      <section id="panel-targets" class="bento-card glass-rim col hidden" style="padding: 22px; gap: 16px;">
+        <div class="row between">
+          <div class="col" style="gap: 3px;">
+            <h2 class="h2">تارگت‌های فروش ماهانه</h2>
+            <span class="mut">مبالغ به میلیون تومان؛ جمع کل سال به‌صورت لحظه‌ای محاسبه می‌شود.</span>
+          </div>
+          <div class="row">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="changeTargetYear(-1)">‹</button>
+            <strong class="tabular" style="min-width: 54px; text-align: center;" id="target-year">۱۴۰۵</strong>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="changeTargetYear(1)">›</button>
+          </div>
+        </div>
+
+        <div class="sub-box row between">
+          <div class="row" style="gap: 8px;">
+            <span class="mut">کپی از سال قبل +</span>
+            <input type="text" class="inp ltr tabular" id="growth-inp" value="10" style="width: 68px; height: 34px; text-align: center;">
+            <span class="mut">٪</span>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="previewGrowth()">پیش‌نمایش</button>
+          </div>
+          <div class="row" style="gap: 10px;">
+            <span class="faint" id="targets-dirty-label">همه خانه‌ها ذخیره شده</span>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-targets" disabled onclick="saveTargets()">ذخیره تغییرات</button>
+          </div>
+        </div>
+
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ماه</th>
+                <th>اینترنتی</th>
+                <th>ساری</th>
+                <th>گرگان</th>
+                <th>کاپری</th>
+                <th>جمع ماه</th>
+              </tr>
+            </thead>
+            <tbody id="targets-tbody"></tbody>
+            <tfoot id="targets-tfoot"></tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: ADMINS ==================== -->
+      <section id="panel-admins" class="col hidden" style="gap: 16px;">
+        <div class="grid-sync">
+          <!-- Users list + inline role editing -->
+          <div class="bento-card glass-rim col" style="padding: 22px; gap: 14px;">
+            <div class="row between">
+              <div class="col" style="gap: 2px;">
+                <h2 class="h2">لیست ادمین‌ها و کاربران</h2>
+                <span class="mut">نقش هر کاربر را مستقیماً تغییر دهید؛ منوهای قابل مشاهده بر اساس نقش به‌روز می‌شوند.</span>
+              </div>
+              <span class="badge badge-accent" id="admins-total">۵ کاربر</span>
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>نام کاربری</th>
+                    <th>نقش (قابل ویرایش)</th>
+                    <th>منوهای قابل مشاهده</th>
+                  </tr>
+                </thead>
+                <tbody id="admins-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Add new user -->
+          <div class="bento-card glass-rim col" style="padding: 22px; gap: 12px;">
+            <h2 class="h2">افزودن کاربر جدید</h2>
+            <p class="mut" style="margin: 0;">
+              تعیین نقش، دسترسی منوهای سایدبار و داک موبایل را مشخص می‌کند.
+            </p>
+            <form class="col" style="gap: 10px;" onsubmit="event.preventDefault(); addAdminDemo();">
+              <div class="col" style="gap: 4px;">
+                <label class="faint" for="new-user">نام کاربری</label>
+                <input id="new-user" class="inp ltr" placeholder="مثلاً sara_manager" required>
+              </div>
+              <div class="col" style="gap: 4px;">
+                <label class="faint" for="new-role">نقش</label>
+                <select id="new-role" class="sel" onchange="updateNewRolePreview()">
+                  <option value="admin">ادمین</option>
+                  <option value="manager">مدیر</option>
+                  <option value="sales_staff">کارمند فروش</option>
+                  <option value="store_staff">کارمند فروشگاه حضوری</option>
+                  <option value="sales_agent">کارشناس تماس</option>
+                  <option value="content">تیم محتوا (پالس)</option>
+                </select>
+              </div>
+              <div class="sub-box col" style="gap: 6px; padding: 10px 12px;">
+                <span class="faint">منوهای این نقش:</span>
+                <div class="row" id="new-role-menus" style="gap: 5px;"></div>
+              </div>
+              <div class="col" style="gap: 4px;">
+                <label class="faint" for="new-pass">رمز عبور (حداقل ۸ کاراکتر)</label>
+                <input id="new-pass" type="password" class="inp" placeholder="••••••••" minlength="8" required>
+              </div>
+              <div class="row between" style="margin-top: 4px;">
+                <button type="submit" class="btn btn-primary">ساخت کاربر جدید</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Simple Menu-Based Access Matrix -->
+        <div class="bento-card glass-rim col" style="padding: 22px; gap: 14px;">
+          <div class="row between">
+            <div class="col" style="gap: 2px;">
+              <h2 class="h2">سطح دسترسی منوها بر اساس نقش</h2>
+              <span class="mut">هر نقش کدام منوها را در سایدبار و منوی پایین موبایل ببیند (برای تغییر کلیک کنید)</span>
+            </div>
+            <span class="badge badge-muted">ساده · بر اساس منو</span>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr id="role-matrix-head"></tr>
+              </thead>
+              <tbody id="role-matrix-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: ACCOUNT & APPEARANCE ==================== -->
+      <section id="panel-account" class="grid-2 hidden">
+        <div class="bento-card glass-rim col" style="padding: 22px; gap: 8px;">
+          <h2 class="h2">حساب کاربری من</h2>
+          <div class="kv"><span class="mut">نام کاربری</span><span class="ltr" id="acc-username">reza_admin</span></div>
+          <div class="kv"><span class="mut">نقش</span><span class="badge badge-accent" id="acc-role">سوپر ادمین</span></div>
+          <div class="kv"><span class="mut">مدیریت پلتفرم و API</span><span id="acc-manage">فعال</span></div>
+          <div class="kv"><span class="mut">ویرایش تارگت‌ها</span><span>فعال</span></div>
+        </div>
+
+        <div class="bento-card glass-rim col" style="padding: 22px; gap: 14px;">
+          <div class="col" style="gap: 2px;">
+            <h2 class="h2">ظاهر و زمینه رنگی</h2>
+            <span class="mut">انتخاب تم نمایش پنل در این مرورگر</span>
+          </div>
+          <div class="row" role="group" aria-label="انتخاب تم">
+            <button type="button" class="glass-pill" id="theme-opt-dark" aria-pressed="true" onclick="setTheme('dark')">🌙 تیره</button>
+            <button type="button" class="glass-pill" id="theme-opt-light" aria-pressed="false" onclick="setTheme('light')">☀️ روشن</button>
+            <button type="button" class="glass-pill" id="theme-opt-sys" aria-pressed="false" onclick="setTheme('dark')">💻 پیروی از سیستم</button>
+          </div>
+        </div>
+      </section>
+
+    </div><!-- /.page-canvas -->
+  </div><!-- /.main-col -->
+
+  <!-- ==================== 3. MOBILE FLOATING VISIONOS DOCK ==================== -->
+  <div class="mobile-dock-wrap">
+    <nav class="floating-dock" aria-label="منوی پایین موبایل">
+      <a class="dock-item" href="#demo-home" onclick="return false;">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+        <span>فروش</span>
+      </a>
+      <a class="dock-item" href="#demo-customers" onclick="return false;">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6"/></svg>
+        <span>مشتریان</span>
+      </a>
+      <a class="dock-item" href="#demo-products" onclick="return false;">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v9"/></svg>
+        <span>محصولات</span>
+      </a>
+      <a class="dock-item" href="#demo-store" onclick="return false;">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 9l1.5-5h15L21 9v11H3z"/><path d="M9 20v-6h6v6"/></svg>
+        <span>فروشگاه</span>
+      </a>
+      <a class="dock-item active" href="#settings" onclick="return false;">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+        <span>تنظیمات</span>
+      </a>
+    </nav>
+  </div>
+
+</div><!-- /.app-shell -->
+
+<!-- Toast feedback -->
+<div id="toast" class="pill-bar hidden" style="position: fixed; bottom: 84px; left: 20px; z-index: 60; background: var(--elevated); border-color: var(--accent-ink); box-shadow: var(--shadow);">
+  <span class="dot dot-accent"></span>
+  <span id="toast-text"></span>
+</div>
+
+<script>
+// Interactive bento mouse-glow
+document.querySelectorAll('.bento-card').forEach(card => {
+  card.addEventListener('mousemove', e => {
+    const r = card.getBoundingClientRect();
+    card.style.setProperty('--mouse-x', (e.clientX - r.left) + 'px');
+    card.style.setProperty('--mouse-y', (e.clientY - r.top) + 'px');
+  });
+});
+
+function toggleSidebar() {
+  document.getElementById('desktop-sidebar').classList.toggle('collapsed');
+}
+
+const COVERAGE_DAYS = [
+  { date: "۱۴۰۵/۰۹/۰۸ (امروز)", branches: [
+    { sales: 142, api: null, state: "open", label: "باز" },
+    { sales: 48, api: null, state: "open", label: "باز" },
+    { sales: 31, api: null, state: "open", label: "باز" },
+    { sales: 19, api: null, state: "open", label: "باز" },
+  ]},
+  { date: "۱۴۰۵/۰۹/۰۷ (دیروز)", branches: [
+    { sales: 218, api: 218, state: "complete", label: "تأیید شده" },
+    { sales: 64, api: 64, state: "complete", label: "تأیید شده" },
+    { sales: 42, api: 45, state: "mismatch", label: "اختلاف" },
+    { sales: 27, api: 27, state: "complete", label: "تأیید شده" },
+  ]},
+  { date: "۱۴۰۵/۰۹/۰۶", branches: [
+    { sales: 195, api: 195, state: "complete", label: "تأیید شده" },
+    { sales: 59, api: 59, state: "complete", label: "تأیید شده" },
+    { sales: 38, api: 38, state: "complete", label: "تأیید شده" },
+    { sales: 24, api: 24, state: "complete", label: "تأیید شده" },
+  ]},
+  { date: "۱۴۰۵/۰۹/۰۵", branches: [
+    { sales: 204, api: 204, state: "complete", label: "تأیید شده" },
+    { sales: 71, api: 71, state: "complete", label: "تأیید شده" },
+    { sales: 41, api: 41, state: "complete", label: "تأیید شده" },
+    { sales: 29, api: 29, state: "complete", label: "تأیید شده" },
+  ]},
+  { date: "۱۴۰۵/۰۹/۰۴", branches: [
+    { sales: 188, api: 188, state: "complete", label: "تأیید شده" },
+    { sales: 53, api: 53, state: "complete", label: "تأیید شده" },
+    { sales: 35, api: 35, state: "complete", label: "تأیید شده" },
+    { sales: 22, api: 22, state: "complete", label: "تأیید شده" },
+  ]},
+];
+
+const BADGE_CLASS = {
+  complete: "badge-up",
+  mismatch: "badge-down",
+  partial: "badge-warn",
+  open: "badge-accent",
+};
+
+const toFa = (n) => Number(n).toLocaleString("fa-IR");
+
+function renderCoverage() {
+  const tb = document.getElementById("coverage-tbody");
+  tb.innerHTML = COVERAGE_DAYS.map(d => `
+    <tr>
+      <th scope="row" style="color: var(--text); font-size: 13px;">${d.date}</th>
+      ${d.branches.map(b => {
+        const count = b.api != null && b.sales !== b.api
+          ? `${toFa(b.sales)} از ${toFa(b.api)}`
+          : toFa(b.sales);
+        return `
+          <td>
+            <div class="row" style="gap: 8px;">
+              <span class="tabular" style="font-weight: 600;">${count}</span>
+              <span class="badge ${BADGE_CLASS[b.state] || 'badge-muted'}">${b.label}</span>
+            </div>
+          </td>`;
+      }).join("")}
+    </tr>
+  `).join("");
+}
+
+const MONTHS = ["فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند"];
+let targetData = [
+  [1800, 520, 410, 290], [1950, 540, 430, 310], [2100, 580, 450, 330],
+  [2000, 560, 440, 320], [2200, 610, 470, 340], [2400, 650, 500, 360],
+  [2300, 620, 480, 350], [2500, 680, 520, 380], [2700, 720, 560, 400],
+  [2600, 700, 540, 390], [2900, 780, 600, 430], [3400, 920, 710, 510],
+];
+let dirtyCells = new Set();
+let targetYear = 1405;
+
+function renderTargets() {
+  const tb = document.getElementById("targets-tbody");
+  const tf = document.getElementById("targets-tfoot");
+  const colSums = [0, 0, 0, 0];
+  tb.innerHTML = targetData.map((row, m) => {
+    let rowSum = 0;
+    const cells = row.map((val, c) => {
+      rowSum += val;
+      colSums[c] += val;
+      const key = `${m}:${c}`;
+      return `<td><input class="t-inp ${dirtyCells.has(key) ? 'dirty' : ''}" value="${val}" onchange="editTarget(${m}, ${c}, this.value)"></td>`;
+    }).join("");
+    return `<tr><th scope="row" style="color: var(--text);">${MONTHS[m]}</th>${cells}<td class="tabular" style="font-weight: 700;">${toFa(rowSum)}</td></tr>`;
+  }).join("");
+  const grand = colSums.reduce((a, b) => a + b, 0);
+  tf.innerHTML = `
+    <tr style="background: var(--elevated); font-weight: 700;">
+      <th>جمع کل</th>
+      ${colSums.map(s => `<td class="tabular">${toFa(s)}</td>`).join("")}
+      <td class="tabular" style="color: var(--accent-ink);">${toFa(grand)} م.ت</td>
+    </tr>`;
+  document.getElementById("btn-save-targets").disabled = dirtyCells.size === 0;
+  document.getElementById("targets-dirty-label").textContent = dirtyCells.size
+    ? `${toFa(dirtyCells.size)} خانه تغییر کرده`
+    : "همه خانه‌ها ذخیره شده";
+}
+
+function editTarget(m, c, val) {
+  const n = Math.max(0, Math.round(Number(val) || 0));
+  targetData[m][c] = n;
+  dirtyCells.add(`${m}:${c}`);
+  renderTargets();
+}
+
+function previewGrowth() {
+  const g = (Number(document.getElementById("growth-inp").value) || 0) / 100;
+  targetData = targetData.map((row, m) => row.map((v, c) => {
+    dirtyCells.add(`${m}:${c}`);
+    return Math.round(v * (1 + g));
+  }));
+  renderTargets();
+  showToast("پیش‌نمایش رشد روی جدول اعمال شد (هنوز ذخیره نشده).");
+}
+
+function saveTargets() {
+  const cnt = dirtyCells.size;
+  dirtyCells.clear();
+  renderTargets();
+  showToast(`${toFa(cnt)} خانه تارگت ذخیره شد.`);
+}
+
+function changeTargetYear(delta) {
+  targetYear += delta;
+  document.getElementById("target-year").textContent = toFa(targetYear);
+  dirtyCells.clear();
+  renderTargets();
+}
+
+const MENUS = [
+  { key: "home", label: "فروش" },
+  { key: "customers", label: "مشتریان" },
+  { key: "products", label: "محصولات" },
+  { key: "store", label: "فروشگاه" },
+  { key: "calls", label: "مرکز تماس" },
+  { key: "pulse", label: "پالس" },
+  { key: "settings", label: "تنظیمات" },
+];
+
+const ROLES = [
+  { key: "super_admin", label: "سوپر ادمین", locked: true },
+  { key: "admin", label: "ادمین" },
+  { key: "manager", label: "مدیر" },
+  { key: "sales_staff", label: "کارمند فروش" },
+  { key: "store_staff", label: "کارمند فروشگاه حضوری" },
+  { key: "sales_agent", label: "کارشناس تماس" },
+  { key: "content", label: "تیم محتوا" },
+];
+
+const ROLE_MENUS = {
+  super_admin: new Set(["home", "customers", "products", "store", "calls", "pulse", "settings"]),
+  admin:       new Set(["home", "customers", "products", "store", "calls", "pulse", "settings"]),
+  manager:     new Set(["home", "customers", "products", "store", "calls", "settings"]),
+  sales_staff: new Set(["home", "customers", "products", "store"]),
+  store_staff: new Set(["store"]),
+  sales_agent: new Set(["calls"]),
+  content:     new Set(["pulse"]),
+};
+
+const ADMINS = [
+  { username: "reza_admin", role: "super_admin" },
+  { username: "sara_mgr", role: "manager" },
+  { username: "nima_sales", role: "sales_staff" },
+  { username: "ali_sari", role: "store_staff" },
+  { username: "mina_call", role: "sales_agent" },
+];
+
+function menuBadgesHtml(roleKey) {
+  const allowed = ROLE_MENUS[roleKey] || new Set();
+  return MENUS.filter(m => allowed.has(m.key))
+    .map(m => `<span class="badge ${m.key === 'settings' ? 'badge-accent' : 'badge-muted'}">${m.label}</span>`)
+    .join("");
+}
+
+function renderAdmins() {
+  document.getElementById("admins-tbody").innerHTML = ADMINS.map((a, idx) => `
+    <tr>
+      <td class="ltr" style="font-weight: 600;">${a.username}</td>
+      <td>
+        <select class="sel" style="height: 32px; font-size: 12px; min-width: 155px; padding: 0 10px;" aria-label="نقش ${a.username}" onchange="changeUserRole(${idx}, this.value)">
+          ${ROLES.map(r => `<option value="${r.key}" ${a.role === r.key ? "selected" : ""}>${r.label}</option>`).join("")}
+        </select>
+      </td>
+      <td>
+        <div class="row" style="gap: 5px;">${menuBadgesHtml(a.role)}</div>
+      </td>
+    </tr>
+  `).join("");
+  document.getElementById("admin-count-badge").textContent = toFa(ADMINS.length);
+  document.getElementById("admins-total").textContent = `${toFa(ADMINS.length)} کاربر`;
+  renderRoleMatrix();
+  updateNewRolePreview();
+}
+
+function changeUserRole(idx, newRoleKey) {
+  ADMINS[idx].role = newRoleKey;
+  const roleObj = ROLES.find(r => r.key === newRoleKey);
+  renderAdmins();
+  showToast(`نقش کاربر «${ADMINS[idx].username}» به «${roleObj ? roleObj.label : newRoleKey}» تغییر یافت.`);
+}
+
+function renderRoleMatrix() {
+  document.getElementById("role-matrix-head").innerHTML =
+    `<th>نقش</th>` + MENUS.map(m => `<th style="text-align: center;">${m.label}</th>`).join("");
+  document.getElementById("role-matrix-body").innerHTML = ROLES.map(r => `
+    <tr>
+      <th scope="row" style="color: var(--text); font-size: 12.5px;">${r.label}</th>
+      ${MENUS.map(m => {
+        const on = ROLE_MENUS[r.key].has(m.key);
+        return `
+          <td style="text-align: center;">
+            <button type="button"
+              class="glass-pill"
+              style="min-height: 28px; padding: 0 10px; font-size: 11.5px; ${r.locked ? 'opacity: .65; cursor: default;' : ''}"
+              aria-pressed="${on}"
+              ${r.locked ? 'disabled title="سوپر ادمین همیشه دسترسی کامل دارد"' : `onclick="toggleRoleMenu('${r.key}', '${m.key}')"`}>
+              ${on ? "✓" : "—"}
+            </button>
+          </td>`;
+      }).join("")}
+    </tr>
+  `).join("");
+}
+
+function toggleRoleMenu(roleKey, menuKey) {
+  const set = ROLE_MENUS[roleKey];
+  if (set.has(menuKey)) set.delete(menuKey);
+  else set.add(menuKey);
+  renderAdmins();
+  const roleLabel = ROLES.find(r => r.key === roleKey)?.label || roleKey;
+  const menuLabel = MENUS.find(m => m.key === menuKey)?.label || menuKey;
+  showToast(`دسترسی منوی «${menuLabel}» برای نقش «${roleLabel}» به‌روز شد.`);
+}
+
+function updateNewRolePreview() {
+  const sel = document.getElementById("new-role");
+  if (!sel) return;
+  document.getElementById("new-role-menus").innerHTML = menuBadgesHtml(sel.value);
+}
+
+function addAdminDemo() {
+  const u = document.getElementById("new-user").value.trim();
+  const r = document.getElementById("new-role").value;
+  if (!u) return;
+  ADMINS.push({ username: u, role: r });
+  document.getElementById("new-user").value = "";
+  document.getElementById("new-pass").value = "";
+  renderAdmins();
+  const roleLabel = ROLES.find(x => x.key === r)?.label || r;
+  showToast(`کاربر «${u}» با نقش ${roleLabel} اضافه شد.`);
+}
+
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach(btn => {
+    btn.setAttribute("aria-selected", String(btn.dataset.tab === name));
+  });
+  ["sync", "targets", "admins", "account"].forEach(p => {
+    document.getElementById("panel-" + p).classList.toggle("hidden", p !== name);
+  });
+}
+
+function setRole(role) {
+  const isSuper = role === "super_admin";
+  document.getElementById("role-super").className = `btn btn-sm ${isSuper ? 'btn-primary' : 'btn-ghost'}`;
+  document.getElementById("role-mgr").className = `btn btn-sm ${!isSuper ? 'btn-primary' : 'btn-ghost'}`;
+  document.getElementById("tab-btn-admins").classList.toggle("hidden", !isSuper);
+  document.getElementById("api-form").classList.toggle("hidden", !isSuper);
+  document.getElementById("api-readonly-note").classList.toggle("hidden", isSuper);
+  document.getElementById("acc-role").textContent = isSuper ? "سوپر ادمین" : "مدیر";
+  document.getElementById("sb-role").textContent = isSuper ? "سوپر ادمین" : "مدیر";
+  document.getElementById("acc-manage").textContent = isSuper ? "فعال" : "فقط مشاهده";
+  document.getElementById("nav-hint").textContent = isSuper ? "مدیریت کامل سامانه" : "نمای مدیر (بدون دسترسی به API و ساخت ادمین)";
+  if (!isSuper && document.querySelector('.tab[aria-selected="true"]').dataset.tab === "admins") {
+    switchTab("sync");
+  }
+}
+
+function toggleChip(btn) {
+  const cur = btn.getAttribute("aria-pressed") === "true";
+  btn.setAttribute("aria-pressed", String(!cur));
+}
+
+let simTimer = null;
+function simulateSync() {
+  if (simTimer) return;
+  document.getElementById("job-dot").className = "dot dot-accent";
+  document.getElementById("job-title").textContent = "در حال همگام‌سازی سفارش‌ها و شعب...";
+  document.getElementById("job-badge").className = "badge badge-accent";
+  document.getElementById("job-badge").textContent = "در حال اجرا";
+  document.getElementById("btn-sync-now").classList.add("hidden");
+  document.getElementById("btn-sync-stop").classList.remove("hidden");
+  let reqs = 34;
+  simTimer = setInterval(() => {
+    reqs += 7;
+    document.getElementById("stat-reqs").textContent = toFa(reqs);
+    if (reqs >= 62) stopSimSync(true);
+  }, 500);
+}
+
+function stopSimSync(done = false) {
+  clearInterval(simTimer);
+  simTimer = null;
+  document.getElementById("job-dot").className = done ? "dot dot-up" : "dot dot-warn";
+  document.getElementById("job-title").textContent = done ? "همگام‌سازی کامل شد" : "همگام‌سازی توسط کاربر متوقف شد";
+  document.getElementById("job-badge").className = done ? "badge badge-up" : "badge badge-warn";
+  document.getElementById("job-badge").textContent = done ? "موفق" : "متوقف‌شده";
+  document.getElementById("btn-sync-now").classList.remove("hidden");
+  document.getElementById("btn-sync-stop").classList.add("hidden");
+  if (done) {
+    document.getElementById("hdr-sync-text").textContent = "آخرین همگام‌سازی: همین الان";
+    showToast("همگام‌سازی با موفقیت به پایان رسید.");
+  }
+}
+
+function saveApiDemo() {
+  document.getElementById("api-pass").value = "";
+  showToast("تنظیمات اتصال API ذخیره شد.");
+}
+
+function setTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  document.documentElement.classList.toggle("dark", theme === "dark");
+  document.getElementById("sb-theme-btn").textContent = theme === "dark" ? "🌙 تیره" : "☀️ روشن";
+  document.getElementById("mob-theme-btn").textContent = theme === "dark" ? "☀️" : "🌙";
+  document.getElementById("theme-opt-dark").setAttribute("aria-pressed", String(theme === "dark"));
+  document.getElementById("theme-opt-light").setAttribute("aria-pressed", String(theme === "light"));
+}
+
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute("data-theme");
+  setTheme(cur === "dark" ? "light" : "dark");
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  document.getElementById("toast-text").textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add("hidden"), 3000);
+}
+
+renderCoverage();
+renderTargets();
+renderAdmins();
+</script>
+</body>
+</html>
