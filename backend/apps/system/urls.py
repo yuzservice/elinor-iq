@@ -9,4 +9,5 @@ urlpatterns = [
     path("sync/stop/", views.stop_sync),
     path("api-config/", views.api_config),
     path("admins/", views.admins),
+    path("admins/<int:user_id>/", views.admin_detail),
 ]

@@ -286,3 +286,391 @@ export function JalaliRangePopover({ from, to, max, onApply, onClose }: {
     </div>
   );
 }
+
+const JALALI_MONTH_NAMES = [
+  "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
+  "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
+];
+
+function shiftIsoDays(iso: string, deltaDays: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays, 12, 0, 0));
+  return dt.toISOString().slice(0, 10);
+}
+
+function diffIsoDays(fromIso: string, toIso: string): number {
+  const a = Date.parse(`${fromIso}T12:00:00Z`);
+  const b = Date.parse(`${toIso}T12:00:00Z`);
+  return Math.round(Math.abs(b - a) / 86_400_000) + 1;
+}
+
+/**
+ * Professional RTL Jalali range picker with quick presets, hover range preview,
+ * month/year jump view, and Portal positioning immune to container overflow.
+ */
+export function JalaliRangeField({
+  from,
+  to,
+  onChange,
+}: {
+  from: string;
+  to: string;
+  onChange: (next: { from: string; to: string }) => void;
+}) {
+  const today = todayIso();
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"days" | "ym">("days");
+  const [draftFrom, setDraftFrom] = useState(from || today);
+  const [draftTo, setDraftTo] = useState(to || today);
+  const [pickingEnd, setPickingEnd] = useState(false);
+  const [hoverIso, setHoverIso] = useState<string | null>(null);
+  const [activePreset, setActivePreset] = useState<string>("custom");
+  const [pos, setPos] = useState({ top: 0, left: 0 });
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+
+  const initialParts = toJalaliParts(from || today) || { jy: 1405, jm: 1, jd: 1 };
+  const [cursor, setCursor] = useState({ jy: initialParts.jy, jm: initialParts.jm });
+
+  useEffect(() => {
+    if (from && to) {
+      setDraftFrom(from);
+      setDraftTo(to);
+    }
+  }, [from, to]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (triggerRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !triggerRef.current) return;
+    const updatePos = () => {
+      if (!triggerRef.current) return;
+      const rect = triggerRef.current.getBoundingClientRect();
+      const width = Math.min(460, window.innerWidth - 24);
+      const height = 360;
+      const margin = 12;
+      let left = Math.min(Math.max(margin, rect.right - width), window.innerWidth - width - margin);
+      let top = rect.bottom + 8;
+      if (top + height > window.innerHeight - margin) {
+        top = Math.max(margin, rect.top - height - 8);
+      }
+      setPos({ top, left });
+    };
+    updatePos();
+    window.addEventListener("resize", updatePos);
+    window.addEventListener("scroll", updatePos, true);
+    return () => {
+      window.removeEventListener("resize", updatePos);
+      window.removeEventListener("scroll", updatePos, true);
+    };
+  }, [open]);
+
+  const shiftMonth = (delta: number) =>
+    setCursor(({ jy, jm }) => {
+      const next = jm + delta;
+      return next < 1 ? { jy: jy - 1, jm: 12 } : next > 12 ? { jy: jy + 1, jm: 1 } : { jy, jm: next };
+    });
+
+  const applyPreset = (key: string) => {
+    const tParts = toJalaliParts(today) || { jy: 1405, jm: 1, jd: 1 };
+    let nextFrom = today;
+    let nextTo = today;
+    if (key === "yesterday") {
+      nextFrom = shiftIsoDays(today, -1);
+      nextTo = nextFrom;
+    } else if (key === "7d") {
+      nextFrom = shiftIsoDays(today, -6);
+      nextTo = today;
+    } else if (key === "30d") {
+      nextFrom = shiftIsoDays(today, -29);
+      nextTo = today;
+    } else if (key === "this_month") {
+      nextFrom = jalaliToIso(tParts.jy, tParts.jm, 1);
+      nextTo = jalaliToIso(tParts.jy, tParts.jm, jalaliMonthLength(tParts.jy, tParts.jm));
+    } else if (key === "prev_month") {
+      const pm = tParts.jm === 1 ? 12 : tParts.jm - 1;
+      const py = tParts.jm === 1 ? tParts.jy - 1 : tParts.jy;
+      nextFrom = jalaliToIso(py, pm, 1);
+      nextTo = jalaliToIso(py, pm, jalaliMonthLength(py, pm));
+    }
+    setActivePreset(key);
+    setPickingEnd(false);
+    setHoverIso(null);
+    setDraftFrom(nextFrom);
+    setDraftTo(nextTo);
+    const p = toJalaliParts(nextFrom);
+    if (p) setCursor({ jy: p.jy, jm: p.jm });
+    setMode("days");
+    onChange({ from: nextFrom, to: nextTo });
+  };
+
+  const pickDay = (iso: string) => {
+    setActivePreset("custom");
+    if (!pickingEnd) {
+      setDraftFrom(iso);
+      setDraftTo(iso);
+      setPickingEnd(true);
+      setHoverIso(iso);
+    } else {
+      const [a, b] = iso < draftFrom ? [iso, draftFrom] : [draftFrom, iso];
+      setDraftFrom(a);
+      setDraftTo(b);
+      setPickingEnd(false);
+      setHoverIso(null);
+      onChange({ from: a, to: b });
+    }
+  };
+
+  const length = jalaliMonthLength(cursor.jy, cursor.jm);
+  const offset = (new Date(`${jalaliToIso(cursor.jy, cursor.jm, 1)}T12:00:00`).getDay() + 1) % 7;
+  const endCandidate = pickingEnd && hoverIso ? hoverIso : draftTo;
+  const lo = draftFrom <= endCandidate ? draftFrom : endCandidate;
+  const hi = draftFrom <= endCandidate ? endCandidate : draftFrom;
+  const daysCount = from && to ? diffIsoDays(from, to) : 0;
+
+  const presets = [
+    { key: "today", label: "امروز" },
+    { key: "yesterday", label: "دیروز" },
+    { key: "7d", label: "۷ روز اخیر" },
+    { key: "30d", label: "۳۰ روز اخیر" },
+    { key: "this_month", label: "این ماه" },
+    { key: "prev_month", label: "ماه قبل" },
+  ];
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-expanded={open}
+        onClick={() => {
+          if (!open) {
+            setMode("days");
+            const p = toJalaliParts(from || today);
+            if (p) setCursor({ jy: p.jy, jm: p.jm });
+          }
+          setOpen((v) => !v);
+        }}
+        className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full border bg-surface px-3.5 text-[12.5px] text-ink transition-all ${
+          open ? "border-accent ring-2 ring-accent/20" : "border-line hover:border-accent/50"
+        }`}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-muted">
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <path d="M16 2v4M8 2v4M3 10h18" />
+        </svg>
+        <span className="text-[11.5px] text-faint">بازه:</span>
+        <strong className="tabular font-semibold">
+          {from && to ? `${formatJalali(from)} تا ${formatJalali(to)}` : "انتخاب بازه"}
+        </strong>
+        {daysCount > 0 ? (
+          <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent tabular">
+            {toFaDigits(daysCount)} روز
+          </span>
+        ) : null}
+      </button>
+
+      {open &&
+        createPortal(
+          <div
+            ref={popRef}
+            dir="rtl"
+            role="dialog"
+            aria-label="تقویم شمسی انتخاب بازه"
+            style={{ top: pos.top, left: pos.left, width: "min(460px, calc(100vw - 24px))" }}
+            className="fixed z-[90] flex flex-col gap-3 rounded-3xl border border-line bg-surface/95 p-4 shadow-2xl backdrop-blur-2xl"
+          >
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[118px_minmax(0,1fr)]">
+              {/* Quick Presets */}
+              <div className="flex flex-wrap gap-1 border-b border-line pb-2.5 sm:flex-col sm:border-b-0 sm:border-l sm:pb-0 sm:pl-3">
+                {presets.map((p) => (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={() => applyPreset(p.key)}
+                    className={`cursor-pointer rounded-xl border-0 px-2.5 py-1.5 text-right text-xs transition-colors ${
+                      activePreset === p.key
+                        ? "bg-accent/15 font-bold text-accent"
+                        : "bg-transparent text-muted hover:bg-hover hover:text-ink"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Calendar Body */}
+              <div className="flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(-1)}
+                    aria-label="ماه قبل"
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-line bg-elevated text-sm text-muted hover:bg-hover hover:text-ink"
+                  >
+                    ›
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode((m) => (m === "days" ? "ym" : "days"))}
+                    className="cursor-pointer rounded-full border border-transparent bg-elevated px-3 py-1 text-[13px] font-bold text-ink hover:border-accent/50"
+                  >
+                    {jalaliMonthName(cursor.jm)} {toFaDigits(cursor.jy)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(1)}
+                    aria-label="ماه بعد"
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-line bg-elevated text-sm text-muted hover:bg-hover hover:text-ink"
+                  >
+                    ‹
+                  </button>
+                </div>
+
+                {mode === "ym" ? (
+                  <div className="flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => setCursor((c) => ({ ...c, jy: c.jy - 1 }))}
+                        className="cursor-pointer rounded-full border border-line bg-transparent px-2.5 py-1 text-xs text-muted hover:bg-hover hover:text-ink"
+                      >
+                        › سال قبل
+                      </button>
+                      <strong className="tabular text-sm text-ink">{toFaDigits(cursor.jy)}</strong>
+                      <button
+                        type="button"
+                        onClick={() => setCursor((c) => ({ ...c, jy: c.jy + 1 }))}
+                        className="cursor-pointer rounded-full border border-line bg-transparent px-2.5 py-1 text-xs text-muted hover:bg-hover hover:text-ink"
+                      >
+                        سال بعد ‹
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {JALALI_MONTH_NAMES.map((name, idx) => (
+                        <button
+                          key={name}
+                          type="button"
+                          onClick={() => {
+                            setCursor((c) => ({ ...c, jm: idx + 1 }));
+                            setMode("days");
+                          }}
+                          className={`cursor-pointer rounded-xl border px-2 py-2 text-xs font-semibold transition-colors ${
+                            cursor.jm === idx + 1
+                              ? "border-accent bg-accent/15 text-accent"
+                              : "border-line bg-elevated text-muted hover:border-accent/40 hover:text-ink"
+                          }`}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <div className="mb-1 grid grid-cols-7 gap-0.5 text-center">
+                      {WEEKDAYS.map((day, idx) => (
+                        <span
+                          key={day}
+                          className={`py-1 text-[11px] font-semibold ${
+                            idx === 6 ? "text-rose opacity-80" : "text-faint"
+                          }`}
+                        >
+                          {day}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-7 gap-0.5 text-center">
+                      {Array.from({ length: offset }, (_, i) => (
+                        <span key={`b-${i}`} />
+                      ))}
+                      {Array.from({ length }, (_, i) => {
+                        const iso = jalaliToIso(cursor.jy, cursor.jm, i + 1);
+                        const wd = (offset + i) % 7;
+                        const isEdge = iso === lo || iso === hi;
+                        const inside = iso > lo && iso < hi;
+                        const isToday = iso === today;
+                        return (
+                          <button
+                            key={iso}
+                            type="button"
+                            onMouseEnter={() => pickingEnd && setHoverIso(iso)}
+                            onClick={() => pickDay(iso)}
+                            aria-label={formatJalali(iso)}
+                            aria-pressed={isEdge}
+                            className={`relative flex h-[34px] cursor-pointer items-center justify-center border text-[12.5px] tabular transition-colors ${
+                              isEdge
+                                ? "rounded-[10px] border-transparent bg-accent font-bold text-on-accent shadow-sm"
+                                : inside
+                                  ? "rounded-md border-transparent bg-accent/15 text-accent"
+                                  : `rounded-[10px] border-transparent bg-transparent hover:border-line hover:bg-hover ${
+                                      wd === 6 ? "text-rose" : "text-ink"
+                                    }`
+                            } ${isToday && !isEdge ? "!border-accent/60 font-bold" : ""}`}
+                          >
+                            {toFaDigits(i + 1)}
+                            {isToday ? (
+                              <span className="absolute bottom-1 h-1 w-1 rounded-full bg-current" />
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-line pt-2.5">
+              <span className="tabular text-[11.5px] text-faint">
+                {pickingEnd
+                  ? `شروع: ${formatJalali(draftFrom)} · پایان را انتخاب کنید`
+                  : `${formatJalali(draftFrom)} تا ${formatJalali(draftTo)}`}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const p = toJalaliParts(today);
+                    if (p) setCursor({ jy: p.jy, jm: p.jm });
+                    setMode("days");
+                  }}
+                  className="cursor-pointer rounded-full border border-line bg-transparent px-3 py-1 text-xs text-muted hover:bg-hover hover:text-ink"
+                >
+                  امروز
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPickingEnd(false);
+                    onChange({ from: draftFrom, to: draftTo });
+                    setOpen(false);
+                  }}
+                  className="cursor-pointer rounded-full border-0 bg-accent px-3.5 py-1 text-xs font-semibold text-on-accent hover:opacity-90"
+                >
+                  تأیید
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}

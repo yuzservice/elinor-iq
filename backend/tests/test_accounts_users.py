@@ -78,3 +78,27 @@ def test_admin_is_closed_to_content_and_sales_agent():
         client = APIClient()
         client.force_login(user)
         assert client.get("/admin/accounts/user/add/").status_code in (302, 403)
+
+
+@pytest.mark.django_db
+def test_super_admin_can_update_panel_user_role():
+    UserModel = get_user_model()
+    super_admin = UserModel.objects.create_superuser(username="root2", password=PASSWORD, role="super_admin")
+    target = UserModel.objects.create_user(username="staff1", password=PASSWORD, role="sales_staff")
+
+    client = APIClient()
+    client.force_authenticate(user=super_admin)
+    resp = client.patch(f"/api/system/admins/{target.id}/", {"role": "manager"}, format="json")
+    assert resp.status_code == 200
+    assert resp.json()["role"] == "manager"
+    target.refresh_from_db()
+    assert target.role == "manager"
+
+    # Self-demotion is rejected
+    self_resp = client.patch(f"/api/system/admins/{super_admin.id}/", {"role": "admin"}, format="json")
+    assert self_resp.status_code == 400
+
+    # Non-super-admin is forbidden
+    client.force_authenticate(user=target)
+    forbidden = client.patch(f"/api/system/admins/{target.id}/", {"role": "admin"}, format="json")
+    assert forbidden.status_code == 403

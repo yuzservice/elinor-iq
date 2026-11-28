@@ -21,4 +21,6 @@ export const systemService = {
   admins: () => api<{ results: PanelAdmin[] }>("/system/admins/"),
   createAdmin: (body: { username: string; password: string; role?: string }) =>
     api<PanelAdmin>("/system/admins/", { method: "POST", body: JSON.stringify(body) }),
+  updateAdmin: (id: number, body: { role?: string; password?: string }) =>
+    api<PanelAdmin>(`/system/admins/${id}/`, { method: "PATCH", body: JSON.stringify(body) }),
 };

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { JalaliDateField } from "../components/JalaliDatePicker";
-import { Button, Input, PageHeader, Panel, SectionHeader, ThemeSwitch } from "../components/ui";
+import { JalaliRangeField } from "../components/JalaliDatePicker";
+import { Badge, Button, Input, PageHeader, Select, ThemeSwitch } from "../components/ui";
 import { ErrorState, Skeleton } from "../components/Table";
 import { TargetsPanel } from "../features/home/TargetsPanel";
-import { toJalaliParts } from "../lib/dates";
+import { toFaDigits, toJalaliParts } from "../lib/dates";
 import { useApi } from "../hooks/useApi";
 import { useAuth } from "../hooks/useAuth";
 import { formatDate, formatDateTime, formatNumber } from "../lib/format";
@@ -13,11 +13,43 @@ import type { SystemStatus } from "../types";
 
 // POS sync branches: sync keeps importing every line, hidden ones too (decision 0010), so this list is not filtered.
 const STORE_BRANCHES = [
-  { id: "online", label: "اینترنتی" },
-  { id: "sari", label: "ساری" },
-  { id: "gorgan", label: "گرگان" },
-  { id: "capri", label: "کاپری" },
+  { id: "online", label: "اینترنتی", color: "var(--ch-online)" },
+  { id: "sari", label: "ساری", color: "var(--ch-sari)" },
+  { id: "gorgan", label: "گرگان", color: "var(--ch-gorgan)" },
+  { id: "capri", label: "کاپری", color: "var(--ch-capri)" },
 ];
+
+const ROLE_OPTIONS = [
+  { key: "super_admin", label: "سوپر ادمین" },
+  { key: "admin", label: "ادمین" },
+  { key: "manager", label: "مدیر" },
+  { key: "sales_staff", label: "کارمند فروش" },
+  { key: "store_staff", label: "کارمند فروشگاه حضوری" },
+  { key: "sales_agent", label: "کارشناس تماس" },
+  { key: "content", label: "تیم محتوا (پالس)" },
+];
+
+const MENU_LIST = [
+  { key: "home", label: "فروش" },
+  { key: "customers", label: "مشتریان" },
+  { key: "products", label: "محصولات" },
+  { key: "store", label: "فروشگاه" },
+  { key: "calls", label: "مرکز تماس" },
+  { key: "pulse", label: "پالس" },
+  { key: "settings", label: "تنظیمات" },
+];
+
+const ROLE_MENUS: Record<string, string[]> = {
+  super_admin: ["home", "customers", "products", "store", "calls", "pulse", "settings"],
+  admin: ["home", "customers", "products", "store", "calls", "pulse", "settings"],
+  manager: ["home", "customers", "products", "store", "calls", "settings"],
+  sales_staff: ["home", "customers", "products", "store"],
+  store_staff: ["store"],
+  sales_agent: ["calls"],
+  content: ["pulse"],
+};
+
+type SettingsTab = "sync" | "targets" | "admins" | "account";
 
 function todayIso() {
   const now = new Date();
@@ -33,9 +65,24 @@ function accountRoleLabel(role?: string) {
   if (role === "sales_agent") return "کارشناس تماس";
   if (role === "sales_staff") return "کارمند فروش";
   if (role === "store_staff") return "کارمند فروشگاه حضوری";
+  if (role === "content") return "تیم محتوا (پالس)";
   if (role === "analyst") return "تحلیلگر";
   if (role === "staff") return "کارمند";
   return role || "—";
+}
+
+function RoleMenuBadges({ role }: { role: string }) {
+  const keys = ROLE_MENUS[role] ?? [];
+  if (!keys.length) return <span className="text-xs text-faint">—</span>;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {MENU_LIST.filter((m) => keys.includes(m.key)).map((m) => (
+        <Badge key={m.key} tone={m.key === "settings" ? "accent" : "neutral"}>
+          {m.label}
+        </Badge>
+      ))}
+    </div>
+  );
 }
 
 export function SettingsPage() {
@@ -43,6 +90,10 @@ export function SettingsPage() {
   const canManage = Boolean(user?.can_manage_platform);
   const canEditTargets = ["super_admin", "admin", "manager"].includes(user?.role ?? "");
   const { data, loading, error, setData, setError } = useApi(() => systemService.status(), []);
+
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() =>
+    typeof window !== "undefined" && window.location.hash === "#targets" ? "targets" : "sync",
+  );
   const [syncing, setSyncing] = useState(false);
   const [message, setMessage] = useState("");
   const [posFrom, setPosFrom] = useState("2026-09-12");
@@ -51,17 +102,26 @@ export function SettingsPage() {
   const [coverage, setCoverage] = useState<SystemStatus["sync"]["week"] | null>(null);
   const [coverageLoading, setCoverageLoading] = useState(false);
   const [coverageError, setCoverageError] = useState("");
+
   const [apiBase, setApiBase] = useState("https://api.elinorboutique.com/v1");
   const [apiUsername, setApiUsername] = useState("");
   const [apiPassword, setApiPassword] = useState("");
   const [apiMessage, setApiMessage] = useState("");
   const [savingApi, setSavingApi] = useState(false);
+
   const [admins, setAdmins] = useState<PanelAdmin[]>([]);
+  const [adminMessage, setAdminMessage] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
   const [newUsername, setNewUsername] = useState("");
   const [newRole, setNewRole] = useState("admin");
   const [newPassword, setNewPassword] = useState("");
-  const [adminMessage, setAdminMessage] = useState("");
   const [savingAdmin, setSavingAdmin] = useState(false);
+
+  const [editingUser, setEditingUser] = useState<PanelAdmin | null>(null);
+  const [editRole, setEditRole] = useState("admin");
+  const [editPassword, setEditPassword] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
 
   useEffect(() => {
     if (!data || !canManage) return;
@@ -85,7 +145,18 @@ export function SettingsPage() {
         .catch(() => undefined);
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [setData]);
+  }, [setData, setError]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setCreateOpen(false);
+        setEditingUser(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   async function stopSync() {
     setSyncing(true);
@@ -94,8 +165,8 @@ export function SettingsPage() {
       const result = await systemService.stopSync();
       setMessage(result.message || "همگام‌سازی متوقف شد.");
       setData(await systemService.status());
-    } catch (error) {
-      setMessage(error instanceof ApiError ? error.message : "توقف همگام‌سازی انجام نشد.");
+    } catch (err) {
+      setMessage(err instanceof ApiError ? err.message : "توقف همگام‌سازی انجام نشد.");
     } finally {
       setSyncing(false);
     }
@@ -107,10 +178,9 @@ export function SettingsPage() {
     try {
       const result = await systemService.syncNow();
       setMessage(result.message || "همگام‌سازی آغاز شد. این کار ممکن است چند دقیقه طول بکشد.");
-      const next = await systemService.status();
-      setData(next);
-    } catch (error) {
-      setMessage(error instanceof ApiError ? error.message : "دریافت اطلاعات با خطا مواجه شد.");
+      setData(await systemService.status());
+    } catch (err) {
+      setMessage(err instanceof ApiError ? err.message : "دریافت اطلاعات با خطا مواجه شد.");
     } finally {
       setSyncing(false);
     }
@@ -125,8 +195,8 @@ export function SettingsPage() {
     setCoverageError("");
     try {
       setCoverage(await systemService.syncCoverage(posFrom, posTo));
-    } catch (error) {
-      setCoverageError(error instanceof ApiError ? error.message : "وضعیت این بازه دریافت نشد.");
+    } catch (err) {
+      setCoverageError(err instanceof ApiError ? err.message : "وضعیت این بازه دریافت نشد.");
     } finally {
       setCoverageLoading(false);
     }
@@ -146,12 +216,50 @@ export function SettingsPage() {
     try {
       const result = await systemService.syncPosRange({ from: posFrom, to: posTo, branches, force });
       setMessage(result.message || "همگام‌سازی فروشگاه‌ها برای این بازه آغاز شد. اگر متوقف شد، همین بازه را دوباره بزنید.");
-      const next = await systemService.status();
-      setData(next);
-    } catch (error) {
-      setMessage(error instanceof ApiError ? error.message : "همگام‌سازی این بازه انجام نشد.");
+      setData(await systemService.status());
+    } catch (err) {
+      setMessage(err instanceof ApiError ? err.message : "همگام‌سازی این بازه انجام نشد.");
     } finally {
       setSyncing(false);
+    }
+  }
+
+  async function handleCreateAdmin(event: React.FormEvent) {
+    event.preventDefault();
+    setSavingAdmin(true);
+    setAdminMessage("");
+    try {
+      await systemService.createAdmin({ username: newUsername.trim(), password: newPassword, role: newRole });
+      setNewUsername("");
+      setNewPassword("");
+      setCreateOpen(false);
+      setAdminMessage("کاربر جدید با موفقیت ساخته شد.");
+      const payload = await systemService.admins();
+      setAdmins(payload.results);
+    } catch (err) {
+      setAdminMessage(err instanceof ApiError ? err.message : "ساخت کاربر انجام نشد. نام کاربری تکراری یا رمز کوتاه است.");
+    } finally {
+      setSavingAdmin(false);
+    }
+  }
+
+  async function handleEditAdmin(event: React.FormEvent) {
+    event.preventDefault();
+    if (!editingUser) return;
+    setSavingEdit(true);
+    setEditError("");
+    try {
+      const body: { role?: string; password?: string } = { role: editRole };
+      if (editPassword.trim()) body.password = editPassword;
+      const updated = await systemService.updateAdmin(editingUser.id, body);
+      setAdmins((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+      setEditingUser(null);
+      setEditPassword("");
+      setAdminMessage(`تغییرات کاربر «${updated.username}» ذخیره شد.`);
+    } catch (err) {
+      setEditError(err instanceof ApiError ? err.message : "ذخیره تغییرات انجام نشد.");
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -167,279 +275,601 @@ export function SettingsPage() {
     );
   }
 
+  const tabs: { key: SettingsTab; label: string; badge?: string }[] = [
+    { key: "sync", label: "همگام‌سازی و API", badge: data.api.configured ? "متصل" : "تنظیم نشده" },
+    ...(canEditTargets ? [{ key: "targets" as const, label: "تارگت‌های فروش" }] : []),
+    ...(canManage ? [{ key: "admins" as const, label: "ادمین‌ها و دسترسی", badge: toFaDigits(admins.length) }] : []),
+    { key: "account", label: "حساب کاربری و ظاهر" },
+  ];
+
   return (
-    <div className="max-w-3xl space-y-6">
-      <PageHeader title="تنظیمات" description="حساب داخلی، ظاهر، اتصال API و وضعیت همگام‌سازی." />
-
-      {canEditTargets ? <TargetsPanel initialYear={toJalaliParts(new Date())?.jy ?? 1405} /> : null}
-
-      <Panel>
-        <SectionHeader title="ظاهر" />
-        <div className="flex items-center justify-between py-2">
-          <div>
-            <div className="text-sm">زمینه رنگی</div>
-            <div className="mt-1 text-xs text-faint">روشن، تیره یا پیروی از سیستم</div>
+    <div className="space-y-5">
+      <PageHeader
+        title="تنظیمات"
+        description="مدیریت همگام‌سازی، اتصال API، تارگت‌های فروش، دسترسی کاربران و ظاهر پنل."
+        actions={
+          <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs text-muted shadow-soft">
+            <span className={`h-2 w-2 rounded-full ${data.sync.running ? "bg-accent pulse-glow" : "bg-sage"}`} />
+            <span>آخرین همگام‌سازی: {formatDateTime(data.sync.last_success_at)}</span>
           </div>
-          <ThemeSwitch />
+        }
+      />
+
+      {/* Segmented Pill Tabs */}
+      <nav
+        aria-label="بخش‌های تنظیمات"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-line bg-surface p-1.5 shadow-soft sm:rounded-full"
+      >
+        <div className="flex flex-wrap gap-1" role="tablist">
+          {tabs.map((tab) => {
+            const active = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.key)}
+                className={`inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-full px-4 text-[12.5px] font-semibold transition-all ${
+                  active
+                    ? "bg-accent text-on-accent shadow-md shadow-accent/25"
+                    : "text-muted hover:bg-hover hover:text-ink"
+                }`}
+              >
+                <span>{tab.label}</span>
+                {tab.badge ? (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10.5px] tabular ${
+                      active ? "bg-white/20 text-white" : "bg-elevated text-muted"
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
         </div>
-      </Panel>
+        <span className="hidden px-3 text-[11.5px] text-faint md:inline">
+          {canManage ? "دسترسی کامل سوپر ادمین" : accountRoleLabel(user?.role)}
+        </span>
+      </nav>
 
-      <Panel>
-        <SectionHeader title="حساب کاربری" />
-        <Field label="نام کاربری" value={user?.username || "—"} />
-        <Field label="نقش" value={accountRoleLabel(user?.role)} />
-      </Panel>
+      {/* ==================== TAB 1: SYNC & API ==================== */}
+      {activeTab === "sync" ? (
+        <div className="space-y-4">
+          <SyncHeroCard
+            sync={data.sync}
+            running={data.sync.running}
+            syncing={syncing}
+            onSyncNow={syncNow}
+            onStop={stopSync}
+          />
 
-      <Panel>
-        <SectionHeader title="اتصال API الینور" />
-        <Field label="وضعیت" value={data.api.configured ? "پیکربندی شده" : "تنظیم نشده"} />
-        {canManage ? (
-          <form
-            className="mt-4 space-y-3"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              setSavingApi(true);
-              setApiMessage("");
-              try {
-                await systemService.saveApi({
-                  base_url: apiBase.trim(),
-                  username: apiUsername.trim(),
-                  password: apiPassword,
-                });
-                setApiPassword("");
-                setApiMessage("اتصال API ذخیره شد.");
-                setData(await systemService.status());
-              } catch {
-                setApiMessage("ذخیره اتصال API انجام نشد.");
-              } finally {
-                setSavingApi(false);
-              }
-            }}
-          >
-            <Input className="ltr-iso" value={apiBase} onChange={(event) => setApiBase(event.target.value)} placeholder="آدرس API" />
-            <Input className="ltr-iso" value={apiUsername} onChange={(event) => setApiUsername(event.target.value)} placeholder="نام کاربری API" />
-            <Input
-              type="password"
-              value={apiPassword}
-              onChange={(event) => setApiPassword(event.target.value)}
-              placeholder={data.api.password_set ? "رمز جدید؛ خالی یعنی رمز فعلی بماند" : "رمز API"}
-            />
-            <div className="flex items-center gap-4">
-              <Button type="submit" disabled={savingApi}>
-                {savingApi ? "در حال ذخیره..." : "ذخیره اتصال"}
-              </Button>
-              {apiMessage ? <span className="text-sm text-muted">{apiMessage}</span> : null}
-            </div>
-            <p className="text-xs text-faint">رمز API بعد از ذخیره نمایش داده نمی‌شود.</p>
-          </form>
-        ) : (
-          <p className="mt-3 text-xs text-faint">تنظیم اتصال API فقط برای سوپر ادمین است.</p>
-        )}
-      </Panel>
-
-      {canManage ? (
-        <Panel>
-          <SectionHeader title="ادمین‌ها" />
-          <p className="text-sm leading-7 text-muted">
-            ادمین لایه ۲ به فروش، مشتریان، محصولات و همگام‌سازی دسترسی دارد. ساخت ادمین و تنظیم API فقط برای سوپر ادمین است.
-          </p>
-          <div className="mt-3 divide-y divide-line">
-            {admins.map((admin) => (
-              <div key={admin.id} className="flex items-center justify-between py-2 text-sm">
-                <span className="ltr-iso">{admin.username}</span>
-                <span className="text-muted">{accountRoleLabel(admin.role)}</span>
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(300px,1fr)]">
+            {/* Coverage & Range Sync */}
+            <section className="bento-card glass-rim space-y-4 p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-[15px] font-bold text-ink">پوشش همگام‌سازی شعب</h2>
+                  <p className="mt-0.5 text-xs text-muted">بررسی تطبیق تعداد فروش ذخیره‌شده با API الینور در هر روز</p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <Badge tone="sage">تأیید شده</Badge>
+                  <Badge tone="rose">اختلاف</Badge>
+                  <Badge tone="warning">نیمه‌کاره</Badge>
+                  <Badge tone="accent">باز</Badge>
+                </div>
               </div>
-            ))}
+
+              {/* Range & Branches Toolbar */}
+              <div className="space-y-3 rounded-2xl border border-line bg-elevated p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <JalaliRangeField
+                    from={posFrom}
+                    to={posTo}
+                    onChange={({ from, to }) => {
+                      setPosFrom(from);
+                      setPosTo(to);
+                    }}
+                  />
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="شعبه‌های همگام‌سازی">
+                    {STORE_BRANCHES.map((branch) => {
+                      const active = branches.includes(branch.id);
+                      return (
+                        <button
+                          key={branch.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            setBranches((current) =>
+                              current.includes(branch.id)
+                                ? current.filter((id) => id !== branch.id)
+                                : [...current, branch.id],
+                            )
+                          }
+                          className={`glass-pill inline-flex min-h-[34px] cursor-pointer items-center gap-2 px-3 text-xs font-medium ${
+                            active ? "active" : ""
+                          }`}
+                        >
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ background: active ? "#ffffff" : branch.color }}
+                          />
+                          <span>{branch.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="ghost" onClick={showRangeStatus} disabled={coverageLoading || !posFrom || !posTo}>
+                      {coverageLoading ? "در حال خواندن وضعیت..." : "نمایش وضعیت این بازه"}
+                    </Button>
+                    {coverage ? (
+                      <Button
+                        variant="quiet"
+                        onClick={() => {
+                          setCoverage(null);
+                          setCoverageError("");
+                        }}
+                      >
+                        هفت روز اخیر
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      onClick={() => syncPosRange(true)}
+                      disabled={syncing || data.sync.running || !posFrom || !posTo}
+                    >
+                      اجرای دوباره این بازه
+                    </Button>
+                    <Button
+                      onClick={() => syncPosRange(false)}
+                      disabled={syncing || data.sync.running || !posFrom || !posTo}
+                    >
+                      {data.sync.running || syncing ? "در حال همگام‌سازی..." : "همگام‌سازی این بازه"}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              {message ? <p className="text-xs text-muted">{message}</p> : null}
+              {coverageError ? <p className="text-xs text-rose">{coverageError}</p> : null}
+
+              <CoverageTable report={coverage ?? data.sync.week} custom={Boolean(coverage)} />
+
+              <p className="text-xs leading-6 text-faint">
+                تأیید شده یعنی تعداد ذخیره‌شده با تعداد سفارش‌هایی که API برای همان روز و شعبه برگردانده برابر است. همگام‌سازی خودکار فقط امروز و دیروز را می‌خواند. اگر در یک ماه گذشته روزی غیر از تأیید شده باشد — اختلاف، نیمه‌کاره یا خوانده‌نشده — همان روز هم دوباره خوانده می‌شود. روزهای قدیمی‌تر فقط با همگام‌سازی دستی همان تاریخ به‌روز می‌شوند.
+              </p>
+            </section>
+
+            {/* Right Column: API Connection + Backup & System */}
+            <aside className="space-y-4">
+              <section className="bento-card glass-rim space-y-3 p-5 sm:p-6">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[15px] font-bold text-ink">اتصال API الینور</h2>
+                  <Badge tone={data.api.configured ? "sage" : "warning"}>
+                    {data.api.configured ? "پیکربندی شده" : "تنظیم نشده"}
+                  </Badge>
+                </div>
+                {canManage ? (
+                  <form
+                    className="space-y-3"
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      setSavingApi(true);
+                      setApiMessage("");
+                      try {
+                        await systemService.saveApi({
+                          base_url: apiBase.trim(),
+                          username: apiUsername.trim(),
+                          password: apiPassword,
+                        });
+                        setApiPassword("");
+                        setApiMessage("اتصال API ذخیره شد.");
+                        setData(await systemService.status());
+                      } catch {
+                        setApiMessage("ذخیره اتصال API انجام نشد.");
+                      } finally {
+                        setSavingApi(false);
+                      }
+                    }}
+                  >
+                    <Input className="ltr-iso" value={apiBase} onChange={(e) => setApiBase(e.target.value)} placeholder="آدرس API" />
+                    <Input className="ltr-iso" value={apiUsername} onChange={(e) => setApiUsername(e.target.value)} placeholder="نام کاربری API" />
+                    <Input
+                      type="password"
+                      value={apiPassword}
+                      onChange={(e) => setApiPassword(e.target.value)}
+                      placeholder={data.api.password_set ? "رمز جدید؛ خالی یعنی رمز فعلی بماند" : "رمز API"}
+                    />
+                    <div className="flex items-center justify-between gap-3">
+                      <Button type="submit" disabled={savingApi}>
+                        {savingApi ? "در حال ذخیره..." : "ذخیره اتصال"}
+                      </Button>
+                      <span className="text-[11px] text-faint">رمز نمایش داده نمی‌شود</span>
+                    </div>
+                    {apiMessage ? <p className="text-xs text-muted">{apiMessage}</p> : null}
+                  </form>
+                ) : (
+                  <p className="text-xs text-faint">تنظیم اتصال API فقط برای سوپر ادمین است.</p>
+                )}
+              </section>
+
+              <section className="bento-card glass-rim space-y-2 p-5 sm:p-6">
+                <h2 className="text-[15px] font-bold text-ink">پشتیبان‌گیری و مشخصات سیستم</h2>
+                <p className="text-xs leading-6 text-muted">{data.backup.note}</p>
+                <div className="pt-1">
+                  <Field label="محصول" value="ELINOR IQ v2" ltr />
+                  <Field label="پایگاه داده" value="PostgreSQL 16" ltr />
+                  <Field label="نرخ مجاز API" value="۴۵ درخواست / دقیقه" />
+                </div>
+              </section>
+            </aside>
           </div>
-          <form
-            className="mt-4 space-y-3"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              setSavingAdmin(true);
-              setAdminMessage("");
-              try {
-                await systemService.createAdmin({ username: newUsername.trim(), password: newPassword, role: newRole });
-                setNewUsername("");
-                setNewPassword("");
-                setAdminMessage("ادمین لایه ۲ ساخته شد.");
-                const payload = await systemService.admins();
-                setAdmins(payload.results);
-              } catch {
-                setAdminMessage("ساخت ادمین انجام نشد. نام کاربری تکراری یا رمز کوتاه است.");
-              } finally {
-                setSavingAdmin(false);
-              }
-            }}
-          >
-            <Input value={newUsername} onChange={(event) => setNewUsername(event.target.value)} placeholder="نام کاربری ادمین لایه ۲" />
-            <select
-              aria-label="نقش کاربر جدید"
-              value={newRole}
-              onChange={(event) => setNewRole(event.target.value)}
-              className="min-h-[42px] rounded-xl border border-line bg-elevated px-3 text-sm text-ink"
-            >
-              <option value="admin">ادمین</option>
-              <option value="manager">مدیر</option>
-              <option value="sales_staff">کارمند فروش</option>
-              <option value="store_staff">کارمند فروشگاه حضوری</option>
-              <option value="sales_agent">کارشناس تماس</option>
-            </select>
-            <Input
-              type="password"
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              placeholder="رمز عبور، حداقل ۸ حرف"
-            />
-            <div className="flex items-center gap-4">
-              <Button type="submit" disabled={savingAdmin}>
-                {savingAdmin ? "در حال ساخت..." : "ساخت ادمین لایه ۲"}
-              </Button>
-              {adminMessage ? <span className="text-sm text-muted">{adminMessage}</span> : null}
-            </div>
-          </form>
-        </Panel>
+        </div>
       ) : null}
 
-      <Panel>
-        <SectionHeader title="همگام‌سازی" />
-        <Field label="آخرین همگام‌سازی موفق" value={formatDateTime(data.sync.last_success_at)} />
-        <Field
-          label="بازه همگام‌سازی"
-          value={
-            data.sync.window_start
-              ? `${formatDate(data.sync.window_start)} تا ${formatDate(data.sync.window_end)}`
-              : "—"
-          }
-        />
-        <SyncJob job={data.sync.job} running={data.sync.running} stopping={syncing} onStop={stopSync} />
-        <div className="mt-6 space-y-3">
-          <div className="text-sm text-muted">بازه و شعبه؛ اینترنتی، ساری، گرگان و کاپری</div>
-          <div className="flex flex-wrap items-center gap-3">
-            <JalaliDateField value={posFrom} onChange={setPosFrom} compact />
-            <span className="text-xs text-faint">تا</span>
-            <JalaliDateField value={posTo} onChange={setPosTo} compact />
-          </div>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="شعبه‌های همگام‌سازی">
-            {STORE_BRANCHES.map((branch) => {
-              const active = branches.includes(branch.id);
-              return (
-                <button
-                  key={branch.id}
-                  type="button"
-                  aria-pressed={active}
-                  className={`min-h-11 rounded-full border px-3 py-1 text-sm ${active ? "border-ink bg-ink text-canvas" : "border-line text-muted"}`}
-                  onClick={() =>
-                    setBranches((current) =>
-                      current.includes(branch.id) ? current.filter((id) => id !== branch.id) : [...current, branch.id],
-                    )
-                  }
-                >
-                  {branch.label}
-                </button>
-              );
-            })}
-          </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <Button variant="ghost" onClick={showRangeStatus} disabled={coverageLoading || !posFrom || !posTo}>
-              {coverageLoading ? "در حال خواندن وضعیت..." : "نمایش وضعیت این بازه"}
-            </Button>
-            {coverage ? (
-              <Button variant="quiet" onClick={() => { setCoverage(null); setCoverageError(""); }}>
-                هفت روز اخیر
-              </Button>
-            ) : null}
-            <Button onClick={() => syncPosRange(false)} disabled={syncing || data.sync.running || !posFrom || !posTo}>
-              {data.sync.running || syncing ? "در حال همگام‌سازی..." : "همگام‌سازی این بازه"}
-            </Button>
+      {/* ==================== TAB 2: TARGETS ==================== */}
+      {activeTab === "targets" && canEditTargets ? (
+        <TargetsPanel initialYear={toJalaliParts(new Date())?.jy ?? 1405} />
+      ) : null}
+
+      {/* ==================== TAB 3: ADMINS (Single Box + Modals) ==================== */}
+      {activeTab === "admins" && canManage ? (
+        <section className="bento-card glass-rim space-y-4 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div>
+                <h2 className="text-[15px] font-bold text-ink">ادمین‌ها و دسترسی منوها</h2>
+                <p className="mt-0.5 text-xs text-muted">مشاهده کاربران، ویرایش نقش و سطح دسترسی منوها</p>
+              </div>
+              <Badge tone="accent">{toFaDigits(admins.length)} کاربر</Badge>
+            </div>
             <Button
-              variant="ghost"
-              onClick={() => syncPosRange(true)}
-              disabled={syncing || data.sync.running || !posFrom || !posTo}
+              onClick={() => {
+                setAdminMessage("");
+                setNewUsername("");
+                setNewPassword("");
+                setNewRole("admin");
+                setCreateOpen(true);
+              }}
             >
-              اجرای دوباره این بازه
+              + ساخت کاربر جدید
             </Button>
-            <Button onClick={syncNow} disabled={syncing || data.sync.running}>
-              همگام‌سازی اکنون
-            </Button>
-            {message ? <span className="text-sm text-muted">{message}</span> : null}
           </div>
-          {coverageError ? <p className="text-sm leading-6 text-rose">{coverageError}</p> : null}
-          <CoverageTable report={coverage ?? data.sync.week} custom={Boolean(coverage)} />
-          <p className="text-[13px] leading-6 text-muted">
-            تأیید شده یعنی تعداد ذخیره‌شده با تعداد سفارش‌هایی که API برای همان روز و شعبه برگردانده برابر است. همگام‌سازی خودکار فقط امروز و دیروز را می‌خواند. اگر در یک ماه گذشته روزی غیر از تأیید شده باشد — اختلاف، نیمه‌کاره یا خوانده‌نشده — همان روز هم دوباره خوانده می‌شود. روزهای قدیمی‌تر فقط با همگام‌سازی دستی همان تاریخ به‌روز می‌شوند.
-          </p>
+
+          {adminMessage ? <p className="text-xs text-muted">{adminMessage}</p> : null}
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[36rem] border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-line text-right text-xs text-faint">
+                  <th className="px-2 py-2.5 font-medium">نام کاربری</th>
+                  <th className="px-2 py-2.5 font-medium">نقش</th>
+                  <th className="px-2 py-2.5 font-medium">منوهای قابل مشاهده</th>
+                  <th className="px-2 py-2.5 text-left font-medium">عملیات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {admins.map((admin) => (
+                  <tr key={admin.id} className="border-b border-line/70 odd:bg-transparent even:bg-stripe">
+                    <td className="ltr-iso px-2 py-3 font-semibold text-ink">{admin.username}</td>
+                    <td className="px-2 py-3">
+                      <Badge tone="neutral">{accountRoleLabel(admin.role)}</Badge>
+                    </td>
+                    <td className="px-2 py-3">
+                      <RoleMenuBadges role={admin.role} />
+                    </td>
+                    <td className="px-2 py-3 text-left">
+                      <Button
+                        variant="ghost"
+                        className="!px-3 !py-1 !text-xs"
+                        onClick={() => {
+                          setEditingUser(admin);
+                          setEditRole(admin.role);
+                          setEditPassword("");
+                          setEditError("");
+                        }}
+                      >
+                        ویرایش
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      {/* ==================== TAB 4: ACCOUNT & APPEARANCE ==================== */}
+      {activeTab === "account" ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <section className="bento-card glass-rim space-y-2 p-5 sm:p-6">
+            <h2 className="text-[15px] font-bold text-ink">حساب کاربری</h2>
+            <Field label="نام کاربری" value={user?.username || "—"} ltr />
+            <Field label="نقش" value={accountRoleLabel(user?.role)} />
+            <Field label="مدیریت پلتفرم و API" value={canManage ? "فعال" : "غیرفعال"} />
+            <Field label="ویرایش تارگت‌ها" value={canEditTargets ? "فعال" : "غیرفعال"} />
+          </section>
+
+          <section className="bento-card glass-rim space-y-4 p-5 sm:p-6">
+            <div>
+              <h2 className="text-[15px] font-bold text-ink">ظاهر و زمینه رنگی</h2>
+              <p className="mt-1 text-xs text-muted">روشن، تیره یا پیروی از سیستم</p>
+            </div>
+            <ThemeSwitch />
+          </section>
         </div>
-      </Panel>
+      ) : null}
 
-      <Panel>
-        <SectionHeader title="پشتیبان‌گیری" />
-        <p className="text-sm leading-7 text-muted">{data.backup.note}</p>
-      </Panel>
+      {/* ==================== CREATE USER MODAL ==================== */}
+      {createOpen ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={(e) => e.target === e.currentTarget && setCreateOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-user-title"
+            className="bento-card glass-rim w-full max-w-md space-y-4 p-6"
+          >
+            <div className="flex items-center justify-between">
+              <h2 id="create-user-title" className="text-[15px] font-bold text-ink">
+                ساخت کاربر جدید
+              </h2>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                aria-label="بستن"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-line bg-elevated text-xs text-muted hover:text-ink"
+              >
+                ✕
+              </button>
+            </div>
+            <form className="space-y-3" onSubmit={handleCreateAdmin}>
+              <div className="space-y-1">
+                <label className="text-xs text-faint" htmlFor="create-username">
+                  نام کاربری
+                </label>
+                <Input
+                  id="create-username"
+                  className="ltr-iso"
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                  placeholder="مثلاً sara_manager"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-faint" htmlFor="create-role">
+                  نقش
+                </label>
+                <Select
+                  id="create-role"
+                  className="w-full"
+                  value={newRole}
+                  onChange={(e) => setNewRole(e.target.value)}
+                >
+                  {ROLE_OPTIONS.filter((r) => r.key !== "super_admin").map((r) => (
+                    <option key={r.key} value={r.key}>
+                      {r.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="space-y-1.5 rounded-2xl border border-line bg-elevated p-3">
+                <span className="text-[11.5px] text-faint">منوهای قابل مشاهده این نقش:</span>
+                <RoleMenuBadges role={newRole} />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-faint" htmlFor="create-password">
+                  رمز عبور (حداقل ۸ حرف)
+                </label>
+                <Input
+                  id="create-password"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="••••••••"
+                  minLength={8}
+                  required
+                />
+              </div>
+              {adminMessage ? <p className="text-xs text-rose">{adminMessage}</p> : null}
+              <div className="flex items-center justify-between pt-2">
+                <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
+                  انصراف
+                </Button>
+                <Button type="submit" disabled={savingAdmin}>
+                  {savingAdmin ? "در حال ساخت..." : "ساخت کاربر"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
 
-      <Panel>
-        <SectionHeader title="سیستم" />
-        <Field label="محصول" value="ELINOR IQ v2" />
-        <Field label="پایگاه داده" value="PostgreSQL 16" />
-      </Panel>
+      {/* ==================== EDIT USER MODAL ==================== */}
+      {editingUser ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={(e) => e.target === e.currentTarget && setEditingUser(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-user-title"
+            className="bento-card glass-rim w-full max-w-md space-y-4 p-6"
+          >
+            <div className="flex items-center justify-between">
+              <h2 id="edit-user-title" className="text-[15px] font-bold text-ink">
+                ویرایش کاربر و دسترسی
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                aria-label="بستن"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-line bg-elevated text-xs text-muted hover:text-ink"
+              >
+                ✕
+              </button>
+            </div>
+            <form className="space-y-3" onSubmit={handleEditAdmin}>
+              <div className="space-y-1">
+                <label className="text-xs text-faint" htmlFor="edit-username">
+                  نام کاربری
+                </label>
+                <Input id="edit-username" className="ltr-iso opacity-70" value={editingUser.username} disabled />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-faint" htmlFor="edit-role">
+                  نقش
+                </label>
+                <Select
+                  id="edit-role"
+                  className="w-full"
+                  value={editRole}
+                  onChange={(e) => setEditRole(e.target.value)}
+                >
+                  {ROLE_OPTIONS.map((r) => (
+                    <option key={r.key} value={r.key}>
+                      {r.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="space-y-1.5 rounded-2xl border border-line bg-elevated p-3">
+                <span className="text-[11.5px] text-faint">منوهای قابل مشاهده این نقش:</span>
+                <RoleMenuBadges role={editRole} />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-faint" htmlFor="edit-password">
+                  رمز عبور جدید (اختیاری)
+                </label>
+                <Input
+                  id="edit-password"
+                  type="password"
+                  value={editPassword}
+                  onChange={(e) => setEditPassword(e.target.value)}
+                  placeholder="خالی یعنی رمز فعلی بماند"
+                />
+              </div>
+              {editError ? <p className="text-xs text-rose">{editError}</p> : null}
+              <div className="flex items-center justify-between pt-2">
+                <Button type="button" variant="ghost" onClick={() => setEditingUser(null)}>
+                  انصراف
+                </Button>
+                <Button type="submit" disabled={savingEdit}>
+                  {savingEdit ? "در حال ذخیره..." : "ذخیره تغییرات"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-function SyncJob({
-  job,
+function SyncHeroCard({
+  sync,
   running,
-  stopping,
+  syncing,
+  onSyncNow,
   onStop,
 }: {
-  job: SystemStatus["sync"]["job"];
+  sync: SystemStatus["sync"];
   running: boolean;
-  stopping: boolean;
+  syncing: boolean;
+  onSyncNow: () => void;
   onStop: () => void;
 }) {
-  if (!job) return null;
-  const branchLabel = job.branches.length
-    ? job.branches
-        .map((id) => STORE_BRANCHES.find((branch) => branch.id === id)?.label || id)
-        .join("، ")
+  const job = sync.job;
+  const problem = Boolean(job && (job.stalled || job.status === "failed" || job.status === "paused"));
+  const branchLabel = job?.branches?.length
+    ? job.branches.map((id) => STORE_BRANCHES.find((b) => b.id === id)?.label || id).join("، ")
     : "همه شعبه‌ها";
-  const problem = job.stalled || job.status === "failed" || job.status === "paused";
+
   return (
-    <div className={`mt-4 rounded-2xl border px-4 py-3 text-sm ${problem ? "border-rose/40" : "border-line"}`}>
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-muted">وضعیت</span>
-        <span className={`flex items-center gap-3 ${problem ? "text-rose" : ""}`}>
-          {job.kind_label ? <span className="text-faint">{job.kind_label}</span> : null}
-          {job.status_label}
-          {running ? (
-            <Button onClick={onStop} disabled={stopping}>
-              {stopping ? "در حال توقف..." : "توقف"}
-            </Button>
+    <section
+      aria-label="وضعیت زنده همگام‌سازی"
+      className="bento-card glass-rim flex flex-wrap items-center justify-between gap-4 p-5 sm:px-6"
+      style={{
+        background: "radial-gradient(110% 140% at 100% 0%, rgba(59, 130, 246, 0.12), transparent 55%), var(--surface)",
+      }}
+    >
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`h-2.5 w-2.5 rounded-full ${
+              running ? "bg-accent pulse-glow" : problem ? "bg-rose" : "bg-sage"
+            }`}
+          />
+          <h2 className="text-[15px] font-bold text-ink">
+            {running ? "در حال همگام‌سازی..." : job?.kind_label || "همگام‌سازی ساعتی آماده است"}
+          </h2>
+          {job?.status_label ? (
+            <Badge tone={problem ? "rose" : running ? "accent" : "sage"}>{job.status_label}</Badge>
           ) : null}
-        </span>
+        </div>
+        <p className="text-xs text-muted">
+          بازه فعال:{" "}
+          {sync.window_start ? `${formatDate(sync.window_start)} تا ${formatDate(sync.window_end)}` : "—"} ·{" "}
+          {branchLabel}
+          {job?.current_day ? ` · روز جاری: ${formatDate(job.current_day)}` : ""}
+        </p>
+        {job?.error ? <p className="text-xs text-rose">{job.error}</p> : null}
+        {job?.stalled ? (
+          <p className="text-xs text-rose">چند دقیقه پیشرفتی ثبت نشده. اگر این حالت ماند، همان بازه را دوباره بزنید.</p>
+        ) : null}
       </div>
-      <Field label="شعبه" value={branchLabel} />
-      <Field
-        label="روز جاری"
-        value={job.current_day ? formatDate(job.current_day) : "—"}
-      />
-      <Field label="فروش ذخیره‌شده" value={formatNumber(job.pos_sales_upserted)} />
-      <Field label="درخواست API" value={formatNumber(job.requests_made)} />
-      {job.days_skipped != null ? <Field label="روزهای رد شده" value={formatNumber(job.days_skipped)} /> : null}
-      {job.days_fetched != null ? <Field label="روزهای دریافت‌شده" value={formatNumber(job.days_fetched)} /> : null}
-      {job.failures ? <Field label="خطای جزئیات" value={formatNumber(job.failures)} /> : null}
-      {job.error ? <p className="pt-3 text-sm leading-6 text-rose">{job.error}</p> : null}
-      {job.stalled ? (
-        <p className="pt-3 text-sm leading-6 text-rose">چند دقیقه پیشرفتی ثبت نشده. اگر این حالت ماند، همان بازه را دوباره بزنید.</p>
-      ) : null}
-    </div>
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        {job ? (
+          <>
+            <div className="min-w-[100px] rounded-2xl border border-line bg-elevated px-3.5 py-2">
+              <div className="text-[11px] text-faint">فروش ذخیره‌شده</div>
+              <div className="tabular text-sm font-bold text-ink">{formatNumber(job.pos_sales_upserted)}</div>
+            </div>
+            <div className="min-w-[96px] rounded-2xl border border-line bg-elevated px-3.5 py-2">
+              <div className="text-[11px] text-faint">درخواست API</div>
+              <div className="tabular text-sm font-bold text-ink">{formatNumber(job.requests_made)}</div>
+            </div>
+            {job.days_skipped != null ? (
+              <div className="min-w-[96px] rounded-2xl border border-line bg-elevated px-3.5 py-2">
+                <div className="text-[11px] text-faint">روزهای رد شده</div>
+                <div className="tabular text-sm font-bold text-ink">{formatNumber(job.days_skipped)}</div>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+        {running ? (
+          <Button variant="ghost" onClick={onStop} disabled={syncing} className="!border-rose/40 !text-rose">
+            {syncing ? "در حال توقف..." : "توقف"}
+          </Button>
+        ) : (
+          <Button onClick={onSyncNow} disabled={syncing}>
+            {syncing ? "در حال آغاز..." : "همگام‌سازی اکنون"}
+          </Button>
+        )}
+      </div>
+    </section>
   );
 }
 
 function Field({ label, value, ltr }: { label: string; value: string; ltr?: boolean }) {
   return (
-    <div className="flex items-center justify-between border-b border-line py-3 text-sm">
-      <span className="text-muted">{label}</span>
-      <span className={ltr ? "ltr-iso" : ""}>{value}</span>
+    <div className="flex items-center justify-between border-b border-line py-2.5 text-sm last:border-b-0">
+      <span className="text-xs text-muted">{label}</span>
+      <span className={`text-xs font-medium text-ink ${ltr ? "ltr-iso" : ""}`}>{value}</span>
     </div>
   );
 }
@@ -491,7 +921,7 @@ function CoverageTable({ report, custom }: { report?: CoverageReport; custom: bo
           {custom && report ? `وضعیت ${formatDate(report.from)} تا ${formatDate(report.to)}` : "هفت روز اخیر"}
         </h3>
         {summary ? (
-          <p className="text-[13px] text-muted" role="status">
+          <p className="text-[12.5px] text-muted" role="status">
             {summary}
           </p>
         ) : null}
@@ -504,11 +934,17 @@ function CoverageTable({ report, custom }: { report?: CoverageReport; custom: bo
               <th scope="col" className="border-b border-line px-2 py-2 font-medium">
                 تاریخ
               </th>
-              {columns.map((branch) => (
-                <th key={branch.key} scope="col" className="border-b border-line px-2 py-2 font-medium">
-                  {branch.label}
-                </th>
-              ))}
+              {columns.map((branch) => {
+                const color = STORE_BRANCHES.find((b) => b.id === branch.key)?.color;
+                return (
+                  <th key={branch.key} scope="col" className="border-b border-line px-2 py-2 font-medium">
+                    <span className="inline-flex items-center gap-1.5">
+                      {color ? <span className="h-2 w-2 rounded-full" style={{ background: color }} /> : null}
+                      <span>{branch.label}</span>
+                    </span>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>

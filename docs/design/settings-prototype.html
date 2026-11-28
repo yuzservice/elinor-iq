@@ -632,6 +632,189 @@
     border: 1px solid var(--border);
     min-width: 105px;
   }
+
+  /* Modal / Popup */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: rgba(6, 8, 13, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-box {
+    width: 100%;
+    max-width: 460px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* ==================== RTL JALALI CALENDAR ==================== */
+  .jcal-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 9999px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+  }
+  .jcal-trigger:hover, .jcal-trigger[aria-expanded="true"] {
+    border-color: var(--accent-ink);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .jcal-popover {
+    position: fixed;
+    z-index: 90;
+    width: min(460px, calc(100vw - 24px));
+    padding: 16px;
+    border-radius: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow), inset 0 1px 0 0 var(--glass-highlight);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .jcal-body {
+    display: grid;
+    grid-template-columns: 118px minmax(0, 1fr);
+    gap: 14px;
+  }
+  @media (max-width: 520px) {
+    .jcal-body { grid-template-columns: 1fr; }
+    .jcal-presets { flex-direction: row !important; flex-wrap: wrap; border-left: 0 !important; border-bottom: 1px solid var(--border); padding-left: 0 !important; padding-bottom: 10px; }
+  }
+  .jcal-presets {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    border-left: 1px solid var(--border);
+    padding-left: 12px;
+  }
+  .jcal-preset-btn {
+    text-align: right;
+    padding: 6px 10px;
+    border-radius: 10px;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .jcal-preset-btn:hover { background: var(--hover); color: var(--text); }
+  .jcal-preset-btn.active { background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+
+  .jcal-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .jcal-title-btn {
+    padding: 5px 12px;
+    border-radius: 9999px;
+    border: 1px solid transparent;
+    background: var(--elevated);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .jcal-title-btn:hover { border-color: var(--accent-ink); }
+
+  .jcal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+    text-align: center;
+  }
+  .jcal-wd {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-faint);
+    padding: 4px 0;
+  }
+  .jcal-wd.friday { color: var(--danger); opacity: 0.8; }
+
+  .jcal-day {
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+  }
+  .jcal-day:hover:not(:disabled) { background: var(--hover); border-color: var(--border-strong); }
+  .jcal-day.friday:not(.edge) { color: var(--danger); }
+  .jcal-day.today:not(.edge) {
+    border-color: var(--accent-ink);
+    font-weight: 700;
+  }
+  .jcal-day.today::after {
+    content: "";
+    position: absolute;
+    bottom: 3px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .jcal-day.in-range {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    border-radius: 6px;
+  }
+  .jcal-day.edge {
+    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+    color: #ffffff;
+    font-weight: 700;
+    border-radius: 10px;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4);
+  }
+  .jcal-ym-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .jcal-ym-btn {
+    padding: 8px 6px;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: var(--elevated);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .jcal-ym-btn.active, .jcal-ym-btn:hover {
+    border-color: var(--accent-ink);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
 </style>
 </head>
 <body>
@@ -846,10 +1029,12 @@
             <div class="sub-box col" style="gap: 12px;">
               <div class="row between">
                 <div class="row" style="gap: 8px;">
-                  <span class="faint">از</span>
-                  <input type="text" class="inp ltr tabular" style="width: 124px; height: 34px;" value="1405/09/01" aria-label="از تاریخ">
-                  <span class="faint">تا</span>
-                  <input type="text" class="inp ltr tabular" style="width: 124px; height: 34px;" value="1405/09/08" aria-label="تا تاریخ">
+                  <button type="button" class="jcal-trigger" id="jcal-trigger" aria-expanded="false" onclick="toggleJcal()">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                    <span class="faint">بازه:</span>
+                    <strong class="tabular" id="jcal-range-label">۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۰۸</strong>
+                    <span class="badge badge-accent tabular" id="jcal-days-badge">۸ روز</span>
+                  </button>
                 </div>
                 <div class="row" role="group" aria-label="شعبه‌ها">
                   <button type="button" class="glass-pill" aria-pressed="true" onclick="toggleChip(this)">
@@ -994,83 +1179,30 @@
       </section>
 
       <!-- ==================== TAB 3: ADMINS ==================== -->
-      <section id="panel-admins" class="col hidden" style="gap: 16px;">
-        <div class="grid-sync">
-          <!-- Users list + inline role editing -->
-          <div class="bento-card glass-rim col" style="padding: 22px; gap: 14px;">
-            <div class="row between">
+      <section id="panel-admins" class="hidden">
+        <div class="bento-card glass-rim col" style="padding: 22px; gap: 16px;">
+          <div class="row between">
+            <div class="row" style="gap: 10px;">
               <div class="col" style="gap: 2px;">
-                <h2 class="h2">لیست ادمین‌ها و کاربران</h2>
-                <span class="mut">نقش هر کاربر را مستقیماً تغییر دهید؛ منوهای قابل مشاهده بر اساس نقش به‌روز می‌شوند.</span>
+                <h2 class="h2">ادمین‌ها و دسترسی منوها</h2>
+                <span class="mut">مشاهده کاربران، ویرایش نقش و سطح دسترسی منوها</span>
               </div>
               <span class="badge badge-accent" id="admins-total">۵ کاربر</span>
             </div>
-            <div class="tbl-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>نام کاربری</th>
-                    <th>نقش (قابل ویرایش)</th>
-                    <th>منوهای قابل مشاهده</th>
-                  </tr>
-                </thead>
-                <tbody id="admins-tbody"></tbody>
-              </table>
-            </div>
+            <button type="button" class="btn btn-primary" onclick="openCreateModal()">+ ساخت کاربر جدید</button>
           </div>
 
-          <!-- Add new user -->
-          <div class="bento-card glass-rim col" style="padding: 22px; gap: 12px;">
-            <h2 class="h2">افزودن کاربر جدید</h2>
-            <p class="mut" style="margin: 0;">
-              تعیین نقش، دسترسی منوهای سایدبار و داک موبایل را مشخص می‌کند.
-            </p>
-            <form class="col" style="gap: 10px;" onsubmit="event.preventDefault(); addAdminDemo();">
-              <div class="col" style="gap: 4px;">
-                <label class="faint" for="new-user">نام کاربری</label>
-                <input id="new-user" class="inp ltr" placeholder="مثلاً sara_manager" required>
-              </div>
-              <div class="col" style="gap: 4px;">
-                <label class="faint" for="new-role">نقش</label>
-                <select id="new-role" class="sel" onchange="updateNewRolePreview()">
-                  <option value="admin">ادمین</option>
-                  <option value="manager">مدیر</option>
-                  <option value="sales_staff">کارمند فروش</option>
-                  <option value="store_staff">کارمند فروشگاه حضوری</option>
-                  <option value="sales_agent">کارشناس تماس</option>
-                  <option value="content">تیم محتوا (پالس)</option>
-                </select>
-              </div>
-              <div class="sub-box col" style="gap: 6px; padding: 10px 12px;">
-                <span class="faint">منوهای این نقش:</span>
-                <div class="row" id="new-role-menus" style="gap: 5px;"></div>
-              </div>
-              <div class="col" style="gap: 4px;">
-                <label class="faint" for="new-pass">رمز عبور (حداقل ۸ کاراکتر)</label>
-                <input id="new-pass" type="password" class="inp" placeholder="••••••••" minlength="8" required>
-              </div>
-              <div class="row between" style="margin-top: 4px;">
-                <button type="submit" class="btn btn-primary">ساخت کاربر جدید</button>
-              </div>
-            </form>
-          </div>
-        </div>
-
-        <!-- Simple Menu-Based Access Matrix -->
-        <div class="bento-card glass-rim col" style="padding: 22px; gap: 14px;">
-          <div class="row between">
-            <div class="col" style="gap: 2px;">
-              <h2 class="h2">سطح دسترسی منوها بر اساس نقش</h2>
-              <span class="mut">هر نقش کدام منوها را در سایدبار و منوی پایین موبایل ببیند (برای تغییر کلیک کنید)</span>
-            </div>
-            <span class="badge badge-muted">ساده · بر اساس منو</span>
-          </div>
           <div class="tbl-wrap">
             <table>
               <thead>
-                <tr id="role-matrix-head"></tr>
+                <tr>
+                  <th>نام کاربری</th>
+                  <th>نقش</th>
+                  <th>منوهای قابل مشاهده</th>
+                  <th style="text-align: left;">عملیات</th>
+                </tr>
               </thead>
-              <tbody id="role-matrix-body"></tbody>
+              <tbody id="admins-tbody"></tbody>
             </table>
           </div>
         </div>
@@ -1129,6 +1261,141 @@
   </div>
 
 </div><!-- /.app-shell -->
+
+<!-- ==================== MODALS: CREATE & EDIT USER ==================== -->
+<div id="create-user-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModals()">
+  <div class="bento-card glass-rim modal-box" role="dialog" aria-modal="true" aria-labelledby="create-modal-title">
+    <div class="row between">
+      <h2 class="h2" id="create-modal-title">ساخت کاربر جدید</h2>
+      <button type="button" class="collapse-btn" onclick="closeModals()" aria-label="بستن">✕</button>
+    </div>
+    <form class="col" style="gap: 11px;" onsubmit="event.preventDefault(); addAdminDemo();">
+      <div class="col" style="gap: 4px;">
+        <label class="faint" for="new-user">نام کاربری</label>
+        <input id="new-user" class="inp ltr" placeholder="مثلاً sara_manager" required>
+      </div>
+      <div class="col" style="gap: 4px;">
+        <label class="faint" for="new-role">نقش</label>
+        <select id="new-role" class="sel" onchange="onCreateRoleChange()">
+          <option value="admin">ادمین</option>
+          <option value="manager">مدیر</option>
+          <option value="sales_staff">کارمند فروش</option>
+          <option value="store_staff">کارمند فروشگاه حضوری</option>
+          <option value="sales_agent">کارشناس تماس</option>
+          <option value="content">تیم محتوا (پالس)</option>
+        </select>
+      </div>
+      <div class="sub-box col" style="gap: 8px; padding: 12px;">
+        <span class="faint">منوهای قابل مشاهده (برای تغییر کلیک کنید):</span>
+        <div class="row" id="create-role-menus" style="gap: 6px;"></div>
+      </div>
+      <div class="col" style="gap: 4px;">
+        <label class="faint" for="new-pass">رمز عبور (حداقل ۸ کاراکتر)</label>
+        <input id="new-pass" type="password" class="inp" placeholder="••••••••" minlength="8" required>
+      </div>
+      <div class="row between" style="margin-top: 6px;">
+        <button type="button" class="btn btn-ghost" onclick="closeModals()">انصراف</button>
+        <button type="submit" class="btn btn-primary">ساخت کاربر</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="edit-user-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModals()">
+  <div class="bento-card glass-rim modal-box" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+    <div class="row between">
+      <h2 class="h2" id="edit-modal-title">ویرایش کاربر و دسترسی</h2>
+      <button type="button" class="collapse-btn" onclick="closeModals()" aria-label="بستن">✕</button>
+    </div>
+    <form class="col" style="gap: 11px;" onsubmit="event.preventDefault(); saveEditUser();">
+      <div class="col" style="gap: 4px;">
+        <label class="faint" for="edit-username">نام کاربری</label>
+        <input id="edit-username" class="inp ltr" disabled style="opacity: 0.7;">
+      </div>
+      <div class="col" style="gap: 4px;">
+        <label class="faint" for="edit-role">نقش</label>
+        <select id="edit-role" class="sel" onchange="onEditRoleChange()">
+          <option value="super_admin">سوپر ادمین</option>
+          <option value="admin">ادمین</option>
+          <option value="manager">مدیر</option>
+          <option value="sales_staff">کارمند فروش</option>
+          <option value="store_staff">کارمند فروشگاه حضوری</option>
+          <option value="sales_agent">کارشناس تماس</option>
+          <option value="content">تیم محتوا (پالس)</option>
+        </select>
+      </div>
+      <div class="sub-box col" style="gap: 8px; padding: 12px;">
+        <span class="faint">منوهای قابل مشاهده (برای تغییر کلیک کنید):</span>
+        <div class="row" id="edit-role-menus" style="gap: 6px;"></div>
+      </div>
+      <div class="col" style="gap: 4px;">
+        <label class="faint" for="edit-pass">رمز عبور جدید (اختیاری)</label>
+        <input id="edit-pass" type="password" class="inp" placeholder="خالی یعنی رمز فعلی بماند">
+      </div>
+      <div class="row between" style="margin-top: 6px;">
+        <button type="button" class="btn btn-ghost" onclick="closeModals()">انصراف</button>
+        <button type="submit" class="btn btn-primary">ذخیره تغییرات</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ==================== RTL JALALI RANGE CALENDAR POPOVER ==================== -->
+<div id="jcal-popover" class="jcal-popover hidden" role="dialog" aria-label="تقویم شمسی انتخاب بازه">
+  <div class="jcal-body">
+    <!-- Presets -->
+    <div class="jcal-presets">
+      <button type="button" class="jcal-preset-btn" onclick="applyJcalPreset('today', this)">امروز</button>
+      <button type="button" class="jcal-preset-btn" onclick="applyJcalPreset('yesterday', this)">دیروز</button>
+      <button type="button" class="jcal-preset-btn active" onclick="applyJcalPreset('7d', this)">۷ روز اخیر</button>
+      <button type="button" class="jcal-preset-btn" onclick="applyJcalPreset('30d', this)">۳۰ روز اخیر</button>
+      <button type="button" class="jcal-preset-btn" onclick="applyJcalPreset('this_month', this)">این ماه</button>
+      <button type="button" class="jcal-preset-btn" onclick="applyJcalPreset('prev_month', this)">ماه قبل</button>
+    </div>
+
+    <!-- Calendar Panel -->
+    <div class="col" style="gap: 10px;">
+      <div class="jcal-nav">
+        <button type="button" class="collapse-btn" onclick="shiftJcalMonth(-1)" aria-label="ماه قبل">›</button>
+        <button type="button" class="jcal-title-btn" id="jcal-title-btn" onclick="toggleJcalMode()">آذر ۱۴۰۵</button>
+        <button type="button" class="collapse-btn" onclick="shiftJcalMonth(1)" aria-label="ماه بعد">‹</button>
+      </div>
+
+      <!-- Days View -->
+      <div id="jcal-days-view">
+        <div class="jcal-grid" style="margin-bottom: 4px;">
+          <span class="jcal-wd">ش</span>
+          <span class="jcal-wd">ی</span>
+          <span class="jcal-wd">د</span>
+          <span class="jcal-wd">س</span>
+          <span class="jcal-wd">چ</span>
+          <span class="jcal-wd">پ</span>
+          <span class="jcal-wd friday">ج</span>
+        </div>
+        <div class="jcal-grid" id="jcal-days-grid"></div>
+      </div>
+
+      <!-- Month/Year Quick Picker -->
+      <div id="jcal-ym-view" class="col hidden" style="gap: 10px;">
+        <div class="row between">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="shiftJcalYear(-1)">› سال قبل</button>
+          <strong class="tabular" id="jcal-ym-year">۱۴۰۵</strong>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="shiftJcalYear(1)">سال بعد ‹</button>
+        </div>
+        <div class="jcal-ym-grid" id="jcal-months-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <div class="row between" style="padding-top: 10px; border-top: 1px solid var(--border);">
+    <span class="faint tabular" id="jcal-footer-hint">۱۴۰۵/۰۹/۰۱ تا ۱۴۰۵/۰۹/۰۸</span>
+    <div class="row" style="gap: 6px;">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="jumpJcalToday()">امروز</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="confirmJcal()">تأیید</button>
+    </div>
+  </div>
+</div>
 
 <!-- Toast feedback -->
 <div id="toast" class="pill-bar hidden" style="position: fixed; bottom: 84px; left: 20px; z-index: 60; background: var(--elevated); border-color: var(--accent-ink); box-shadow: var(--shadow);">
@@ -1312,15 +1579,22 @@ const ROLE_MENUS = {
 };
 
 const ADMINS = [
-  { username: "reza_admin", role: "super_admin" },
-  { username: "sara_mgr", role: "manager" },
-  { username: "nima_sales", role: "sales_staff" },
-  { username: "ali_sari", role: "store_staff" },
-  { username: "mina_call", role: "sales_agent" },
+  { username: "reza_admin", role: "super_admin", menus: ["home", "customers", "products", "store", "calls", "pulse", "settings"] },
+  { username: "sara_mgr", role: "manager", menus: ["home", "customers", "products", "store", "calls", "settings"] },
+  { username: "nima_sales", role: "sales_staff", menus: ["home", "customers", "products", "store"] },
+  { username: "ali_sari", role: "store_staff", menus: ["store"] },
+  { username: "mina_call", role: "sales_agent", menus: ["calls"] },
 ];
 
-function menuBadgesHtml(roleKey) {
-  const allowed = ROLE_MENUS[roleKey] || new Set();
+let editingUserIdx = null;
+let modalMenuDraft = new Set();
+
+function roleLabel(roleKey) {
+  return ROLES.find(r => r.key === roleKey)?.label || roleKey;
+}
+
+function menuBadgesHtml(menuList) {
+  const allowed = new Set(menuList);
   return MENUS.filter(m => allowed.has(m.key))
     .map(m => `<span class="badge ${m.key === 'settings' ? 'badge-accent' : 'badge-muted'}">${m.label}</span>`)
     .join("");
@@ -1330,79 +1604,101 @@ function renderAdmins() {
   document.getElementById("admins-tbody").innerHTML = ADMINS.map((a, idx) => `
     <tr>
       <td class="ltr" style="font-weight: 600;">${a.username}</td>
+      <td><span class="badge badge-muted">${roleLabel(a.role)}</span></td>
       <td>
-        <select class="sel" style="height: 32px; font-size: 12px; min-width: 155px; padding: 0 10px;" aria-label="نقش ${a.username}" onchange="changeUserRole(${idx}, this.value)">
-          ${ROLES.map(r => `<option value="${r.key}" ${a.role === r.key ? "selected" : ""}>${r.label}</option>`).join("")}
-        </select>
+        <div class="row" style="gap: 5px;">${menuBadgesHtml(a.menus)}</div>
       </td>
-      <td>
-        <div class="row" style="gap: 5px;">${menuBadgesHtml(a.role)}</div>
+      <td style="text-align: left;">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="openEditModal(${idx})">ویرایش</button>
       </td>
     </tr>
   `).join("");
   document.getElementById("admin-count-badge").textContent = toFa(ADMINS.length);
   document.getElementById("admins-total").textContent = `${toFa(ADMINS.length)} کاربر`;
-  renderRoleMatrix();
-  updateNewRolePreview();
 }
 
-function changeUserRole(idx, newRoleKey) {
-  ADMINS[idx].role = newRoleKey;
-  const roleObj = ROLES.find(r => r.key === newRoleKey);
-  renderAdmins();
-  showToast(`نقش کاربر «${ADMINS[idx].username}» به «${roleObj ? roleObj.label : newRoleKey}» تغییر یافت.`);
-}
-
-function renderRoleMatrix() {
-  document.getElementById("role-matrix-head").innerHTML =
-    `<th>نقش</th>` + MENUS.map(m => `<th style="text-align: center;">${m.label}</th>`).join("");
-  document.getElementById("role-matrix-body").innerHTML = ROLES.map(r => `
-    <tr>
-      <th scope="row" style="color: var(--text); font-size: 12.5px;">${r.label}</th>
-      ${MENUS.map(m => {
-        const on = ROLE_MENUS[r.key].has(m.key);
-        return `
-          <td style="text-align: center;">
-            <button type="button"
-              class="glass-pill"
-              style="min-height: 28px; padding: 0 10px; font-size: 11.5px; ${r.locked ? 'opacity: .65; cursor: default;' : ''}"
-              aria-pressed="${on}"
-              ${r.locked ? 'disabled title="سوپر ادمین همیشه دسترسی کامل دارد"' : `onclick="toggleRoleMenu('${r.key}', '${m.key}')"`}>
-              ${on ? "✓" : "—"}
-            </button>
-          </td>`;
-      }).join("")}
-    </tr>
+function renderModalMenuChips(containerId) {
+  document.getElementById(containerId).innerHTML = MENUS.map(m => `
+    <button type="button" class="glass-pill" style="min-height: 30px; padding: 0 11px; font-size: 11.5px;"
+      aria-pressed="${modalMenuDraft.has(m.key)}"
+      onclick="toggleModalMenu('${containerId}', '${m.key}')">
+      ${m.label}
+    </button>
   `).join("");
 }
 
-function toggleRoleMenu(roleKey, menuKey) {
-  const set = ROLE_MENUS[roleKey];
-  if (set.has(menuKey)) set.delete(menuKey);
-  else set.add(menuKey);
-  renderAdmins();
-  const roleLabel = ROLES.find(r => r.key === roleKey)?.label || roleKey;
-  const menuLabel = MENUS.find(m => m.key === menuKey)?.label || menuKey;
-  showToast(`دسترسی منوی «${menuLabel}» برای نقش «${roleLabel}» به‌روز شد.`);
+function toggleModalMenu(containerId, menuKey) {
+  if (modalMenuDraft.has(menuKey)) modalMenuDraft.delete(menuKey);
+  else modalMenuDraft.add(menuKey);
+  renderModalMenuChips(containerId);
 }
 
-function updateNewRolePreview() {
-  const sel = document.getElementById("new-role");
-  if (!sel) return;
-  document.getElementById("new-role-menus").innerHTML = menuBadgesHtml(sel.value);
+function openCreateModal() {
+  document.getElementById("new-user").value = "";
+  document.getElementById("new-pass").value = "";
+  document.getElementById("new-role").value = "admin";
+  modalMenuDraft = new Set(ROLE_MENUS.admin);
+  renderModalMenuChips("create-role-menus");
+  document.getElementById("create-user-modal").classList.remove("hidden");
+}
+
+function onCreateRoleChange() {
+  const r = document.getElementById("new-role").value;
+  modalMenuDraft = new Set(ROLE_MENUS[r] || []);
+  renderModalMenuChips("create-role-menus");
+}
+
+function openEditModal(idx) {
+  editingUserIdx = idx;
+  const u = ADMINS[idx];
+  document.getElementById("edit-username").value = u.username;
+  document.getElementById("edit-role").value = u.role;
+  document.getElementById("edit-pass").value = "";
+  modalMenuDraft = new Set(u.menus);
+  renderModalMenuChips("edit-role-menus");
+  document.getElementById("edit-user-modal").classList.remove("hidden");
+}
+
+function onEditRoleChange() {
+  const r = document.getElementById("edit-role").value;
+  modalMenuDraft = new Set(ROLE_MENUS[r] || []);
+  renderModalMenuChips("edit-role-menus");
+}
+
+function closeModals() {
+  document.getElementById("create-user-modal").classList.add("hidden");
+  document.getElementById("edit-user-modal").classList.add("hidden");
+  editingUserIdx = null;
+}
+
+function saveEditUser() {
+  if (editingUserIdx === null) return;
+  const r = document.getElementById("edit-role").value;
+  ADMINS[editingUserIdx].role = r;
+  ADMINS[editingUserIdx].menus = MENUS.filter(m => modalMenuDraft.has(m.key)).map(m => m.key);
+  const uname = ADMINS[editingUserIdx].username;
+  closeModals();
+  renderAdmins();
+  showToast(`تغییرات کاربر «${uname}» ذخیره شد.`);
 }
 
 function addAdminDemo() {
   const u = document.getElementById("new-user").value.trim();
   const r = document.getElementById("new-role").value;
   if (!u) return;
-  ADMINS.push({ username: u, role: r });
-  document.getElementById("new-user").value = "";
-  document.getElementById("new-pass").value = "";
+  ADMINS.push({
+    username: u,
+    role: r,
+    menus: MENUS.filter(m => modalMenuDraft.has(m.key)).map(m => m.key),
+  });
+  closeModals();
   renderAdmins();
-  const roleLabel = ROLES.find(x => x.key === r)?.label || r;
-  showToast(`کاربر «${u}» با نقش ${roleLabel} اضافه شد.`);
+  showToast(`کاربر «${u}» با نقش ${roleLabel(r)} ساخته شد.`);
 }
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeModals();
+});
 
 function switchTab(name) {
   document.querySelectorAll(".tab").forEach(btn => {
@@ -1497,6 +1793,235 @@ function showToast(msg) {
 renderCoverage();
 renderTargets();
 renderAdmins();
+
+/* ==================== RTL JALALI CALENDAR LOGIC ==================== */
+const J_TODAY = { y: 1405, m: 9, d: 8 };
+let jCursor = { y: 1405, m: 9 };
+let jFrom = { y: 1405, m: 9, d: 1 };
+let jTo = { y: 1405, m: 9, d: 8 };
+let jPickingEnd = false;
+let jHover = null;
+let jMode = "days";
+
+function isJalaliLeap(jy) {
+  const breaks = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178];
+  let jp = breaks[0], jump = 0, leapJ = -14;
+  for (let i = 1; i < breaks.length; i++) {
+    const jm = breaks[i];
+    jump = jm - jp;
+    if (jy < jm) break;
+    leapJ += Math.floor(jump / 33) * 8 + Math.floor((jump % 33) / 4);
+    jp = jm;
+  }
+  let n = jy - jp;
+  if (jump - n < 6) n = n - jump + Math.floor((jump + 4) / 33) * 33;
+  let leap = (((n + 1) % 33) - 1) % 4;
+  if (leap === -1) leap = 4;
+  return leap === 0;
+}
+
+function jMonthLen(jy, jm) {
+  if (jm <= 6) return 31;
+  if (jm <= 11) return 30;
+  return isJalaliLeap(jy) ? 30 : 29;
+}
+
+function jToDays(d) {
+  let total = d.y * 365 + Math.floor(d.y / 4);
+  for (let m = 1; m < d.m; m++) total += jMonthLen(d.y, m);
+  return total + d.d;
+}
+
+function jFirstWeekday(jy, jm) {
+  // Reference: 1405/09/01 is Sunday (index 1 in Sat=0..Fri=6)
+  // Compute exact day offset from 1405/09/01
+  const ref = { y: 1405, m: 9, d: 1 };
+  let diff = 0;
+  let cy = ref.y, cm = ref.m;
+  while (cy < jy || (cy === jy && cm < jm)) {
+    diff += jMonthLen(cy, cm);
+    cm++; if (cm > 12) { cm = 1; cy++; }
+  }
+  while (cy > jy || (cy === jy && cm > jm)) {
+    cm--; if (cm < 1) { cm = 12; cy--; }
+    diff -= jMonthLen(cy, cm);
+  }
+  return ((1 + diff) % 7 + 7) % 7;
+}
+
+const jNum = (d) => d.y * 10000 + d.m * 100 + d.d;
+const fmtJ = (d) => `${toFa(d.y).replace(/[٬,]/g, "")}/${String(d.m).padStart(2, "0").replace(/\d/g, x => "۰۱۲۳۴۵۶۷۸۹"[x])}/${String(d.d).padStart(2, "0").replace(/\d/g, x => "۰۱۲۳۴۵۶۷۸۹"[x])}`;
+
+function positionJcal() {
+  const trig = document.getElementById("jcal-trigger");
+  const pop = document.getElementById("jcal-popover");
+  const r = trig.getBoundingClientRect();
+  const pw = pop.offsetWidth || 440;
+  const ph = pop.offsetHeight || 340;
+  let left = Math.min(Math.max(12, r.right - pw), window.innerWidth - pw - 12);
+  let top = r.bottom + 8;
+  if (top + ph > window.innerHeight - 12) top = Math.max(12, r.top - ph - 8);
+  pop.style.left = left + "px";
+  pop.style.top = top + "px";
+}
+
+function toggleJcal() {
+  const pop = document.getElementById("jcal-popover");
+  const trig = document.getElementById("jcal-trigger");
+  const open = pop.classList.contains("hidden");
+  if (open) {
+    jMode = "days";
+    renderJcal();
+    pop.classList.remove("hidden");
+    trig.setAttribute("aria-expanded", "true");
+    positionJcal();
+  } else {
+    closeJcal();
+  }
+}
+
+function closeJcal() {
+  document.getElementById("jcal-popover").classList.add("hidden");
+  document.getElementById("jcal-trigger").setAttribute("aria-expanded", "false");
+}
+
+function renderJcal() {
+  document.getElementById("jcal-title-btn").textContent = `${MONTHS[jCursor.m - 1]} ${toFa(jCursor.y).replace(/[٬,]/g, "")}`;
+  document.getElementById("jcal-days-view").classList.toggle("hidden", jMode !== "days");
+  document.getElementById("jcal-ym-view").classList.toggle("hidden", jMode !== "ym");
+
+  if (jMode === "ym") {
+    document.getElementById("jcal-ym-year").textContent = toFa(jCursor.y).replace(/[٬,]/g, "");
+    document.getElementById("jcal-months-grid").innerHTML = MONTHS.map((name, i) => `
+      <button type="button" class="jcal-ym-btn ${jCursor.m === i + 1 ? 'active' : ''}" onclick="pickJcalMonth(${i + 1})">${name}</button>
+    `).join("");
+  } else {
+    const offset = jFirstWeekday(jCursor.y, jCursor.m);
+    const len = jMonthLen(jCursor.y, jCursor.m);
+    const startN = jNum(jFrom);
+    const endN = jPickingEnd && jHover ? jNum(jHover) : jNum(jTo);
+    const lo = Math.min(startN, endN);
+    const hi = Math.max(startN, endN);
+
+    let html = "";
+    for (let i = 0; i < offset; i++) html += `<span></span>`;
+    for (let d = 1; d <= len; d++) {
+      const cur = { y: jCursor.y, m: jCursor.m, d };
+      const n = jNum(cur);
+      const wd = (offset + d - 1) % 7;
+      const isEdge = n === lo || n === hi;
+      const inRange = n > lo && n < hi;
+      const isToday = n === jNum(J_TODAY);
+      const cls = [
+        "jcal-day",
+        wd === 6 ? "friday" : "",
+        isToday ? "today" : "",
+        isEdge ? "edge" : (inRange ? "in-range" : ""),
+      ].filter(Boolean).join(" ");
+      html += `<button type="button" class="${cls}" onmouseenter="hoverJcal(${d})" onclick="pickJcalDay(${d})">${toFa(d)}</button>`;
+    }
+    document.getElementById("jcal-days-grid").innerHTML = html;
+  }
+
+  const daysCount = Math.abs(jToDays(jTo) - jToDays(jFrom)) + 1;
+  document.getElementById("jcal-footer-hint").textContent = jPickingEnd
+    ? `شروع: ${fmtJ(jFrom)} · تاریخ پایان را انتخاب کنید`
+    : `${fmtJ(jFrom)} تا ${fmtJ(jTo)} (${toFa(daysCount)} روز)`;
+}
+
+function pickJcalDay(d) {
+  const picked = { y: jCursor.y, m: jCursor.m, d };
+  document.querySelectorAll(".jcal-preset-btn").forEach(b => b.classList.remove("active"));
+  if (!jPickingEnd) {
+    jFrom = picked;
+    jTo = picked;
+    jPickingEnd = true;
+    jHover = picked;
+  } else {
+    if (jNum(picked) < jNum(jFrom)) {
+      jTo = jFrom;
+      jFrom = picked;
+    } else {
+      jTo = picked;
+    }
+    jPickingEnd = false;
+    jHover = null;
+    updateJcalTriggerLabel();
+  }
+  renderJcal();
+}
+
+function hoverJcal(d) {
+  if (!jPickingEnd) return;
+  jHover = { y: jCursor.y, m: jCursor.m, d };
+  renderJcal();
+}
+
+function shiftJcalMonth(delta) {
+  jCursor.m += delta;
+  if (jCursor.m > 12) { jCursor.m = 1; jCursor.y++; }
+  if (jCursor.m < 1) { jCursor.m = 12; jCursor.y--; }
+  renderJcal();
+}
+
+function shiftJcalYear(delta) {
+  jCursor.y += delta;
+  renderJcal();
+}
+
+function toggleJcalMode() {
+  jMode = jMode === "days" ? "ym" : "days";
+  renderJcal();
+}
+
+function pickJcalMonth(m) {
+  jCursor.m = m;
+  jMode = "days";
+  renderJcal();
+}
+
+function jumpJcalToday() {
+  jCursor = { y: J_TODAY.y, m: J_TODAY.m };
+  jMode = "days";
+  renderJcal();
+}
+
+function applyJcalPreset(key, btn) {
+  document.querySelectorAll(".jcal-preset-btn").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  jPickingEnd = false;
+  if (key === "today") { jFrom = { ...J_TODAY }; jTo = { ...J_TODAY }; }
+  else if (key === "yesterday") { jFrom = { y: 1405, m: 9, d: 7 }; jTo = { y: 1405, m: 9, d: 7 }; }
+  else if (key === "7d") { jFrom = { y: 1405, m: 9, d: 1 }; jTo = { ...J_TODAY }; }
+  else if (key === "30d") { jFrom = { y: 1405, m: 8, d: 9 }; jTo = { ...J_TODAY }; }
+  else if (key === "this_month") { jFrom = { y: 1405, m: 9, d: 1 }; jTo = { y: 1405, m: 9, d: jMonthLen(1405, 9) }; }
+  else if (key === "prev_month") { jFrom = { y: 1405, m: 8, d: 1 }; jTo = { y: 1405, m: 8, d: jMonthLen(1405, 8) }; }
+  jCursor = { y: jFrom.y, m: jFrom.m };
+  jMode = "days";
+  updateJcalTriggerLabel();
+  renderJcal();
+}
+
+function updateJcalTriggerLabel() {
+  const daysCount = Math.abs(jToDays(jTo) - jToDays(jFrom)) + 1;
+  document.getElementById("jcal-range-label").textContent = `${fmtJ(jFrom)} تا ${fmtJ(jTo)}`;
+  document.getElementById("jcal-days-badge").textContent = `${toFa(daysCount)} روز`;
+}
+
+function confirmJcal() {
+  jPickingEnd = false;
+  updateJcalTriggerLabel();
+  closeJcal();
+  showToast(`بازه ${fmtJ(jFrom)} تا ${fmtJ(jTo)} انتخاب شد.`);
+}
+
+document.addEventListener("mousedown", e => {
+  const pop = document.getElementById("jcal-popover");
+  const trig = document.getElementById("jcal-trigger");
+  if (!pop.classList.contains("hidden") && !pop.contains(e.target) && !trig.contains(e.target)) {
+    closeJcal();
+  }
+});
 </script>
 </body>
 </html>

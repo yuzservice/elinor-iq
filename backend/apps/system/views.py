@@ -153,6 +153,16 @@ def api_config(request):
     return Response({"ok": True, "username": config.username, "base_url": config.base_url, "password_set": True})
 
 
+ASSIGNABLE_ROLES = (
+    User.ROLE_ADMIN,
+    User.ROLE_MANAGER,
+    User.ROLE_SALES_AGENT,
+    User.ROLE_SALES_STAFF,
+    User.ROLE_STORE_STAFF,
+    User.ROLE_CONTENT,
+)
+
+
 @api_view(["GET", "POST"])
 @permission_classes([IsSuperAdmin])
 def admins(request):
@@ -178,7 +188,7 @@ def admins(request):
         return Response({"detail": "این نام کاربری قبلاً ساخته شده است."}, status=status.HTTP_409_CONFLICT)
 
     role = request.data.get("role") or User.ROLE_ADMIN
-    if role not in (User.ROLE_ADMIN, User.ROLE_MANAGER, User.ROLE_SALES_AGENT, User.ROLE_SALES_STAFF, User.ROLE_STORE_STAFF):
+    if role not in ASSIGNABLE_ROLES:
         return Response({"detail": "نقش نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
     user = UserModel.objects.create_user(
         username=username,
@@ -188,9 +198,41 @@ def admins(request):
         is_superuser=False,
     )
     return Response(
-        {"id": user.id, "username": user.username, "role": user.role},
+        {"id": user.id, "username": user.username, "role": user.role, "is_active": user.is_active},
         status=status.HTTP_201_CREATED,
     )
+
+
+@api_view(["PATCH"])
+@permission_classes([IsSuperAdmin])
+def admin_detail(request, user_id: int):
+    """Update an existing panel user's role or password (super admin only)."""
+    UserModel = get_user_model()
+    target = UserModel.objects.filter(id=user_id).first()
+    if target is None:
+        return Response({"detail": "کاربر پیدا نشد."}, status=status.HTTP_404_NOT_FOUND)
+
+    update_fields: list[str] = []
+    if "role" in request.data:
+        role = request.data.get("role")
+        allowed = ASSIGNABLE_ROLES + (User.ROLE_SUPER_ADMIN,)
+        if role not in allowed:
+            return Response({"detail": "نقش نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+        if target.id == request.user.id and role != User.ROLE_SUPER_ADMIN:
+            return Response({"detail": "امکان تغییر نقش حساب فعلی وجود ندارد."}, status=status.HTTP_400_BAD_REQUEST)
+        target.role = role
+        update_fields.append("role")
+
+    password = request.data.get("password")
+    if password is not None and password != "":
+        if len(password) < 8:
+            return Response({"detail": "رمز عبور حداقل ۸ حرف باشد."}, status=status.HTTP_400_BAD_REQUEST)
+        target.set_password(password)
+        update_fields.append("password")
+
+    if update_fields:
+        target.save(update_fields=update_fields)
+    return Response({"id": target.id, "username": target.username, "role": target.role, "is_active": target.is_active})
 
 
 @api_view(["POST"])
