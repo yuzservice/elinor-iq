@@ -12,8 +12,8 @@ import { homeService } from "../services/home";
 
 const CARD = "rounded-[18px] border border-line bg-surface";
 const PERIODS: [HomePeriodKey, string][] = [["today", "امروز"], ["yesterday", "دیروز"], ["7", "۷ روز اخیر"], ["30", "۳۰ روز اخیر"], ["90", "۹۰ روز اخیر"], ["custom", "بازه دلخواه…"]];
-const COMPARE_TODAY: [HomeCompare, string][] = [["prev", "همان روز هفته قبل"], ["yoy", "همان روز سال قبل"], ["none", "بدون مقایسه"]];
-const COMPARE_RANGE: [HomeCompare, string][] = [["prev", "دوره قبل"], ["yoy", "همین بازه سال قبل"], ["none", "بدون مقایسه"]];
+const COMPARE_TODAY: [HomeCompare, string][] = [["prev", "همان روز هفته قبل"], ["yoy", "همان روز سال قبل"], ["custom", "بازه دلخواه…"], ["none", "بدون مقایسه"]];
+const COMPARE_RANGE: [HomeCompare, string][] = [["prev", "دوره قبل"], ["yoy", "همین بازه سال قبل"], ["custom", "بازه دلخواه…"], ["none", "بدون مقایسه"]];
 const branches = (): [string, string][] => [["all", "همه شعب"], ...visibleLines().map((l) => [l.key, l.label] as [string, string])];
 const lineOf = (key: string | null) => LINES.find((line) => line.key === key);
 /** «امروز» and «دیروز» are single days compared with the same weekday last week (or the same day last year). */
@@ -51,6 +51,11 @@ function describe(range: HomeData["range"]) {
         ? `${weekday(range.from)} ${jdate(range.from)}${wholeDay(range.to) ? "، کل روز" : ` تا ساعت ${clock(range.to)}`}`
         : `${jdate(range.from)} تا ${jdate(lastDay(range.to))}`;
   if (range.compare === "none" || !range.compare_from || !range.compare_to) return { current, compare: null as string | null };
+  if (range.compare === "custom") {
+    const cf = jdate(range.compare_from);
+    const ct = jdate(lastDay(range.compare_to));
+    return { current, compare: cf === ct ? cf : `${cf} تا ${ct}` };
+  }
   const named = `${range.compare === "prev" ? `${weekday(range.compare_from)} ` : ""}${jdate(range.compare_from)}`;
   const compare = today
     ? `${named} تا همین ساعت`
@@ -102,7 +107,7 @@ function Picker({ label, value, options, current, onPick }: {
 }
 
 function Filters({ data, params, setParams }: { data: HomeData | null; params: URLSearchParams; setParams: (p: URLSearchParams) => void }) {
-  const [calendar, setCalendar] = useState(false);
+  const [calendar, setCalendar] = useState<null | "period" | "compare">(null);
   const period = (PERIODS.find(([key]) => key === params.get("period"))?.[0] ?? "today") as HomePeriodKey;
   const compares = isDay(period) ? COMPARE_TODAY : COMPARE_RANGE;
   const compare = (compares.find(([key]) => key === params.get("compare"))?.[0] ?? "prev") as HomeCompare;
@@ -116,20 +121,41 @@ function Filters({ data, params, setParams }: { data: HomeData | null; params: U
   const pickPeriod = (key: string) => {
     if (key === "custom") {
       set({ period: "custom", from: params.get("from") || data?.range.from.slice(0, 10) || today, to: params.get("to") || today });
-      setCalendar(true);
-    } else set({ period: key === "today" ? null : key, from: null, to: null });
-    if (key !== "custom") setCalendar(false);
+      setCalendar("period");
+    } else {
+      set({ period: key === "today" ? null : key, from: null, to: null });
+      setCalendar(null);
+    }
+  };
+  const pickCompare = (key: string) => {
+    if (key === "custom") {
+      set({
+        compare: "custom",
+        cfrom: params.get("cfrom") || data?.range.compare_from?.slice(0, 10) || today,
+        cto: params.get("cto") || data?.range.compare_to?.slice(0, 10) || today,
+      });
+      setCalendar("compare");
+    } else {
+      set({ compare: key === "prev" ? null : key, cfrom: null, cto: null });
+      setCalendar(null);
+    }
   };
   const from = params.get("from") ?? "";
   const to = params.get("to") ?? "";
-  const periodValue = period === "custom" && from && to ? `${formatJalali(from)} تا ${formatJalali(to)}` : PERIODS.find(([k]) => k === period)?.[1] ?? "";
+  const cfrom = params.get("cfrom") ?? "";
+  const cto = params.get("cto") ?? "";
+  const periodValue = period === "custom" && from && to
+    ? (from === to ? formatJalali(from) : `${formatJalali(from)} تا ${formatJalali(to)}`)
+    : PERIODS.find(([k]) => k === period)?.[1] ?? "";
+  const compareValue = compare === "custom" && cfrom && cto
+    ? (cfrom === cto ? formatJalali(cfrom) : `${formatJalali(cfrom)} تا ${formatJalali(cto)}`)
+    : compares.find(([k]) => k === compare)?.[1] ?? "";
   const text = data ? describe(data.range) : null;
   return (
     <section aria-label="تنظیمات صفحه" className={`${CARD} relative z-20 flex flex-col gap-2 px-2.5 py-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3 sm:py-2`}>
       <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
         <Picker label="بازه" value={periodValue} options={PERIODS} current={period} onPick={pickPeriod} />
-        <Picker label="مقایسه" value={compares.find(([k]) => k === compare)?.[1] ?? ""} options={compares} current={compare}
-          onPick={(key) => set({ compare: key === "prev" ? null : key })} />
+        <Picker label="مقایسه" value={compareValue} options={compares} current={compare} onPick={pickCompare} />
         <Picker label="شعبه" value={branches().find(([k]) => k === line)?.[1] ?? "همه شعب"} options={branches()} current={line}
           onPick={(key) => set({ line: key === "all" ? null : key })} />
       </div>
@@ -139,13 +165,17 @@ function Filters({ data, params, setParams }: { data: HomeData | null; params: U
       {calendar ? (
         <div className="absolute right-3 top-full z-40 w-[292px]">
           <JalaliRangePopover
-            from={from}
-            to={to}
+            from={calendar === "compare" ? cfrom : from}
+            to={calendar === "compare" ? cto : to}
             max={today}
-            onClose={() => setCalendar(false)}
+            onClose={() => setCalendar(null)}
             onApply={(a, b) => {
-              set({ period: "custom", from: a, to: b });
-              setCalendar(false);
+              if (calendar === "compare") {
+                set({ compare: "custom", cfrom: a, cto: b });
+              } else {
+                set({ period: "custom", from: a, to: b });
+              }
+              setCalendar(null);
             }}
           />
         </div>
@@ -504,8 +534,9 @@ export function HomePage() {
   const [params, setParams] = useSearchParams();
   const query = useMemo(() => {
     const out: Record<string, string> = {};
-    ["period", "from", "to", "compare", "line"].forEach((key) => params.get(key) && (out[key] = params.get(key) as string));
+    ["period", "from", "to", "compare", "cfrom", "cto", "line"].forEach((key) => params.get(key) && (out[key] = params.get(key) as string));
     if (out.period !== "custom") (delete out.from, delete out.to);
+    if (out.compare !== "custom") (delete out.cfrom, delete out.cto);
     return out;
   }, [params]);
   const key = JSON.stringify(query);

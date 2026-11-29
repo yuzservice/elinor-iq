@@ -134,7 +134,7 @@ export function JalaliDateField({
     createPortal(
       <div
         ref={popupRef}
-        className="fixed z-[9999] w-72 rounded-2xl border border-line bg-surface p-3.5 shadow-2xl backdrop-blur-xl animate-fade-in"
+        className="fixed z-[9999] w-72 rounded-2xl border border-white/30 bg-surface/72 p-3.5 shadow-2xl backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 animate-fade-in"
         style={{ top: popupStyle.top, left: popupStyle.left }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -494,7 +494,7 @@ export function JalaliRangeField({
             role="dialog"
             aria-label="تقویم شمسی انتخاب بازه"
             style={{ top: pos.top, left: pos.left, width: "min(460px, calc(100vw - 24px))" }}
-            className="fixed z-[90] flex flex-col gap-3 rounded-3xl border border-line bg-surface/95 p-4 shadow-2xl backdrop-blur-2xl"
+            className="fixed z-[90] flex flex-col gap-3 rounded-3xl border border-white/30 bg-surface/70 p-4 shadow-2xl backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15"
           >
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[118px_minmax(0,1fr)]">
               {/* Quick Presets */}

@@ -36,7 +36,7 @@ export type CopyPreview = {
 };
 
 export type HomePeriodKey = "today" | "yesterday" | "7" | "30" | "90" | "custom";
-export type HomeCompare = "prev" | "yoy" | "none";
+export type HomeCompare = "prev" | "yoy" | "custom" | "none";
 type Change = { value: number | null; change: number | null };
 type BranchRow = { sales: number; invoices: number; items: number; basket: number | null; change: number | null; compare_sales: number | null };
 

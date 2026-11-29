@@ -31,7 +31,7 @@ from apps.sales.targets import POS_START, month_days
 
 TEHRAN = ZoneInfo("Asia/Tehran")
 PERIODS = {"7": 7, "30": 30, "90": 90}
-COMPARES = ("prev", "yoy", "none")
+COMPARES = ("prev", "yoy", "custom", "none")
 HOURLY_MAX_DAYS = 3  # custom ranges up to this many days are hourly
 ONLINE_START = date(2022, 1, 12)
 
@@ -75,8 +75,16 @@ def resolve_window(params, now=None):
         period, start, end, bucket = "today", _day_start(today), now, "hour"
     if compare == "none":
         return start, end, None, None, bucket, period, compare
+    if compare == "custom" and params.get("cfrom") and params.get("cto"):
+        ca, cb = sorted([date.fromisoformat(params["cfrom"]), date.fromisoformat(params["cto"])])
+        cb = min(cb, today)
+        cstart = _day_start(ca)
+        cend = now if cb == today else _day_start(cb + timedelta(days=1))
+        return start, end, cstart, cend, bucket, period, compare
     if compare == "yoy":
         return start, end, shift_year(start), shift_year(end), bucket, period, compare
+    if compare == "custom":
+        compare = "prev"
     if period in ("today", "yesterday"):  # same weekday last week (today: up to the same time of day)
         return start, end, start - timedelta(days=7), end - timedelta(days=7), bucket, period, compare
     shift = timedelta(days=len(_days(start, end)))  # whole days, so day i compares with day i and today stops at the same time
@@ -251,7 +259,7 @@ def summary(params, now=None):
         keys = _hours(start, 24 * len(_days(start, end)))
         current_hour = _key(now, "hour")
         future = {k for k in keys if k > current_hour}
-        ckeys = _hours(cstart, len(keys)) if prev else []
+        ckeys = _hours(cstart, min(len(keys), 24 * len(_days(cstart, cend)))) if prev else []
     else:
         keys = _days(start, end)
         future = set()

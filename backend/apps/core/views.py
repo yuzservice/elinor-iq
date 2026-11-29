@@ -11,7 +11,7 @@ def home_summary(request):
     from apps.core.home_cache import cached, summary_key
     from apps.sales.targets import progress
 
-    params = {key: request.query_params.get(key) for key in ("period", "from", "to", "compare", "line")}
+    params = {key: request.query_params.get(key) for key in ("period", "from", "to", "compare", "cfrom", "cto", "line")}
     try:
         home.resolve_window(params)
     except ValueError:

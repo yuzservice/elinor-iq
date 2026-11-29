@@ -17,7 +17,7 @@ def summary_key(params, now=None):
     from django.utils import timezone
 
     day = timezone.localtime(now or timezone.now()).date().isoformat()
-    return f"summary:{day}:" + ":".join(str(params.get(k)) for k in ("period", "from", "to", "compare", "line"))
+    return f"summary:{day}:" + ":".join(str(params.get(k)) for k in ("period", "from", "to", "compare", "cfrom", "cto", "line"))
 
 
 def heatmap_key(params, now=None):
