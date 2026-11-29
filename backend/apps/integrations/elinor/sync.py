@@ -23,7 +23,7 @@ OVERLAP_DAYS = 1
 POS_OVERLAP_DAYS = 1
 # SQL dump of physical sales is complete through 20 Shahrivar 1405.
 POS_SQL_CUTOFF = date(2026, 9, 11)
-POS_BRANCH_STORE_IDS = {"sari": 3, "gorgan": 2, "capri": 4}
+POS_BRANCH_STORE_IDS = {"sari": 3, "gorgan": 2}
 ORDERS_PER_PAGE = 50
 MAX_REQUESTS_PER_RUN = int(getattr(settings, "ELINOR_SYNC_MAX_REQUESTS", 900))
 HOURLY_ONLINE_DETAILS_LIMIT = int(getattr(settings, "ELINOR_SYNC_HOURLY_ONLINE_DETAILS_LIMIT", "250"))
@@ -31,7 +31,7 @@ HOURLY_POS_LOOKBACK_DAYS = int(getattr(settings, "ELINOR_SYNC_HOURLY_POS_DAYS", 
 HOURLY_POS_MAX_SALES = int(getattr(settings, "ELINOR_SYNC_HOURLY_POS_MAX_SALES", "300"))
 RECENT_SYNC_DAYS = 2
 REPAIR_LOOKBACK_DAYS = 31
-COVERAGE_BRANCHES = ("online", "sari", "gorgan", "capri")
+COVERAGE_BRANCHES = ("online", "sari", "gorgan")
 SYNC_STALE_MINUTES = 20
 
 
@@ -115,7 +115,7 @@ def branch_stored_count(day, branch):
     end = start + timedelta(days=1)
     if branch == "online":
         return Order.objects.filter(created_at__gte=start, created_at__lt=end).count()
-    line = {"sari": SalesLine.SARI, "gorgan": SalesLine.GORGAN, "capri": SalesLine.CAPRI}.get(branch)
+    line = {"sari": SalesLine.SARI, "gorgan": SalesLine.GORGAN}.get(branch)
     if not line:
         return 0
     return PosSale.objects.filter(sales_line=line, created_at__gte=start, created_at__lt=end).count()
@@ -696,16 +696,18 @@ class SyncService:
                     row_day = local_row_day(row)
                     if branch_key and (row_day is None or row_day == day):
                         self._day_branch_seen[branch_key] = self._day_branch_seen.get(branch_key, 0) + 1
+                    needs_details = self._pos_details_needed(row)
                     sale = self._upsert_pos_header(row)
                     if not sale:
                         continue
                     processed += 1
                     day_count += 1
-                    try:
-                        self._sync_pos_details(sale)
-                    except Exception as exc:
-                        self.failures += 1
-                        logger.warning("POS %s details failed: %s", sale.source_id, exc)
+                    if needs_details:
+                        try:
+                            self._sync_pos_details(sale)
+                        except Exception as exc:
+                            self.failures += 1
+                            logger.warning("POS %s details failed: %s", sale.source_id, exc)
                 if stopped_mid_page:
                     self._pause_pos_day(cursor, day, start_date, end_date, page, day_count)
                     logger.info("POS day %s paused on page %s after %s sales; will resume.", day.isoformat(), page, day_count)
@@ -879,6 +881,20 @@ class SyncService:
     def _pause_pos_day(self, cursor, day, start_date, end_date, page, sales):
         self._save_pos_cursor(cursor, day, start_date, end_date, next_page=page)
         self._note_pos_day(day, PosDaySync.STATUS_PARTIAL, next_page=page, sales=sales, seen=self._day_branch_seen)
+
+    def _pos_details_needed(self, row):
+        if self.force_pos:
+            return True
+        source_id = as_int(row.get("id"), default=None)
+        if not source_id:
+            return False
+        new_updated = parse_datetime(row.get("updated_at"))
+        if new_updated is None:
+            return True
+        existing = PosSale.objects.filter(source_id=source_id).only("id", "updated_at_source").first()
+        if existing is None or existing.updated_at_source != new_updated:
+            return True
+        return not PosSaleItem.objects.filter(pos_sale_id=existing.id).exists()
 
     def _upsert_pos_header(self, row):
         source_id = as_int(row.get("id"), default=None)
@@ -1359,7 +1375,6 @@ def pos_range_activity(start, end):
         ("online", "اینترنتی", None),
         ("sari", "ساری", SalesLine.SARI),
         ("gorgan", "گرگان", SalesLine.GORGAN),
-        ("capri", "کاپری", SalesLine.CAPRI),
     )
     marks = {
         (row.day, row.branch): row

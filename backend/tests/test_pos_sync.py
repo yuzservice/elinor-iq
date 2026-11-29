@@ -512,3 +512,48 @@ def test_repair_mismatched_pos_day_syncs():
     assert mark.api_count == 5
     assert mark.sales_upserted == 5
 
+
+@pytest.mark.django_db
+def test_pos_sync_skips_unchanged_details_and_refetches_changed():
+    Store.objects.create(source_id=3, label="ساری")
+    day = timezone.localdate()
+    day_str = day.isoformat()
+    detail_calls = []
+
+    def run_once(updated_at, *, force=False):
+        detail_calls.clear()
+        service = SyncService(SyncRun.KIND_POS)
+        service.client.authenticate = lambda: "token"
+        service.client.requests_made = 0
+        row = _mini_order(source_id=777, store_id=3, created_at=f"{day_str} 10:00:00")
+        row["updated_at"] = updated_at
+        service.client.get_mini_orders = lambda **kwargs: {
+            "results": [row],
+            "current_page": 1,
+            "last_page": 1,
+            "total": 1,
+            "raw": {},
+        }
+        service.client.get_mini_order = lambda source_id: (
+            detail_calls.append(source_id) or {"mini_order": row}
+        )
+        service.client.get_product = lambda source_id: {"id": source_id, "title": "شال", "status": "1", "varieties": []}
+        return service.execute_pos(start_date=day, end_date=day, branches=["sari"], force=force)
+
+    # First run: new sale -> fetches details
+    assert run_once(f"{day_str} 10:00:00").status == SyncRun.STATUS_SUCCESS
+    assert detail_calls == [777]
+
+    # Second run: same updated_at and items exist -> skips detail call
+    assert run_once(f"{day_str} 10:00:00").status == SyncRun.STATUS_SUCCESS
+    assert detail_calls == []
+
+    # Third run: updated_at changed (e.g. edited/refunded) -> re-fetches details
+    assert run_once(f"{day_str} 11:30:00").status == SyncRun.STATUS_SUCCESS
+    assert detail_calls == [777]
+
+    # Fourth run: same updated_at but force=True -> re-fetches details
+    assert run_once(f"{day_str} 11:30:00", force=True).status == SyncRun.STATUS_SUCCESS
+    assert detail_calls == [777]
+
+
