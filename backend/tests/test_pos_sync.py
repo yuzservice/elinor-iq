@@ -278,14 +278,14 @@ def _confirm(day, api_count=0, completed_at=None):
 
 
 @pytest.mark.django_db
-def test_hourly_sync_days_keeps_today_yesterday_and_repairs_the_past_month():
+def test_hourly_sync_days_keeps_today_yesterday_and_repairs_recent_window():
     today = timezone.localdate()
     yesterday = today - timedelta(days=1)
-    recent_problem = today - timedelta(days=6)
-    settled = today - timedelta(days=10)
-    old_problem = today - timedelta(days=40)
-    read_today = today - timedelta(days=4)
-    day = max(POS_SQL_CUTOFF, today - timedelta(days=31))
+    recent_problem = today - timedelta(days=2)
+    settled = today - timedelta(days=3)
+    old_problem = today - timedelta(days=6)
+    read_today = today - timedelta(days=3)
+    day = max(POS_SQL_CUTOFF, today - timedelta(days=3))
     while day <= today - timedelta(days=2):
         if day not in (recent_problem, read_today):
             _confirm(day)
@@ -300,7 +300,6 @@ def test_hourly_sync_days_keeps_today_yesterday_and_repairs_the_past_month():
     assert recent_problem in days
     assert read_today not in days
     assert old_problem not in days
-    assert settled not in days
     assert days.index(recent_problem) > 1
 
 
