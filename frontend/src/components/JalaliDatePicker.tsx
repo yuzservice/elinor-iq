@@ -312,10 +312,22 @@ export function JalaliRangeField({
   from,
   to,
   onChange,
+  label = "بازه:",
+  displayValue,
+  customPresets,
+  activeKey,
+  onSelectPreset,
+  compact = false,
 }: {
   from: string;
   to: string;
   onChange: (next: { from: string; to: string }) => void;
+  label?: string;
+  displayValue?: string;
+  customPresets?: { key: string; label: string }[];
+  activeKey?: string;
+  onSelectPreset?: (key: string) => void;
+  compact?: boolean;
 }) {
   const today = todayIso();
   const [open, setOpen] = useState(false);
@@ -444,7 +456,7 @@ export function JalaliRangeField({
   const hi = draftFrom <= endCandidate ? endCandidate : draftFrom;
   const daysCount = from && to ? diffIsoDays(from, to) : 0;
 
-  const presets = [
+  const presets = customPresets ?? [
     { key: "today", label: "امروز" },
     { key: "yesterday", label: "دیروز" },
     { key: "7d", label: "۷ روز اخیر" },
@@ -452,6 +464,7 @@ export function JalaliRangeField({
     { key: "this_month", label: "این ماه" },
     { key: "prev_month", label: "ماه قبل" },
   ];
+  const currentActive = activeKey ?? activePreset;
 
   return (
     <>
@@ -467,23 +480,41 @@ export function JalaliRangeField({
           }
           setOpen((v) => !v);
         }}
-        className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full border bg-surface px-3.5 text-[12.5px] text-ink transition-all ${
-          open ? "border-accent ring-2 ring-accent/20" : "border-line hover:border-accent/50"
-        }`}
+        className={
+          compact
+            ? `inline-flex min-h-[34px] w-full cursor-pointer items-center justify-between gap-1.5 rounded-[10px] border bg-elevated px-2.5 text-[12px] text-ink transition-all sm:min-h-[36px] sm:w-auto sm:justify-start sm:px-3 sm:text-[13px] ${
+                open ? "border-accent ring-2 ring-accent/20" : "border-line hover:border-accent/50"
+              }`
+            : `inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full border bg-surface px-3.5 text-[12.5px] text-ink transition-all ${
+                open ? "border-accent ring-2 ring-accent/20" : "border-line hover:border-accent/50"
+              }`
+        }
       >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-muted">
-          <rect x="3" y="4" width="18" height="18" rx="2" />
-          <path d="M16 2v4M8 2v4M3 10h18" />
-        </svg>
-        <span className="text-[11.5px] text-faint">بازه:</span>
-        <strong className="tabular font-semibold">
-          {from && to ? `${formatJalali(from)} تا ${formatJalali(to)}` : "انتخاب بازه"}
-        </strong>
-        {daysCount > 0 ? (
-          <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent tabular">
-            {toFaDigits(daysCount)} روز
-          </span>
-        ) : null}
+        {compact ? (
+          <>
+            <span className="truncate">
+              <span className="hidden text-[12px] text-muted sm:inline">{label} </span>
+              <b className="font-semibold">{displayValue ?? (from && to ? `${formatJalali(from)} تا ${formatJalali(to)}` : "انتخاب بازه")}</b>
+            </span>
+            <span aria-hidden="true" className="text-[10px] text-faint">▾</span>
+          </>
+        ) : (
+          <>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-muted">
+              <rect x="3" y="4" width="18" height="18" rx="2" />
+              <path d="M16 2v4M8 2v4M3 10h18" />
+            </svg>
+            <span className="text-[11.5px] text-faint">{label}</span>
+            <strong className="tabular font-semibold">
+              {displayValue ?? (from && to ? `${formatJalali(from)} تا ${formatJalali(to)}` : "انتخاب بازه")}
+            </strong>
+            {!displayValue && daysCount > 0 ? (
+              <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent tabular">
+                {toFaDigits(daysCount)} روز
+              </span>
+            ) : null}
+          </>
+        )}
       </button>
 
       {open &&
@@ -503,9 +534,17 @@ export function JalaliRangeField({
                   <button
                     key={p.key}
                     type="button"
-                    onClick={() => applyPreset(p.key)}
+                    onClick={() => {
+                      if (onSelectPreset) {
+                        setActivePreset(p.key);
+                        onSelectPreset(p.key);
+                        setOpen(false);
+                      } else {
+                        applyPreset(p.key);
+                      }
+                    }}
                     className={`cursor-pointer rounded-xl border-0 px-2.5 py-1.5 text-right text-xs transition-colors ${
-                      activePreset === p.key
+                      currentActive === p.key
                         ? "bg-accent/15 font-bold text-accent"
                         : "bg-transparent text-muted hover:bg-hover hover:text-ink"
                     }`}
