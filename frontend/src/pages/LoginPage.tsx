@@ -37,25 +37,22 @@ export function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-6">
       <div className="w-full max-w-[420px] rounded-[24px] bg-surface p-8 shadow-soft">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col items-center text-center">
           {branding.logo_data_url ? (
             <img
               src={branding.logo_data_url}
               alt={branding.brand_eyebrow}
-              className="h-10 w-10 rounded-xl border border-line bg-elevated object-contain p-1"
+              className="h-16 w-16 rounded-2xl border border-line bg-elevated object-contain p-1.5 shadow-sm"
             />
           ) : (
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-sm font-black text-on-accent shadow-md">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent text-2xl font-black text-on-accent shadow-md">
               {branding.logo_text}
             </div>
           )}
-          <div className="text-[11px] font-semibold tracking-brand text-accent">{branding.brand_eyebrow}</div>
+          <div className="mt-3 text-[11px] font-semibold tracking-brand text-accent">{branding.brand_eyebrow}</div>
+          <h1 className="mt-2 text-center text-2xl font-semibold tracking-tight text-ink">{branding.login_title}</h1>
         </div>
-        <h1 className="mt-5 text-2xl font-semibold tracking-tight text-ink">{branding.login_title}</h1>
-        <p className="mt-3 text-sm leading-7 text-muted">
-          {branding.login_subtitle}
-        </p>
-        <form onSubmit={onSubmit} className="mt-10 space-y-4">
+        <form onSubmit={onSubmit} className="mt-8 space-y-4">
           <Input
             autoFocus
             name="username"
