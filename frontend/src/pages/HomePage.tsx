@@ -77,11 +77,13 @@ function Picker({ label, value, options, current, onPick }: {
     };
   }, [open]);
   return (
-    <span ref={root} className="relative">
+    <span ref={root} className="relative min-w-0">
       <button type="button" aria-expanded={open} aria-haspopup="listbox" onClick={() => setOpen(!open)}
-        className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[11px] border border-line bg-elevated px-3 text-[13px] text-ink">
-        <span className="text-[12.5px] text-muted">{label}</span>
-        <b className="font-semibold">{value}</b>
+        className="inline-flex min-h-[34px] w-full cursor-pointer items-center justify-between gap-1.5 rounded-[10px] border border-line bg-elevated px-2.5 text-[12px] text-ink sm:min-h-[36px] sm:w-auto sm:justify-start sm:px-3 sm:text-[13px]">
+        <span className="truncate">
+          <span className="hidden text-[12px] text-muted sm:inline">{label} </span>
+          <b className="font-semibold">{value}</b>
+        </span>
         <span aria-hidden="true" className="text-[10px] text-faint">▾</span>
       </button>
       {open ? (
@@ -123,15 +125,17 @@ function Filters({ data, params, setParams }: { data: HomeData | null; params: U
   const periodValue = period === "custom" && from && to ? `${formatJalali(from)} تا ${formatJalali(to)}` : PERIODS.find(([k]) => k === period)?.[1] ?? "";
   const text = data ? describe(data.range) : null;
   return (
-    <section aria-label="تنظیمات صفحه" className={`${CARD} relative z-20 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5`}>
-      <div className="flex flex-wrap items-center gap-2">
+    <section aria-label="تنظیمات صفحه" className={`${CARD} relative z-20 flex flex-col gap-2 px-2.5 py-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3 sm:py-2`}>
+      <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
         <Picker label="بازه" value={periodValue} options={PERIODS} current={period} onPick={pickPeriod} />
         <Picker label="مقایسه" value={compares.find(([k]) => k === compare)?.[1] ?? ""} options={compares} current={compare}
           onPick={(key) => set({ compare: key === "prev" ? null : key })} />
         <Picker label="شعبه" value={branches().find(([k]) => k === line)?.[1] ?? "همه شعب"} options={branches()} current={line}
           onPick={(key) => set({ line: key === "all" ? null : key })} />
       </div>
-      <span className="text-[12.5px] text-muted">{text ? `${text.current}${text.compare ? `  •  در برابر ${text.compare}` : ""}` : ""}</span>
+      <span className="border-t border-line pt-1.5 text-center text-[11.5px] text-muted sm:border-0 sm:pt-0 sm:text-right sm:text-[12px]">
+        {text ? `${text.current}${text.compare ? ` · در برابر ${text.compare}` : ""}` : ""}
+      </span>
       {calendar ? (
         <div className="absolute right-3 top-full z-40 w-[292px]">
           <JalaliRangePopover
@@ -261,8 +265,8 @@ function BranchTile({ row, data, selected, onPick }: {
 
 /** «کل الینور» with a donut of branch shares, then one tile per branch; above the four cards. `all` is the unfiltered
  *  payload of the same range (so every branch stays visible while one is selected), `data` until it arrives. */
-function BranchTiles({ data, all, selected, compareText, onPick }: {
-  data: HomeData; all: HomeData; selected: string | null; compareText: string | null; onPick: (line: HomeData["branches"][number]["line"]) => void;
+function BranchTiles({ data, all, selected, onPick }: {
+  data: HomeData; all: HomeData; selected: string | null; onPick: (line: HomeData["branches"][number]["line"]) => void;
 }) {
   const period = data.range.period;
   const ranked = rankBranches(all.branches);
@@ -273,18 +277,14 @@ function BranchTiles({ data, all, selected, compareText, onPick }: {
   const top = ranked[0];
   const stops = donutStops(visibleLines().filter((l) => all.branches.some((b) => b.line === l.key))
     .map((l) => ({ color: l.color, value: all.branches.find((b) => b.line === l.key)?.sales ?? 0 })));
-  const title = period === "today" ? "امروز تا این لحظه، به تفکیک شعبه" : period === "yesterday" ? "دیروز، به تفکیک شعبه" : "فروش شعب";
-  const sub = period === "today"
-    ? (compareText ? `در برابر ${compareText}؛ تا آخرین همگام‌سازی، ساعت ${clock(data.sync.last_success_at)}` : `تا آخرین همگام‌سازی، ساعت ${clock(data.sync.last_success_at)}`)
-    : period === "yesterday" && compareText ? `در برابر ${compareText}` : describe(data.range).current;
+  const title = period === "today" ? "فروش شعب تا این لحظه" : period === "yesterday" ? "فروش شعب دیروز" : "فروش شعب";
   return (
     <section aria-label="فروش شعب" className="flex flex-col gap-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
+      <div className="flex items-center justify-between gap-1.5">
         <span className="flex items-center gap-2">
-          {period === "today" ? <span className="h-[9px] w-[9px] rounded-full bg-[var(--delta-up)] shadow-[0_0_0_4px_var(--delta-up-bg)]" /> : null}
-          <h2 className="m-0 text-[15px] font-semibold text-ink">{title}</h2>
+          {period === "today" ? <span className="h-[8px] w-[8px] rounded-full bg-[var(--delta-up)] shadow-[0_0_0_4px_var(--delta-up-bg)]" /> : null}
+          <h2 className="m-0 text-[14.5px] font-semibold text-ink">{title}</h2>
         </span>
-        <span className="text-[12.5px] text-muted">{sub}</span>
       </div>
       <div className="flex flex-wrap gap-3">
         <div title={`جمع همه شعب: ${money(total?.sales ?? 0)} تومان، ${fa(total?.invoices ?? 0)} فاکتور`}
@@ -524,7 +524,6 @@ export function HomePage() {
     };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const line = params.get("line") ?? undefined;
-  const text = data ? describe(data.range) : null;
   // Branch tiles keep every branch visible while one is selected: the same range without «شعبه» (cached server-side).
   const allQuery = useMemo(() => {
     const out = { ...query };
@@ -552,22 +551,23 @@ export function HomePage() {
   const tilesData = all && all.key === allKey ? all.data : data;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-3.5 pb-14">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-col gap-1">
-          <h1 className="m-0 text-2xl font-extrabold text-ink">فروش</h1>
-          <span className="text-[12.5px] text-muted">ارقام از داده همگام‌شده با سایت و فروشگاه‌هاست، نه لحظه‌ای.</span>
-        </div>
-        <span className="flex items-center gap-[7px] rounded-full border border-line bg-surface px-3 py-1.5 text-[12.5px] text-muted">
-          <span className="h-2 w-2 rounded-full" style={{ background: data?.sync.failed ? "var(--delta-down)" : "var(--delta-up)" }} />
-          آخرین همگام‌سازی: {since(data?.sync.last_success_at ?? null)}
+    <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-3 pb-14">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="m-0 text-[21px] font-extrabold text-ink sm:text-2xl">فروش</h1>
+        <span
+          title="ارقام از داده همگام‌شده با سایت و فروشگاه‌هاست، نه لحظه‌ای."
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface px-2.5 py-1 text-[11.5px] text-muted sm:px-3 sm:text-[12px]"
+        >
+          <span className="h-[7px] w-[7px] flex-none rounded-full" style={{ background: data?.sync.failed ? "var(--delta-down)" : "var(--delta-up)" }} />
+          همگام‌سازی: {since(data?.sync.last_success_at ?? null)}
+          {data?.sync.last_success_at ? ` (${clock(data.sync.last_success_at)})` : ""}
         </span>
       </div>
       <Filters data={data} params={params} setParams={setParams} />
       {error ? <p className={`${CARD} m-0 p-4 text-[13px] text-[var(--delta-down)]`}>صفحه خانه بارگیری نشد. دوباره تلاش کنید.</p> : null}
       {data ? (
         <div className={`flex flex-col gap-3.5 ${loading ? "opacity-60" : ""}`}>
-          <BranchTiles data={data} all={tilesData ?? data} selected={line && line !== "all" ? line : null} compareText={text?.compare ?? null}
+          <BranchTiles data={data} all={tilesData ?? data} selected={line && line !== "all" ? line : null}
             onPick={(picked) => setParams(toggleLine(params, picked))} />
           <Cards data={data} />
           <Trend data={data} />
