@@ -2,10 +2,12 @@ import { FormEvent, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { Button, Input } from "../components/ui";
 import { useAuth } from "../hooks/useAuth";
+import { useBranding } from "../lib/branding";
 import { ApiError } from "../services/api";
 
 export function LoginPage() {
   const { user, ready, login } = useAuth();
+  const branding = useBranding();
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -35,10 +37,23 @@ export function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-6">
       <div className="w-full max-w-[420px] rounded-[24px] bg-surface p-8 shadow-soft">
-        <div className="text-[11px] font-semibold tracking-brand text-accent">ELINOR</div>
-        <h1 className="mt-4 text-2xl font-semibold tracking-tight text-ink">ورود به هوش خرده‌فروشی</h1>
+        <div className="flex items-center gap-3">
+          {branding.logo_data_url ? (
+            <img
+              src={branding.logo_data_url}
+              alt={branding.brand_eyebrow}
+              className="h-10 w-10 rounded-xl border border-line bg-elevated object-contain p-1"
+            />
+          ) : (
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-sm font-black text-on-accent shadow-md">
+              {branding.logo_text}
+            </div>
+          )}
+          <div className="text-[11px] font-semibold tracking-brand text-accent">{branding.brand_eyebrow}</div>
+        </div>
+        <h1 className="mt-5 text-2xl font-semibold tracking-tight text-ink">{branding.login_title}</h1>
         <p className="mt-3 text-sm leading-7 text-muted">
-          فضای آرام مدیریت الینور. فقط برای تیم داخلی.
+          {branding.login_subtitle}
         </p>
         <form onSubmit={onSubmit} className="mt-10 space-y-4">
           <Input

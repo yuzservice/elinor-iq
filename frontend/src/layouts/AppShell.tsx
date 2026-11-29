@@ -12,6 +12,7 @@ import {
   IconStore,
 } from "../components/Icons";
 import { CoverageNotice } from "../components/ui";
+import { useBranding } from "../lib/branding";
 import { showsSettings, visibleNavItems } from "../lib/nav";
 import { Sidebar } from "./Sidebar";
 
@@ -48,6 +49,7 @@ function MobileThemeToggle() {
 
 export function AppShell() {
   const { user } = useAuth();
+  const branding = useBranding();
   const location = useLocation();
   const showCoverageNotice =
     location.pathname !== "/" && !location.pathname.startsWith("/calls") && !location.pathname.startsWith("/pulse") &&
@@ -65,14 +67,22 @@ export function AppShell() {
         {/* Mobile Top Header */}
         <header className="lg:hidden sticky top-0 z-40 flex items-center justify-between border-b border-line bg-surface/90 backdrop-blur-xl px-4 py-2.5">
           <div className="flex items-center gap-2">
-            <div className="h-7 w-7 rounded-xl bg-accent flex items-center justify-center font-bold text-white text-xs shadow-md">
-              E
-            </div>
+            {branding.logo_data_url ? (
+              <img
+                src={branding.logo_data_url}
+                alt={branding.brand_eyebrow}
+                className="h-7 w-7 rounded-xl border border-line bg-elevated object-contain p-0.5 shadow-sm"
+              />
+            ) : (
+              <div className="h-7 w-7 rounded-xl bg-accent flex items-center justify-center font-bold text-white text-xs shadow-md">
+                {branding.logo_text}
+              </div>
+            )}
             <div>
               <div className="text-[9px] text-accent font-black tracking-wider uppercase">
-                ELINOR BOUTIQUE
+                {branding.brand_eyebrow}
               </div>
-              <div className="text-xs font-extrabold text-ink leading-none">هوش فروش</div>
+              <div className="text-xs font-extrabold text-ink leading-none">{branding.header_title}</div>
             </div>
           </div>
 

@@ -6,17 +6,16 @@ import { TargetsPanel } from "../features/home/TargetsPanel";
 import { toFaDigits, toJalaliParts } from "../lib/dates";
 import { useApi } from "../hooks/useApi";
 import { useAuth } from "../hooks/useAuth";
+import { DEFAULT_BRANDING, publishBranding, useBranding, type BrandingConfig } from "../lib/branding";
 import { formatDate, formatDateTime, formatNumber } from "../lib/format";
 import { ApiError } from "../services/api";
 import { systemService, type PanelAdmin } from "../services/system";
 import type { SystemStatus } from "../types";
 
-// POS sync branches: sync keeps importing every line, hidden ones too (decision 0010), so this list is not filtered.
 const STORE_BRANCHES = [
   { id: "online", label: "اینترنتی", color: "var(--ch-online)" },
   { id: "sari", label: "ساری", color: "var(--ch-sari)" },
   { id: "gorgan", label: "گرگان", color: "var(--ch-gorgan)" },
-  { id: "capri", label: "کاپری", color: "var(--ch-capri)" },
 ];
 
 const ROLE_OPTIONS = [
@@ -122,6 +121,14 @@ export function SettingsPage() {
   const [editPassword, setEditPassword] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState("");
+  const currentBranding = useBranding();
+  const [brandDraft, setBrandDraft] = useState<BrandingConfig>(currentBranding);
+  const [savingBrand, setSavingBrand] = useState(false);
+  const [brandMessage, setBrandMessage] = useState("");
+
+  useEffect(() => {
+    setBrandDraft(currentBranding);
+  }, [currentBranding]);
 
   useEffect(() => {
     if (!data || !canManage) return;
@@ -606,6 +613,162 @@ export function SettingsPage() {
             </div>
             <ThemeSwitch />
           </section>
+
+          {canManage ? (
+            <section className="bento-card glass-rim space-y-4 p-5 sm:p-6 md:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-[15px] font-bold text-ink">برندینگ، لوگو و متون ورود و هدر</h2>
+                  <p className="mt-1 text-xs text-muted">تغییر لوگو و متون نمایش‌داده‌شده در صفحه ورود، سایدبار و هدر موبایل</p>
+                </div>
+                <div className="flex items-center gap-2.5 rounded-2xl border border-line bg-elevated px-3 py-2">
+                  {brandDraft.logo_data_url ? (
+                    <img
+                      src={brandDraft.logo_data_url}
+                      alt="لوگو"
+                      className="h-9 w-9 rounded-xl object-contain bg-surface p-0.5 border border-line"
+                    />
+                  ) : (
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-sm font-black text-on-accent">
+                      {brandDraft.logo_text || "E"}
+                    </div>
+                  )}
+                  <div className="leading-tight">
+                    <div className="text-[9.5px] font-extrabold tracking-widest text-accent uppercase">
+                      {brandDraft.brand_eyebrow || DEFAULT_BRANDING.brand_eyebrow}
+                    </div>
+                    <div className="text-xs font-bold text-ink mt-0.5">
+                      {brandDraft.header_title || DEFAULT_BRANDING.header_title}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <form
+                className="grid grid-cols-1 gap-3.5 sm:grid-cols-2"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  setSavingBrand(true);
+                  setBrandMessage("");
+                  try {
+                    const saved = await systemService.saveBranding(brandDraft);
+                    publishBranding(saved);
+                    setBrandMessage("تنظیمات برندینگ ذخیره و اعمال شد.");
+                  } catch (err) {
+                    setBrandMessage(err instanceof ApiError ? err.message : "ذخیره برندینگ انجام نشد.");
+                  } finally {
+                    setSavingBrand(false);
+                  }
+                }}
+              >
+                <div className="space-y-1">
+                  <label className="text-xs text-faint" htmlFor="brand-eyebrow">عنوان انگلیسی بالای لوگو</label>
+                  <Input
+                    id="brand-eyebrow"
+                    className="ltr-iso"
+                    value={brandDraft.brand_eyebrow}
+                    onChange={(e) => setBrandDraft((d) => ({ ...d, brand_eyebrow: e.target.value }))}
+                    placeholder={DEFAULT_BRANDING.brand_eyebrow}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-faint" htmlFor="brand-header">عنوان هدر و سایدبار</label>
+                  <Input
+                    id="brand-header"
+                    value={brandDraft.header_title}
+                    onChange={(e) => setBrandDraft((d) => ({ ...d, header_title: e.target.value }))}
+                    placeholder={DEFAULT_BRANDING.header_title}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-faint" htmlFor="brand-login-title">تیتر صفحه ورود</label>
+                  <Input
+                    id="brand-login-title"
+                    value={brandDraft.login_title}
+                    onChange={(e) => setBrandDraft((d) => ({ ...d, login_title: e.target.value }))}
+                    placeholder={DEFAULT_BRANDING.login_title}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-faint" htmlFor="brand-login-sub">توضیح صفحه ورود</label>
+                  <Input
+                    id="brand-login-sub"
+                    value={brandDraft.login_subtitle}
+                    onChange={(e) => setBrandDraft((d) => ({ ...d, login_subtitle: e.target.value }))}
+                    placeholder={DEFAULT_BRANDING.login_subtitle}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-faint" htmlFor="brand-logo-text">حرف جایگزین لوگو (وقتی تصویر نیست)</label>
+                  <Input
+                    id="brand-logo-text"
+                    className="ltr-iso"
+                    maxLength={4}
+                    value={brandDraft.logo_text}
+                    onChange={(e) => setBrandDraft((d) => ({ ...d, logo_text: e.target.value }))}
+                    placeholder="E"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-faint" htmlFor="brand-logo-file">آپلود تصویر لوگو (PNG / SVG / JPG، حداکثر ۲۵۰ کیلوبایت)</label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      htmlFor="brand-logo-file"
+                      className="inline-flex min-h-[38px] cursor-pointer items-center rounded-full border border-line bg-elevated px-3.5 text-xs font-semibold text-ink hover:bg-hover"
+                    >
+                      انتخاب فایل لوگو
+                    </label>
+                    <input
+                      id="brand-logo-file"
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (file.size > 250 * 1024) {
+                          setBrandMessage("حجم تصویر نباید بیشتر از ۲۵۰ کیلوبایت باشد.");
+                          return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === "string") {
+                            setBrandDraft((d) => ({ ...d, logo_data_url: reader.result as string }));
+                            setBrandMessage("");
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                    {brandDraft.logo_data_url ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setBrandDraft((d) => ({ ...d, logo_data_url: "" }))}
+                      >
+                        حذف لوگو
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 sm:col-span-2">
+                  <div className="flex items-center gap-3">
+                    <Button type="submit" disabled={savingBrand}>
+                      {savingBrand ? "در حال ذخیره..." : "ذخیره برندینگ"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setBrandDraft(DEFAULT_BRANDING)}
+                    >
+                      بازنشانی پیش‌فرض
+                    </Button>
+                  </div>
+                  {brandMessage ? <span className="text-xs text-muted">{brandMessage}</span> : null}
+                </div>
+              </form>
+            </section>
+          ) : null}
         </div>
       ) : null}
 

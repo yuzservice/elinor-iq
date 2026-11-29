@@ -8,17 +8,18 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from django.contrib.auth import get_user_model
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
 from apps.accounts.models import User
 from apps.accounts.permissions import IsSuperAdmin, is_super_admin
+from apps.system.models import BrandingConfig
 from apps.core.coverage import coverage_payload
 from apps.customers.models import Customer
 from apps.customers.operators import exclude_operator_accounts
 from apps.integrations.elinor.client import current_elinor_credentials
-from apps.integrations.elinor.models import ElinorApiConfig, SyncRun
+from apps.integrations.elinor.models import ElinorApiConfig, SyncCursor, SyncRun
 from apps.integrations.elinor.sync import POS_BRANCH_STORE_IDS, clear_stuck_sync_runs, pos_range_activity, pos_week_activity
 from apps.products.models import Product, Variant
 from apps.sales.models import Order, OrderItem, PosSale
@@ -151,6 +152,63 @@ def api_config(request):
         config.password = settings.ELINOR_API_PASSWORD
     config.save()
     return Response({"ok": True, "username": config.username, "base_url": config.base_url, "password_set": True})
+
+
+MAX_LOGO_DATA_URL_LEN = 350_000
+BRANDING_CURSOR_KEY = "ui_branding"
+
+
+def _default_branding_dict():
+    return BrandingConfig().as_dict()
+
+
+def _read_branding_dict():
+    try:
+        config = BrandingConfig.objects.filter(pk=1).first()
+        if config:
+            return config.as_dict()
+    except Exception:
+        pass
+    cursor = SyncCursor.objects.filter(key=BRANDING_CURSOR_KEY).first()
+    if cursor and isinstance(cursor.value, dict) and cursor.value:
+        return {**_default_branding_dict(), **cursor.value}
+    return _default_branding_dict()
+
+
+@api_view(["GET", "PUT"])
+@permission_classes([AllowAny])
+def branding_config(request):
+    """Public GET for login/header branding; SuperAdmin PUT to update."""
+    if request.method == "GET":
+        return Response(_read_branding_dict())
+
+    if not request.user.is_authenticated or not is_super_admin(request.user):
+        return Response({"detail": "فقط سوپر ادمین می‌تواند تنظیمات برندینگ را تغییر دهد."}, status=status.HTTP_403_FORBIDDEN)
+
+    logo_data_url = str(request.data.get("logo_data_url") or "").strip()
+    if logo_data_url:
+        if not logo_data_url.startswith("data:image/"):
+            return Response({"detail": "فرمت تصویر لوگو نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(logo_data_url) > MAX_LOGO_DATA_URL_LEN:
+            return Response({"detail": "حجم تصویر لوگو زیاد است (حداکثر ۲۵۰ کیلوبایت)."}, status=status.HTTP_400_BAD_REQUEST)
+
+    payload = {
+        "brand_eyebrow": str(request.data.get("brand_eyebrow") or "").strip()[:80] or BrandingConfig.DEFAULT_EYEBROW,
+        "header_title": str(request.data.get("header_title") or "").strip()[:80] or BrandingConfig.DEFAULT_HEADER_TITLE,
+        "login_title": str(request.data.get("login_title") or "").strip()[:120] or BrandingConfig.DEFAULT_LOGIN_TITLE,
+        "login_subtitle": str(request.data.get("login_subtitle") or "").strip()[:255] or BrandingConfig.DEFAULT_LOGIN_SUBTITLE,
+        "logo_text": str(request.data.get("logo_text") or "").strip()[:4] or BrandingConfig.DEFAULT_LOGO_TEXT,
+        "logo_data_url": logo_data_url,
+    }
+    try:
+        config, _created = BrandingConfig.objects.get_or_create(pk=1)
+        for k, v in payload.items():
+            setattr(config, k, v)
+        config.save()
+        return Response(config.as_dict())
+    except Exception:
+        SyncCursor.objects.update_or_create(key=BRANDING_CURSOR_KEY, defaults={"value": payload})
+        return Response(payload)
 
 
 ASSIGNABLE_ROLES = (

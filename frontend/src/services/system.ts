@@ -1,4 +1,5 @@
 import { api, queryPath } from "./api";
+import type { BrandingConfig } from "../lib/branding";
 import type { SystemStatus } from "../types";
 
 export type PanelAdmin = {
@@ -18,6 +19,9 @@ export const systemService = {
     api<SystemStatus["sync"]["week"]>(queryPath("/system/sync/coverage/", { from, to })),
   saveApi: (body: { base_url: string; username: string; password: string }) =>
     api<{ ok: boolean }>("/system/api-config/", { method: "PUT", body: JSON.stringify(body) }),
+  branding: () => api<BrandingConfig>("/system/branding/"),
+  saveBranding: (body: BrandingConfig) =>
+    api<BrandingConfig>("/system/branding/", { method: "PUT", body: JSON.stringify(body) }),
   admins: () => api<{ results: PanelAdmin[] }>("/system/admins/"),
   createAdmin: (body: { username: string; password: string; role?: string }) =>
     api<PanelAdmin>("/system/admins/", { method: "POST", body: JSON.stringify(body) }),

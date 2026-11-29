@@ -14,6 +14,7 @@ import {
   IconSettings,
   IconStore,
 } from "../components/Icons";
+import { useBranding } from "../lib/branding";
 import { staffRoleLabel, showsSettings, visibleNavItems } from "../lib/nav";
 
 const ICONS = {
@@ -28,6 +29,7 @@ const ICONS = {
 
 export function Sidebar() {
   const { user, logout } = useAuth();
+  const branding = useBranding();
   const { preference, setPreference } = useTheme();
   const navigate = useNavigate();
 
@@ -73,17 +75,25 @@ export function Sidebar() {
         >
           {/* Logo & Name */}
           <div className={`flex items-center gap-2.5 ${collapsed ? "justify-center" : ""}`}>
-            <div className="h-9 w-9 rounded-xl bg-accent text-on-accent flex items-center justify-center font-black text-sm shadow-md shadow-accent/20 shrink-0">
-              E
-            </div>
+            {branding.logo_data_url ? (
+              <img
+                src={branding.logo_data_url}
+                alt={branding.brand_eyebrow}
+                className="h-9 w-9 rounded-xl border border-line bg-elevated object-contain p-0.5 shadow-sm shrink-0"
+              />
+            ) : (
+              <div className="h-9 w-9 rounded-xl bg-accent text-on-accent flex items-center justify-center font-black text-sm shadow-md shadow-accent/20 shrink-0">
+                {branding.logo_text}
+              </div>
+            )}
             {!collapsed && (
               <div className="min-w-0">
                 <div className="text-[10px] font-extrabold tracking-[0.25em] text-accent uppercase leading-none">
-                  ELINOR BOUTIQUE
+                  {branding.brand_eyebrow}
                 </div>
                 <div className="text-sm font-extrabold text-ink mt-1 tracking-tight flex items-center gap-1.5 leading-none">
                   <span className="h-2 w-2 rounded-full bg-emerald-500 pulse-glow shrink-0" />
-                  <span>هوش فروشگاهی</span>
+                  <span className="truncate">{branding.header_title}</span>
                 </div>
               </div>
             )}
