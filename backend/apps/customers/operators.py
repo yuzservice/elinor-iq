@@ -41,7 +41,10 @@ def operator_customers():
 
 
 def exclude_operator_accounts(qs):
-    return qs.exclude(internal_account__is_active=True)
+    ids = operator_customer_ids()
+    if not ids:
+        return qs
+    return qs.exclude(pk__in=ids)
 
 
 def exclude_operator_sales(qs, field="customer_id"):

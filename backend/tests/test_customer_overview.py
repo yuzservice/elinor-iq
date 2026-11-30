@@ -182,3 +182,34 @@ def test_endpoint_validates_params_and_requires_login(auth_api):
     response = auth_api.get("/api/customers/overview/?period=month&compare=yoy")
     assert response.status_code == 200
     assert set(response.data["lenses"]) == {"total", "site", "sari", "gorgan", "capri", "shopino", "snappay", "digipay"}
+
+
+@pytest.mark.django_db
+def test_custom_range_custom_compare_and_no_compare(auth_api):
+    customer = _customer(11)
+    _order(customer, TODAY - timedelta(days=2), amount=1_500_000)
+    _order(customer, TODAY - timedelta(days=15), amount=500_000)
+
+    payload = overview_payload(
+        "custom",
+        "custom",
+        custom_range=(TODAY - timedelta(days=4), TODAY),
+        custom_compare=(TODAY - timedelta(days=19), TODAY - timedelta(days=10)),
+        today=TODAY,
+    )
+    assert payload["window"]["start"] == (TODAY - timedelta(days=4)).isoformat()
+    assert payload["compare_window"]["start"] == (TODAY - timedelta(days=19)).isoformat()
+    assert _lens(payload, "total")["active"] == {"value": 1, "delta": 0.0}
+    assert _lens(payload, "total")["basket"]["delta"] == 200.0
+
+    no_cmp = overview_payload("30", "none", today=TODAY)
+    assert no_cmp["compare_window"] is None
+    assert _lens(no_cmp, "total")["active"]["delta"] is None
+
+    assert auth_api.get("/api/customers/overview/?period=custom").status_code == 400
+    assert auth_api.get("/api/customers/overview/?period=30&compare=custom").status_code == 400
+    valid = auth_api.get(
+        f"/api/customers/overview/?period=custom&from={(TODAY - timedelta(days=4)).isoformat()}&to={TODAY.isoformat()}&compare=none"
+    )
+    assert valid.status_code == 200
+    assert valid.data["compare_window"] is None

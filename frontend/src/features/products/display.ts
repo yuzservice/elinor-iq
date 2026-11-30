@@ -8,7 +8,6 @@ export const LINES: { key: LineKey; label: string; color: string }[] = [
   { key: "ONLINE", label: "سایت", color: "var(--ch-online)" },
   { key: "SARI", label: "ساری", color: "var(--ch-sari)" },
   { key: "GORGAN", label: "گرگان", color: "var(--ch-gorgan)" },
-  { key: "CAPRI", label: "کاپری", color: "var(--ch-capri)" },
 ];
 
 export const visibleLines = () => LINES.filter((line) => isVisibleLine(line.key));

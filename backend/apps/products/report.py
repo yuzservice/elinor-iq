@@ -14,7 +14,7 @@ from apps.sales.semantics import ALL_SALES_LINES, visible_sales_lines
 from .categories import product_ids_in, tree
 
 LINES = ALL_SALES_LINES  # every line; reports use visible_sales_lines() (settings.HIDDEN_SALES_LINES)
-LINE_START = {"ONLINE": date(2022, 1, 12), "SARI": date(2025, 5, 31), "GORGAN": date(2025, 5, 31), "CAPRI": date(2025, 5, 31)}
+LINE_START = {"ONLINE": date(2022, 1, 12), "SARI": date(2025, 5, 31), "GORGAN": date(2025, 5, 31)}
 PERIOD_DAYS = {"7": 7, "30": 30, "90": 90, "365": 365}
 STATUSES = ("driver", "growth", "normal", "slow", "stale")
 AGE_BUCKETS = {"30": (0, 30), "90": (31, 90), "365": (91, 365), "old": (366, 100000)}

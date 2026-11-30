@@ -1,5 +1,4 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
-import { DATA_COVERAGE_MESSAGE } from "../lib/nav";
 import { useTheme } from "../theme/ThemeProvider";
 import type { ThemePreference } from "../lib/theme";
 
@@ -222,18 +221,6 @@ export function Pagination({
           بعدی
         </Button>
       </div>
-    </div>
-  );
-}
-
-export function CoverageNotice({ message = DATA_COVERAGE_MESSAGE }: { message?: string }) {
-  if (!message) return null;
-  return (
-    <div
-      className="mb-6 inline-flex max-w-full rounded-full border border-line bg-hover px-3 py-1.5 text-[11px] text-muted"
-      data-testid="data-coverage"
-    >
-      {message}
     </div>
   );
 }

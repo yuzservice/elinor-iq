@@ -6,13 +6,11 @@ class SalesLine(models.TextChoices):
     ONLINE = "ONLINE", "Online"
     SARI = "SARI", "Sari"
     GORGAN = "GORGAN", "Gorgan"
-    CAPRI = "CAPRI", "Capri"
 
 
 STORE_SALES_LINE = {
     2: SalesLine.GORGAN,
     3: SalesLine.SARI,
-    4: SalesLine.CAPRI,
 }
 
 

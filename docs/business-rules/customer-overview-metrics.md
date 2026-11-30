@@ -32,10 +32,11 @@ One customer can be in several lenses. For payment lenses the basket uses the fu
 ## Windows (Asia/Tehran, today included)
 
 - `30` / `90`: the last N days. `month`: 1st of the current Jalali month to today. `365`: the last 365 days.
+  `custom`: explicit `from`..`to` inclusive ISO dates clamped to today (`JalaliRangeField` calendar picker).
 - `prev`: the equal-length window right before. `yoy`: the same Jalali dates one year earlier
-  (Esfand 30 → Esfand 29).
+  (Esfand 30 → Esfand 29). `custom`: explicit `cfrom`..`cto`. `none`: comparison disabled (deltas `null`).
 - Sparkline (12 points, oldest left): `30`/`90` = 12 consecutive windows of that length ending today;
-  `month`/`365` = the last 12 Jalali months (the current month to date is the last point).
+  `custom` ≤ 120 days = 12 consecutive windows of that length ending `to`; `month`/`365`/longer custom = 12 Jalali months.
 
 ## Metrics (per lens)
 
@@ -75,5 +76,5 @@ positive net delta. A missing item is not shown.
 
 ## Caching
 
-Per process (Django default local-memory cache), key = (period, compare, today), 15 minutes.
+Shared PostgreSQL `DatabaseCache` (`django_cache`, `customers.0015`), key = `(period, compare, custom bounds, today, visible_lenses)`, 15 minutes; warmed by `warm_customers_cache`.
 Lens and focused card switch on the client without a request.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barWidth, deltaText, insightTexts, metricDelta, metricValue, sparkSegments, tierNetText } from "./overviewDisplay";
+import { barWidth, deltaText, describeOverviewWindow, insightTexts, metricDelta, metricValue, sparkSegments, tierNetText } from "./overviewDisplay";
 import type { CustomerOverviewData, OverviewLensData } from "../../types";
 
 const lens = (patch: Partial<OverviewLensData> = {}): OverviewLensData => ({
@@ -49,14 +49,31 @@ describe("customer overview formatting", () => {
   it("builds the three insight sentences and skips missing ones", () => {
     const data = {
       insights: {
-        best_active: { lens: "capri", delta: 18.7 },
+        best_active: { lens: "gorgan", delta: 18.7 },
         worst_active: { lens: "digipay", delta: -12.2 },
         top_tier: null,
       },
     } as unknown as CustomerOverviewData;
     expect(insightTexts(data).map((row) => row.text)).toEqual([
-      "بیشترین رشد خریدار فعال: کاپری ▲ ۱۸٫۷٪",
+      "بیشترین رشد خریدار فعال: گرگان ▲ ۱۸٫۷٪",
       "بیشترین افت خریدار فعال: دیجی‌پی ▼ ۱۲٫۲٪",
     ]);
+  });
+
+  it("formats overview window and comparison labels in Persian digits", () => {
+    expect(
+      describeOverviewWindow({
+        window: { start: "2026-10-23", end: "2026-11-21", start_jalali: "1405/08/01", end_jalali: "1405/08/30" },
+        compare: "prev",
+        compare_window: { start: "2026-09-23", end: "2026-10-22", start_jalali: "1405/07/01", end_jalali: "1405/07/30" },
+      }),
+    ).toBe("۱۴۰۵/۰۸/۰۱ تا ۱۴۰۵/۰۸/۳۰ · در برابر ۱۴۰۵/۰۷/۰۱ تا ۱۴۰۵/۰۷/۳۰ (دوره قبل)");
+    expect(
+      describeOverviewWindow({
+        window: { start: "2026-10-23", end: "2026-10-23", start_jalali: "1405/08/01", end_jalali: "1405/08/01" },
+        compare: "none",
+        compare_window: null,
+      }),
+    ).toBe("۱۴۰۵/۰۸/۰۱ · بدون مقایسه");
   });
 });

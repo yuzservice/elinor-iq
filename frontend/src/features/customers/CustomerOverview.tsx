@@ -1,16 +1,20 @@
 import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
+import { JalaliRangeField } from "../../components/JalaliDatePicker";
 import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../hooks/useAuth";
-import { formatNumber } from "../../lib/format";
+import { formatJalali } from "../../lib/dates";
+import { formatNumber, tehranTodayIso } from "../../lib/format";
 import { customersService } from "../../services/customers";
 import type { CustomerOverviewData, OverviewCompare, OverviewLens, OverviewMetric, OverviewPeriod } from "../../types";
 import {
   visibleLenses,
+  COMPARES,
   METRICS,
   PERIODS,
   barWidth,
   collapsedKey,
+  describeOverviewWindow,
   insightTexts,
   lensName,
   metricDelta,
@@ -61,12 +65,25 @@ export function CustomerOverview({ canManage, onEditTierRules, onRefreshTiers, r
   const { user } = useAuth();
   const storageKey = collapsedKey(user?.id);
   const [period, setPeriod] = useState<OverviewPeriod>("30");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [compare, setCompare] = useState<OverviewCompare>("prev");
+  const [cfrom, setCfrom] = useState("");
+  const [cto, setCto] = useState("");
   const [lens, setLens] = useState<OverviewLens>("total");
   const [focus, setFocus] = useState<OverviewMetric>("active");
   const [collapsed, setCollapsed] = useState(() => readCollapsed(storageKey));
   const [retry, setRetry] = useState(0);
-  const { data, loading, error } = useApi(() => customersService.overview(period, compare), [period, compare, retry]);
+  const { data, loading, error } = useApi(
+    () =>
+      customersService.overview({
+        period,
+        compare,
+        ...(period === "custom" && from && to ? { from, to } : {}),
+        ...(compare === "custom" && cfrom && cto ? { cfrom, cto } : {}),
+      }),
+    [period, compare, from, to, cfrom, cto, retry],
+  );
 
   const toggleCollapsed = () => {
     setCollapsed((value) => {
@@ -75,44 +92,85 @@ export function CustomerOverview({ canManage, onEditTierRules, onRefreshTiers, r
     });
   };
 
+  const today = tehranTodayIso();
+  const activeFrom = (period === "custom" ? from : data?.window.start) || today;
+  const activeTo = (period === "custom" ? to : data?.window.end) || today;
+  const activeCfrom = (compare === "custom" ? cfrom : data?.compare_window?.start) || activeFrom;
+  const activeCto = (compare === "custom" ? cto : data?.compare_window?.end) || activeTo;
+  const periodValue =
+    period === "custom" && from && to
+      ? from === to
+        ? formatJalali(from)
+        : `${formatJalali(from)} تا ${formatJalali(to)}`
+      : PERIODS.find((option) => option.value === period)?.label ?? "";
+  const compareValue =
+    compare === "custom" && cfrom && cto
+      ? cfrom === cto
+        ? formatJalali(cfrom)
+        : `${formatJalali(cfrom)} تا ${formatJalali(cto)}`
+      : COMPARES.find((option) => option.value === compare)?.label ?? "";
+  const periodPresets = PERIODS.map((option) => ({ key: option.value, label: option.label }));
+  const comparePresets = COMPARES.map((option) => ({ key: option.value, label: option.label }));
+
   return (
     <section className="flex flex-col gap-3.5" aria-label="خلاصه مشتریان">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <div role="group" aria-label="بازه زمانی" className="flex gap-0.5 rounded-xl border border-line bg-surface p-[3px]">
-          {PERIODS.map((option) => {
-            const on = period === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setPeriod(option.value)}
-                className={`min-h-8 cursor-pointer rounded-[9px] px-3 text-[12.5px] ${on ? "bg-accent font-semibold text-on-accent" : "text-muted"}`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
+      <div
+        aria-label="فیلتر تاریخ و مقایسه"
+        className={`${PANEL} relative z-20 flex flex-col gap-2 px-2.5 py-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3 sm:py-2`}
+      >
+        <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+          <JalaliRangeField
+            compact
+            label="بازه"
+            displayValue={periodValue}
+            from={activeFrom}
+            to={activeTo}
+            customPresets={periodPresets}
+            activeKey={period}
+            onSelectPreset={(key) => {
+              setPeriod(key as OverviewPeriod);
+              setFrom("");
+              setTo("");
+            }}
+            onChange={({ from: a, to: b }) => {
+              setPeriod("custom");
+              setFrom(a);
+              setTo(b);
+            }}
+          />
+          <JalaliRangeField
+            compact
+            label="مقایسه"
+            displayValue={compareValue}
+            from={activeCfrom}
+            to={activeCto}
+            customPresets={comparePresets}
+            activeKey={compare}
+            onSelectPreset={(key) => {
+              setCompare(key as OverviewCompare);
+              setCfrom("");
+              setCto("");
+            }}
+            onChange={({ from: a, to: b }) => {
+              setCompare("custom");
+              setCfrom(a);
+              setCto(b);
+            }}
+          />
         </div>
-        <label className="flex items-center gap-1.5 text-xs text-muted">
-          <span>مقایسه با</span>
-          <select
-            value={compare}
-            onChange={(event) => setCompare(event.target.value as OverviewCompare)}
-            className={`min-h-[38px] rounded-[10px] bg-surface px-2.5 text-[12.5px] ${SOFT_TEXT} ${OUTLINE}`}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-1.5 sm:border-0 sm:pt-0 sm:justify-end">
+          <span className="text-[11.5px] text-muted sm:text-[12px]">
+            {data ? describeOverviewWindow(data) : ""}
+          </span>
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-expanded={!collapsed}
+            className={`min-h-[34px] cursor-pointer rounded-[10px] bg-transparent px-3 text-[12px] text-muted sm:min-h-[36px] sm:text-[12.5px] ${OUTLINE}`}
           >
-            <option value="prev">دوره قبل</option>
-            <option value="yoy">همین بازه سال قبل</option>
-          </select>
-        </label>
-        <button
-          type="button"
-          onClick={toggleCollapsed}
-          aria-expanded={!collapsed}
-          className={`min-h-[38px] cursor-pointer rounded-[10px] bg-transparent px-3 text-[12.5px] text-muted ${OUTLINE}`}
-        >
-          {collapsed ? "باز کردن خلاصه" : "جمع کردن"}
-        </button>
+            {collapsed ? "باز کردن خلاصه" : "جمع کردن"}
+          </button>
+        </div>
       </div>
 
       {error && !data ? (
@@ -204,10 +262,6 @@ function Expanded({ data, lens, setLens, focus, setFocus, canManage, onEditTierR
         {visibleLenses().filter((meta) => meta.group !== "pay").map(lensButton)}
         <span className="mx-1 h-[22px] w-px bg-black/[0.12] dark:bg-white/[0.12]" />
         {visibleLenses().filter((meta) => meta.group === "pay").map(lensButton)}
-        <span className="ms-auto text-[11.5px] text-faint">
-          {toFaDate(data.window.start_jalali)} تا {toFaDate(data.window.end_jalali)}
-          {data.compare === "yoy" ? " · در برابر سال قبل" : " · در برابر دوره قبل"}
-        </span>
       </div>
 
       <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))" }}>
@@ -280,8 +334,6 @@ function Expanded({ data, lens, setLens, focus, setFocus, canManage, onEditTierR
     </div>
   );
 }
-
-const toFaDate = (jalali: string) => jalali.replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
 
 function ComparisonPanel({
   data,

@@ -108,6 +108,14 @@ DATABASES = {
     }
 }
 
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+        "OPTIONS": {"MAX_ENTRIES": 5000},
+    }
+}
+
 AUTH_USER_MODEL = "accounts.User"
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -181,7 +189,7 @@ PRODUCTS_STOCK_REFRESH_PER_RUN = int(os.environ.get("PRODUCTS_STOCK_REFRESH_PER_
 # Home «نیاز به توجه»: tier drops count only from the top N enabled tiers of each channel (owner decision 2026-11-13).
 # Sales lines hidden from every report (comma list of SalesLine codes; empty = show all). Data is never deleted.
 # Only store lines can be hidden; ONLINE and unknown codes are ignored (apps/sales/semantics.py, decision 0010).
-HIDDEN_SALES_LINES = os.environ.get("HIDDEN_SALES_LINES", "CAPRI")
+HIDDEN_SALES_LINES = os.environ.get("HIDDEN_SALES_LINES", "")
 HOME_TIER_DROP_TOP_N = int(os.environ.get("HOME_TIER_DROP_TOP_N", "3"))
 
 # Elinor Pulse (Instagram). Off by default; architecture: docs/elinor-pulse-architecture.md

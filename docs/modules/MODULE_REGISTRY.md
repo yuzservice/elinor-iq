@@ -92,7 +92,6 @@ This registry catalogs the core architectural modules of ELINOR IQ V2. Each entr
   - `backend/apps/customers/tier_refresh.py`
   - `backend/apps/customers/list_query.py`
   - `backend/apps/customers/detail.py`
-  - `backend/apps/customers/campaigns.py`
   - `backend/apps/customers/export.py`
   - `backend/apps/customers/operators.py`
   - `backend/apps/customers/urls.py`
@@ -111,11 +110,10 @@ This registry catalogs the core architectural modules of ELINOR IQ V2. Each entr
   - `GET /api/customers/<source_id>/timeline/?type=all|invoice|call|tier|discount&page=` (`customer_timeline`): one paginated timeline (20). Rules: `docs/business-rules/customer-360.md`.
   - `GET /api/customers/<source_id>/purchases/` (`customer_purchases`): Chronological purchase history across online and physical stores.
   - `GET /api/customers/<source_id>/products/` (`customer_products`): Customer product purchase history with category and variant attribution.
-  - `GET /api/customers/campaigns/` (`customer_campaigns`): Audience estimation and segmentation for targeted marketing campaigns.
   - `GET /api/customers/export/` (`customer_export`): Streaming CSV exporter for filtered customer cohorts.
   - `POST /api/customers/refresh-tiers/` (`refresh_tiers`): Triggers full or incremental RFM tier calculation.
   - `tier_code_for()` & `refresh_stored_tiers()` (`apps.customers.tiers`): High-performance Common Table Expression (CTE) scoring customers into exclusive tiers: `VIP`, `DIAMOND`, `GOLD_1`, `GOLD_2`, `SILVER`, `BRONZE_1`, `BRONZE_2`, `BRONZE_3`. Excludes active internal accounts (by customer id). Tiers, order, titles and conditions come from the active `TierRuleSet` (one general list, or one list per channel «اینترنتی»/«حضوری» chosen by the customer's majority channel; `Customer.tier_channel`, migration `0007_tier_channels`) (`tier_rules.tier_case_sql` / `evaluate_tier`); labels via `tiers.tier_title_map()` / `tier_label()`; every write holds a Postgres advisory lock and records `CustomerTierHistory`. `TIER_LABELS` is only the version-1 default.
-  - `GET /api/customers/overview/?period=30|month|90|365&compare=prev|yoy` (`overview`, any signed-in user, `overview.py`): Customers page overview, 4 metrics × 8 lenses (all/site/branches/shopino/snappay/digipay), compare deltas, 12-point sparklines, tier counts + net deltas, insights. One SQL pass over `semantics.py` querysets; internal accounts excluded; 15-minute cache. Rules: `docs/business-rules/customer-overview-metrics.md`.
+  - `GET /api/customers/overview/?period=30|month|90|365|custom&compare=prev|yoy|custom|none` (`overview`, any signed-in user, `overview.py`): Customers page overview, 4 metrics × 7 lenses (all/site/Sari/Gorgan/shopino/snappay/digipay), compare deltas (incl. custom or none), 12-point sparklines, tier counts + net deltas, insights. Split `e_inv` / window-bounded `e_win` SQL over `semantics.py` querysets; internal accounts excluded; 15-minute shared PostgreSQL `DatabaseCache` (`django_cache` + indexes in `customers.0015`, warmed via `warm_customers_cache`). Rules: `docs/business-rules/customer-overview-metrics.md`.
   - `GET /api/customers/tiers/` (`customer_tiers`, any signed-in user): enabled tiers of the active version `[{code, title, priority, summary}]` for filters and badges.
   - Internal accounts API (`IsSuperAdmin`, `internal_accounts.py`): `GET|POST /api/customers/internal-accounts/`, `PATCH /api/customers/internal-accounts/<id>/`; changes start the background tier refresh. Customer 360 adds `internal_account` (super admins only); UI: `features/customers/InternalAccountPanel.tsx` (header menu + confirmed-account banner on `Customer360Page.tsx`).
   - Tier rules API (all `IsSuperAdmin`, `tier_rule_admin.py`): `GET /api/customers/tier-rules/`, `PUT|DELETE /api/customers/tier-rules/draft/`, `POST /api/customers/tier-rules/draft/preview/`, `POST /api/customers/tier-rules/draft/activate/` (202 / 409, background job under the `customer_tiers` lock), `POST /api/customers/tier-rules/<version>/restore/`. Rules: `docs/business-rules/customer-tiers.md`.
@@ -123,10 +121,10 @@ This registry catalogs the core architectural modules of ELINOR IQ V2. Each entr
   - Pages: `frontend/src/pages/CustomersPage.tsx`, `frontend/src/pages/Customer360Page.tsx` (design `docs/design/customer-360-prototype.html`; call cards in `features/calls/CustomerCalls.tsx`)
   - Overview (list tab, above the filter bar): `frontend/src/features/customers/CustomerOverview.tsx` + `overviewDisplay.ts` (formatting, sparkline, collapsed state in `localStorage` per user); tier legend links open the list with `?tier=CODE`; «ویرایش قوانین» / «به‌روزرسانی سطوح» in its tier panel (super admins only). Design: `docs/design/customers-overview-v3.html`.
   - List filters, sort and page live in the URL: `features/customers/customerListUrl.ts`.
-  - Panels: `frontend/src/features/customers/CustomerListPanel.tsx`, `frontend/src/features/customers/CustomerCampaignsPanel.tsx`, `frontend/src/features/customers/CustomerReportsPanel.tsx`
+  - Panels: `frontend/src/features/customers/CustomerListPanel.tsx`, `frontend/src/features/customers/CustomerReportsPanel.tsx`
   - Tier rules editor: `frontend/src/features/customers/TierRulesModal.tsx` (+ `tierRules.ts` validation/summary/reorder), opened from `pages/CustomersPage.tsx` («قوانین سطح‌بندی», `?tierRules=1`) for super admins only
   - Dynamic tiers: `frontend/src/hooks/useTiers.ts` (shared fetch of `/api/customers/tiers/`), `features/customers/tierDisplay.tsx` (`TierBadge`, per-code style)
-  - Services: `frontend/src/services/customers.ts`, `frontend/src/services/campaigns.ts`
+  - Services: `frontend/src/services/customers.ts`
 - **Dependencies on Other Modules:**
   - `apps.sales` (queries `Order`, `OrderItem`, `PosSale`, `PosSaleItem` for tiering and purchase histories).
   - `apps.products` (resolves product titles and variant names for 360 view).

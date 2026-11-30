@@ -69,19 +69,27 @@ const PRIMARY = "min-h-[38px] cursor-pointer rounded-[10px] border-0 bg-accent p
 
 type Props = { canManage: boolean; onEditTierRules: () => void };
 
-/** Debounced, and a newer request aborts the previous one. */
+/** Immediate on initial mount, debounced afterwards; a newer request aborts the previous one. */
 function useLiveQuery<T>(key: string, load: (signal: AbortSignal) => Promise<T>) {
   const [state, setState] = useState<{ data: T | null; loading: boolean; error: boolean }>({ data: null, loading: true, error: false });
+  const mountedRef = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
+    const immediate = !mountedRef.current;
+    mountedRef.current = true;
     setState((prev) => ({ ...prev, loading: true, error: false }));
-    const timer = window.setTimeout(() => {
+    const run = () => {
       load(controller.signal)
         .then((data) => setState({ data, loading: false, error: false }))
         .catch((error) => {
           if (error?.name !== "AbortError") setState((prev) => ({ ...prev, loading: false, error: true }));
         });
-    }, DEBOUNCE_MS);
+    };
+    if (immediate) {
+      run();
+      return () => controller.abort();
+    }
+    const timer = window.setTimeout(run, DEBOUNCE_MS);
     return () => {
       window.clearTimeout(timer);
       controller.abort();

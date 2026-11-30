@@ -147,8 +147,14 @@ export const customersService = {
   createListView: (name: string, filters: Record<string, string>) =>
     api<CustomerListViewRow>("/customers/list-views/", { method: "POST", body: JSON.stringify({ name, filters }) }),
   deleteListView: (id: number) => api(`/customers/list-views/${id}/`, { method: "DELETE" }),
-  overview: (period: OverviewPeriod, compare: OverviewCompare) =>
-    api<CustomerOverviewData>(queryPath("/customers/overview/", { period, compare })),
+  overview: (params: {
+    period: OverviewPeriod;
+    compare: OverviewCompare;
+    from?: string;
+    to?: string;
+    cfrom?: string;
+    cto?: string;
+  }) => api<CustomerOverviewData>(queryPath("/customers/overview/", params)),
   list: (params: CustomerListParams) => api<Paginated<CustomerRow>>(customerListQuery(params)),
   refreshTiers: () =>
     api<{ started: boolean; detail: string }>("/customers/refresh-tiers/", { method: "POST" }),

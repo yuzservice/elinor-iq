@@ -10,7 +10,6 @@ urlpatterns = [
     path("list-views/", views.customer_list_views),
     path("list-views/<int:view_id>/", views.customer_list_view_detail),
     path("overview/", views.overview),
-    path("campaigns/", views.customer_campaigns),
     path("export/", views.customer_export),
     path("refresh-tiers/", views.refresh_tiers),
     path("tiers/", views.customer_tiers),

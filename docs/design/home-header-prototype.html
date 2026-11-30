@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پروتوتایپ هدر و فیلتر صفحه فروش — ELINOR IQ v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-canvas: #f3f5f8;
+    --bg-surface: #ffffff;
+    --bg-elevated: #f8fafc;
+    --bg-hover: rgba(15, 23, 42, .04);
+    --border-line: rgba(15, 23, 42, .09);
+    --border-strong: rgba(15, 23, 42, .16);
+    --text-ink: #0f172a;
+    --text-secondary: #334155;
+    --text-muted: #475569;
+    --text-faint: #64748b;
+    --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, .1);
+    --accent-ink: #1d4ed8;
+    --up: #059669;
+    --up-soft: rgba(5, 150, 105, .12);
+    --down: #e11d48;
+    --down-soft: rgba(225, 29, 72, .12);
+    --shadow-soft: 0 8px 24px -12px rgba(15, 23, 42, .08);
+  }
+  [data-theme="dark"] {
+    --bg-canvas: #06080d;
+    --bg-surface: #0c1017;
+    --bg-elevated: #131924;
+    --bg-hover: rgba(255, 255, 255, .04);
+    --border-line: rgba(255, 255, 255, .08);
+    --border-strong: rgba(255, 255, 255, .15);
+    --text-ink: #f8fafc;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --text-faint: #64748b;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, .14);
+    --accent-ink: #60a5fa;
+    --up: #34d399;
+    --up-soft: rgba(52, 211, 153, .14);
+    --down: #fb7185;
+    --down-soft: rgba(251, 113, 133, .14);
+    --shadow-soft: 0 18px 44px -18px rgba(0, 0, 0, .65);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #e2e8f0;
+    color: var(--text-ink);
+    font-family: Vazirmatn, system-ui, -apple-system, sans-serif;
+    padding-bottom: 48px;
+  }
+  [data-theme="dark"] body { background: #020408; }
+  button { font-family: inherit; }
+
+  /* Prototype switcher bar */
+  .proto-bar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(15, 23, 42, .92);
+    backdrop-filter: blur(8px);
+    color: #f8fafc;
+    padding: 10px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12.5px;
+  }
+  .proto-btn {
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,.18);
+    background: transparent;
+    color: #e2e8f0;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .proto-btn.active {
+    background: #3b82f6;
+    border-color: #3b82f6;
+    color: #fff;
+  }
+
+  /* Viewport frame */
+  .stage {
+    margin: 18px auto 0;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-strong);
+    border-radius: 22px;
+    box-shadow: 0 24px 60px -20px rgba(0,0,0,.35);
+    overflow: hidden;
+    transition: width .2s ease;
+  }
+  .stage.desktop { width: min(1320px, calc(100% - 24px)); }
+  .stage.mobile { width: 390px; max-width: calc(100% - 16px); }
+
+  /* Fake app topbar */
+  .app-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-line);
+  }
+  .brand { display: flex; align-items: center; gap: 9px; }
+  .logo {
+    width: 32px; height: 32px; border-radius: 10px;
+    background: #2563eb; color: #fff; font-weight: 800; font-size: 14px;
+    display: grid; place-items: center;
+  }
+
+  /* Main content */
+  .page {
+    padding: 14px 16px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* 1. Compact Header (No redundant subtitle) */
+  .page-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .page-title {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: -.3px;
+  }
+  .sync-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-line);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .dot-up { background: var(--up); box-shadow: 0 0 0 3px var(--up-soft); }
+  .dot-warn { background: var(--down); box-shadow: 0 0 0 3px var(--down-soft); }
+
+  /* 2. Unified Filter Strip */
+  .filter-strip {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-line);
+    border-radius: 15px;
+    padding: 8px 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    box-shadow: var(--shadow-soft);
+    position: relative;
+  }
+  .pickers {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .pick-wrap { position: relative; }
+  .pick-btn {
+    min-height: 34px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border-line);
+    background: var(--bg-elevated);
+    color: var(--text-ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .pick-btn:hover { background: var(--bg-hover); }
+  .pick-lbl { color: var(--text-faint); font-weight: 500; font-size: 11.5px; }
+  .stage.mobile .pick-lbl { display: none; }
+  .stage.mobile .pickers { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .stage.mobile .pick-btn { width: 100%; justify-content: space-between; padding: 0 9px; font-size: 12px; }
+
+  .range-note {
+    font-size: 11.5px;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .stage.mobile .range-note {
+    width: 100%;
+    padding-top: 6px;
+    border-top: 1px solid var(--border-line);
+    text-align: center;
+  }
+
+  .menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 40;
+    min-width: 175px;
+    padding: 5px;
+    border-radius: 12px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 18px 36px -12px rgba(0,0,0,.28);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .menu-opt {
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    text-align: right;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .menu-opt:hover { background: var(--bg-hover); }
+  .menu-opt.on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+
+  /* 3. Branch Section (Clean single-line header, no duplicate compare text) */
+  .sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .sec-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  /* Preview cards so user sees how fast content appears above the fold */
+  .cards-row {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr 1fr 1fr;
+    gap: 10px;
+  }
+  .stage.mobile .cards-row {
+    grid-template-columns: 1fr;
+  }
+  .card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-line);
+    border-radius: 16px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow-soft);
+  }
+  .hero-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background: radial-gradient(110% 140% at 100% 0%, var(--accent-soft), transparent 55%), var(--bg-surface);
+  }
+  .donut {
+    width: 86px;
+    height: 86px;
+    border-radius: 50%;
+    flex: none;
+    background: conic-gradient(#3b82f6 0 58%, #10b981 58% 84%, #f59e0b 84% 100%);
+    position: relative;
+  }
+  .donut::after {
+    content: "";
+    position: absolute;
+    inset: 12px;
+    border-radius: 50%;
+    background: var(--bg-surface);
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="proto-bar">
+  <span>پروتوتایپ بخش بالای صفحه «فروش» (حذف تکرارها و فشرده‌سازی ارتفاع در موبایل و دسکتاپ)</span>
+  <div style="display: flex; gap: 6px; align-items: center;">
+    <button type="button" class="proto-btn active" id="btn-mobile" onclick="setView('mobile')">نمای موبایل (390px)</button>
+    <button type="button" class="proto-btn" id="btn-desktop" onclick="setView('desktop')">نمای دسکتاپ (1320px)</button>
+    <button type="button" class="proto-btn" id="btn-theme" onclick="toggleTheme()">تم تیره ☾</button>
+  </div>
+</div>
+
+<div class="stage mobile" id="stage">
+  <!-- App Topbar -->
+  <div class="app-top">
+    <div class="brand">
+      <div class="logo">E</div>
+      <div style="display:flex; flex-direction:column; line-height:1.25;">
+        <span style="font-size:10px; font-weight:700; color:var(--accent-ink); letter-spacing:.4px;">ELINOR BOUTIQUE</span>
+        <strong style="font-size:13.5px;">هوش فروش</strong>
+      </div>
+    </div>
+    <div style="display:flex; gap:6px; align-items:center;">
+      <span style="width:32px; height:32px; border-radius:999px; border:1px solid var(--border-line); display:grid; place-items:center; font-size:13px;">☾</span>
+      <span style="width:32px; height:32px; border-radius:999px; border:1px solid var(--border-line); display:grid; place-items:center; font-size:11px; font-weight:700; color:var(--accent-ink);">EL</span>
+    </div>
+  </div>
+
+  <!-- Page Content -->
+  <div class="page">
+
+    <!-- 1. Compact Header: Title + Sync Pill on ONE line -->
+    <div class="page-head">
+      <h1 class="page-title">فروش</h1>
+      <span class="sync-pill" title="ارقام از داده همگام‌شده با سایت و فروشگاه‌هاست، نه لحظه‌ای.">
+        <span class="dot dot-up"></span>
+        <span>همگام‌سازی: ۱۲ دقیقه پیش (۲۳:۴۵)</span>
+      </span>
+    </div>
+
+    <!-- 2. Unified Filter Strip -->
+    <section class="filter-strip" aria-label="فیلترهای فروش">
+      <div class="pickers">
+        <div class="pick-wrap">
+          <button type="button" class="pick-btn" onclick="toggleMenu('m-period')">
+            <span><span class="pick-lbl">بازه </span><span id="val-period">امروز</span></span>
+            <span style="font-size:10px; color:var(--text-faint);">▾</span>
+          </button>
+          <div class="menu hidden" id="m-period">
+            <button type="button" class="menu-opt on" onclick="pick('period','امروز',this)">امروز <span>✓</span></button>
+            <button type="button" class="menu-opt" onclick="pick('period','دیروز',this)">دیروز <span></span></button>
+            <button type="button" class="menu-opt" onclick="pick('period','۷ روز اخیر',this)">۷ روز اخیر <span></span></button>
+            <button type="button" class="menu-opt" onclick="pick('period','۳۰ روز اخیر',this)">۳۰ روز اخیر <span></span></button>
+            <button type="button" class="menu-opt" onclick="pick('period','۱ تا ۱۰ آذر',this)">بازه دلخواه… <span></span></button>
+          </div>
+        </div>
+
+        <div class="pick-wrap">
+          <button type="button" class="pick-btn" onclick="toggleMenu('m-compare')">
+            <span><span class="pick-lbl">مقایسه </span><span id="val-compare">هفته قبل</span></span>
+            <span style="font-size:10px; color:var(--text-faint);">▾</span>
+          </button>
+          <div class="menu hidden" id="m-compare">
+            <button type="button" class="menu-opt on" onclick="pick('compare','هفته قبل',this)">همان روز هفته قبل <span>✓</span></button>
+            <button type="button" class="menu-opt" onclick="pick('compare','سال قبل',this)">همان روز سال قبل <span></span></button>
+            <button type="button" class="menu-opt" onclick="pick('compare','بدون مقایسه',this)">بدون مقایسه <span></span></button>
+          </div>
+        </div>
+
+        <div class="pick-wrap">
+          <button type="button" class="pick-btn" onclick="toggleMenu('m-branch')">
+            <span><span class="pick-lbl">شعبه </span><span id="val-branch">همه شعب</span></span>
+            <span style="font-size:10px; color:var(--text-faint);">▾</span>
+          </button>
+          <div class="menu hidden" id="m-branch">
+            <button type="button" class="menu-opt on" onclick="pick('branch','همه شعب',this)">همه شعب <span>✓</span></button>
+            <button type="button" class="menu-opt" onclick="pick('branch','اینترنتی',this)">اینترنتی <span></span></button>
+            <button type="button" class="menu-opt" onclick="pick('branch','ساری',this)">ساری <span></span></button>
+            <button type="button" class="menu-opt" onclick="pick('branch','گرگان',this)">گرگان <span></span></button>
+          </div>
+        </div>
+      </div>
+
+      <span class="range-note" id="range-note">امروز ۰۹/۰۸ تا ۲۳:۵۷ · در برابر یکشنبه ۰۹/۰۱</span>
+    </section>
+
+    <!-- 3. Branch Section: Clean single-line title, cards visible immediately above the fold! -->
+    <div class="sec-head">
+      <h2 class="sec-title">
+        <span class="dot dot-up"></span>
+        <span>فروش شعب تا این لحظه</span>
+      </h2>
+    </div>
+
+    <div class="cards-row">
+      <div class="card hero-card">
+        <div class="donut"></div>
+        <div style="display:flex; flex-direction:column; gap:3px;">
+          <span style="font-size:12px; color:var(--text-muted);">کل الینور</span>
+          <div style="display:flex; align-items:baseline; gap:4px;">
+            <strong style="font-size:24px; font-weight:800;">۱,۲۸۴</strong>
+            <span style="font-size:11.5px; color:var(--text-muted);">میلیون تومان</span>
+          </div>
+          <span style="font-size:12px; font-weight:600; color:var(--up);">+۱۸.۴٪ نسبت به هفته قبل</span>
+        </div>
+      </div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:600;"><span>● اینترنتی</span><span style="color:var(--up);">+۲۱٪</span></div>
+        <div style="margin-top:6px; font-size:20px; font-weight:800;">۷۴۵ <span style="font-size:11.5px; font-weight:400; color:var(--text-muted);">م.ت</span></div>
+      </div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:600;"><span>● ساری</span><span style="color:var(--up);">+۱۴٪</span></div>
+        <div style="margin-top:6px; font-size:20px; font-weight:800;">۳۳۴ <span style="font-size:11.5px; font-weight:400; color:var(--text-muted);">م.ت</span></div>
+      </div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:600;"><span>● گرگان</span><span style="color:var(--up);">+۱۲٪</span></div>
+        <div style="margin-top:6px; font-size:20px; font-weight:800;">۲۰۵ <span style="font-size:11.5px; font-weight:400; color:var(--text-muted);">م.ت</span></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+function setView(v) {
+  const s = document.getElementById("stage");
+  s.className = "stage " + v;
+  document.getElementById("btn-mobile").classList.toggle("active", v === "mobile");
+  document.getElementById("btn-desktop").classList.toggle("active", v === "desktop");
+}
+function toggleTheme() {
+  const html = document.documentElement;
+  const next = html.getAttribute("data-theme") === "light" ? "dark" : "light";
+  html.setAttribute("data-theme", next);
+  document.getElementById("btn-theme").textContent = next === "light" ? "تم تیره ☾" : "تم روشن ☀";
+}
+function toggleMenu(id) {
+  document.querySelectorAll(".menu").forEach(m => {
+    if (m.id === id) m.classList.toggle("hidden");
+    else m.classList.add("hidden");
+  });
+}
+function pick(group, val, btn) {
+  document.getElementById("val-" + group).textContent = val;
+  const menu = btn.closest(".menu");
+  menu.querySelectorAll(".menu-opt").forEach(o => {
+    o.classList.remove("on");
+    o.querySelector("span").textContent = "";
+  });
+  btn.classList.add("on");
+  btn.querySelector("span").textContent = "✓";
+  menu.classList.add("hidden");
+  updateNote();
+}
+function updateNote() {
+  const p = document.getElementById("val-period").textContent;
+  const c = document.getElementById("val-compare").textContent;
+  const note = c === "بدون مقایسه" ? `${p} (بدون مقایسه)` : `${p}: ۱۴۰۵/۰۹/۰۸ · در برابر ${c}`;
+  document.getElementById("range-note").textContent = note;
+}
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".pick-wrap")) {
+    document.querySelectorAll(".menu").forEach(m => m.classList.add("hidden"));
+  }
+});
+</script>
+</body>
+</html>

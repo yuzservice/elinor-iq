@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DATA_COVERAGE_MESSAGE, NAV_ITEMS, PRODUCT_NAV_LABEL, showsSettings, visibleNavItems } from "./nav";
+import { NAV_ITEMS, PRODUCT_NAV_LABEL, showsSettings, visibleNavItems } from "./nav";
 
 describe("product scope and coverage", () => {
   it("renames products nav and removes inventory", () => {
@@ -7,10 +7,6 @@ describe("product scope and coverage", () => {
     expect(NAV_ITEMS.map((item) => item.label)).not.toContain("کالا و موجودی");
     expect(NAV_ITEMS.some((item) => item.label.includes("موجودی"))).toBe(false);
     expect(NAV_ITEMS.find((item) => item.to === "/products")?.label).toBe("محصولات");
-  });
-
-  it("exposes the partial data notice", () => {
-    expect(DATA_COVERAGE_MESSAGE).toBe("داده فعلی: بخشی از سفارش‌های اخیر الینور");
   });
 
   it("does not expose a direct-messaging nav item", () => {

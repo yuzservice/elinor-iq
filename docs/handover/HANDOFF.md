@@ -168,6 +168,18 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-11-30 — Coverage notice removal, Campaigns removal, Customers speed & Jalali date filter (+ working-tree CAPRI removal)
+- **Coverage notice removed:** Deleted `DATA_COVERAGE_MESSAGE` and `CoverageNotice` from `AppShell.tsx`, `components/ui.tsx`, `lib/nav.ts`, and `lib/nav.test.ts`.
+- **Campaigns & Wallet Gifts removed:** Deleted `apps/customers/campaigns.py`, `tests/test_customer_campaigns.py`, `/api/customers/campaigns/` route/view, `ElinorClient.get_actions`/`get_action`, `CustomerCampaignsPanel.tsx`, and `services/campaigns.ts` (`CustomersPage.tsx` now renders tier rules modal + `CustomerListPanel`). `PosSale.from_wallet_amount` kept for sales & Customer 360.
+- **Customers performance (`~291k` customers):**
+  - Switched `settings.CACHES` to shared PostgreSQL `DatabaseCache` (`django_cache`, migration `customers.0015_performance_indexes_and_cache`) and added `warm_customers_cache()` after `refresh_customer_metrics` / `tier_refresh` / `sync_elinor_hourly`.
+  - Added B-tree indexes (`last_purchase_at`, `first_purchase_at`, `total_amount`, `avg_basket`, `invoice_count`, `channel`, `birth_month` on `customer_metrics`; `created_at_source`, `(last_name, first_name, -source_id)`, `gender` on `customers`) and GIN indexes (`lines`, `payments`, `sizes`, `cities`, `province_ids`, `city_ids`).
+  - Replaced `LEFT OUTER JOIN customer_internal_accounts` in `exclude_operator_accounts` with `pk__in`; added `_fast_metric_page` index lookup for descending metric sorts; consolidated `hydrate_customer_rows` (reuses `select_related("metrics")`, 1 `Order` query, 1 `PosSale` query, skips `_pos_amounts` when `CustomerMetrics` is current); deduplicated unfiltered `list_summary` baseline; consolidated `_fill_rates` into 1 SQL filter scan + `COUNT(DISTINCT customer_id)` on `customer_tier_history`.
+  - Optimized `overview.py` with single-pass `online_gw` CTE and split `e_inv` (no `pos_sale_items` scan) from window-bounded `e_win` (`pos_amounts`). Removed initial 300ms mount debounce in `CustomerListPanel.tsx` `useLiveQuery`.
+- **Customers top date filter unified:** Upgraded `CustomerOverview.tsx` top bar to frosted-glass `JalaliRangeField` («بازه» & «مقایسه») matching `HomePage.tsx`, with `period=custom` (`from`/`to`) and `compare=custom|none` (`cfrom`/`cto`) support in `overview.py`, `services/customers.ts`, `types/index.ts`, and `overviewDisplay.ts`.
+- **Pre-existing working tree changes committed together (owner approved):** `CAPRI` branch removal across `sales`, `store_map`, `products`, `customers/overview.py`, frontend helpers, plus `home-header-prototype.html`.
+- **Checks (Mac, Docker off):** `py_compile` pass on all modified Python files; frontend `tsc -b`, `npm run build`, and `vitest` (`overviewDisplay`, `customerListUrl`, `nav`) passed (41/41); full `vitest` and Django `pytest` need Docker Postgres + migration `0015` (and remaining `capri` references in older tests like `test_customer_overview.py` lines 113/184 may need updating separately if CAPRI is removed from `SalesLine`).
+
 ### 2026-11-14 — Hide Capri (`feature/hide-capri`, from `production` `514e542`)
 - `HIDDEN_SALES_LINES` (default `CAPRI`) removes a store line from every report; data, sync, tiers, `CustomerMetrics` and campaigns unchanged (decision 0010, `docs/business-rules/hidden-sales-lines.md`). Merged into `production` and `main` 2026-11-14 (`74fbbf3`). Server: `update.sh`, then once `docker compose exec backend python manage.py products_daily`.
 

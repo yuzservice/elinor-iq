@@ -14,3 +14,6 @@ class Command(BaseCommand):
         if options["if_empty"] and CustomerMetrics.objects.exists():
             return
         self.stdout.write(f"Customer metrics rows written: {refresh_customer_metrics()}")
+        from apps.customers.list_query import warm_customers_cache
+
+        warm_customers_cache(force=True)

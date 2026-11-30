@@ -46,7 +46,7 @@ class Command(BaseCommand):
             datetime.combine(HISTORICAL_IMPORT_MAX_DATE, time.min),
             timezone.get_current_timezone(),
         )
-        for line in (SalesLine.SARI, SalesLine.GORGAN, SalesLine.CAPRI):
+        for line in (SalesLine.SARI, SalesLine.GORGAN):
             qs = PosSale.objects.filter(sales_line=line, created_at__gt=cutoff)
             count = qs.count()
             max_at = qs.aggregate(v=Max("created_at"))["v"]

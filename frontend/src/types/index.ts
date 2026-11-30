@@ -51,7 +51,7 @@ export type Paginated<T> = {
   timing_ms?: number;
 };
 
-export type SalesLineKey = "ONLINE" | "SARI" | "GORGAN" | "CAPRI";
+export type SalesLineKey = "ONLINE" | "SARI" | "GORGAN";
 
 export type PhysicalReturnsBranch = {
   key: SalesLineKey;
@@ -105,9 +105,9 @@ export type CustomerRow = {
   operator_label: string | null;
 };
 
-export type OverviewPeriod = "30" | "month" | "90" | "365";
-export type OverviewCompare = "prev" | "yoy";
-export type OverviewLens = "total" | "site" | "sari" | "gorgan" | "capri" | "shopino" | "snappay" | "digipay";
+export type OverviewPeriod = "30" | "month" | "90" | "365" | "custom";
+export type OverviewCompare = "prev" | "yoy" | "custom" | "none";
+export type OverviewLens = "total" | "site" | "sari" | "gorgan" | "shopino" | "snappay" | "digipay";
 export type OverviewMetric = "customers" | "active" | "basket" | "repeat";
 export type OverviewWindow = { start: string; end: string; start_jalali: string; end_jalali: string };
 export type OverviewLensData = {
@@ -126,7 +126,7 @@ export type CustomerOverviewData = {
   period: OverviewPeriod;
   compare: OverviewCompare;
   window: OverviewWindow;
-  compare_window: OverviewWindow;
+  compare_window: OverviewWindow | null;
   lenses: Record<OverviewLens, OverviewLensData>;
   tiers: { panels: OverviewTierPanel[]; rules_changed: boolean };
   insights: {
@@ -311,7 +311,6 @@ export type ProductChannelUnits = {
   online: number;
   sari: number;
   gorgan: number;
-  capri: number;
 };
 
 export type SystemStatus = {

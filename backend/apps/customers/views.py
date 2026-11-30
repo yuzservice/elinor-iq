@@ -121,7 +121,7 @@ def customer_list(request):
     page = _positive_int(request.query_params.get("page"), default=1)
     per_page = _positive_int(request.query_params.get("per_page"), default=20, cap=50)
     qs = customer_list_queryset(request.query_params)
-    total, results = paginate_customers(qs, page, per_page)
+    total, results = paginate_customers(qs, page, per_page, params=request.query_params)
     return Response(
         {
             "page": page,
@@ -264,28 +264,6 @@ def customer_products(request, source_id):
     payload = product_history(customer)
     payload["id"] = customer.source_id
     return Response(payload)
-
-
-@api_view(["GET"])
-@permission_classes([IsAuthenticated])
-def customer_campaigns(request):
-    from .campaigns import get_campaigns_summary
-
-    action_id = request.query_params.get("action_id")
-    branch = request.query_params.get("branch")
-    gift_keyword = request.query_params.get("gift_keyword")
-    page = _positive_int(request.query_params.get("page"), default=1)
-    per_page = _positive_int(request.query_params.get("per_page"), default=20, cap=100)
-    payload = get_campaigns_summary(
-        action_id=action_id,
-        branch=branch,
-        gift_keyword=gift_keyword,
-        page=page,
-        per_page=per_page,
-    )
-    return Response(payload)
-
-
 
 
 def _tier_rule_errors(exc):

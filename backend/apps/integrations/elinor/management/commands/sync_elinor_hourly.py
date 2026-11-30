@@ -22,5 +22,12 @@ class Command(BaseCommand):
         self.stdout.write(f"Orders total: {Order.objects.count()}")
         self.stdout.write(f"POS sales total: {PosSale.objects.count()}")
         self.stdout.write(f"API requests: {run.requests_made}")
+        try:
+            from apps.customers.list_query import warm_customers_cache
+
+            changed = bool(run.orders_upserted or report.get("pos_sales_upserted"))
+            warm_customers_cache(force=changed)
+        except Exception:
+            pass
         if run.error_message:
             self.stdout.write(self.style.WARNING(run.error_message))

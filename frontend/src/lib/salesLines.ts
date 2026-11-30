@@ -5,7 +5,7 @@
  */
 import type { SalesLineKey } from "../types";
 
-export const ALL_SALES_LINES: SalesLineKey[] = ["ONLINE", "SARI", "GORGAN", "CAPRI"];
+export const ALL_SALES_LINES: SalesLineKey[] = ["ONLINE", "SARI", "GORGAN"];
 
 let visible: SalesLineKey[] = ALL_SALES_LINES;
 

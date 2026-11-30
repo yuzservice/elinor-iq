@@ -27,10 +27,10 @@ from apps.sales.semantics import (
     qualifying_pos_sales,
 )
 
-PERIODS = ("30", "month", "90", "365")
-COMPARES = ("prev", "yoy")
-LENSES = ("total", "site", "sari", "gorgan", "capri", "shopino", "snappay", "digipay")
-LENS_LINE = {"sari": SalesLine.SARI, "gorgan": SalesLine.GORGAN, "capri": SalesLine.CAPRI}
+PERIODS = ("30", "month", "90", "365", "custom")
+COMPARES = ("prev", "yoy", "custom", "none")
+LENSES = ("total", "site", "sari", "gorgan", "shopino", "snappay", "digipay")
+LENS_LINE = {"sari": SalesLine.SARI, "gorgan": SalesLine.GORGAN}
 ONLINE_DATA_START = date(2022, 1, 12)
 POS_DATA_START = date(2025, 5, 31)
 # A lens that mixes POS has no full history before POS data starts.
@@ -38,13 +38,13 @@ LENS_DATA_START = {
     lens: ONLINE_DATA_START if lens in ("site", "shopino") else POS_DATA_START for lens in LENSES
 }
 CACHE_SECONDS = 15 * 60
+CUSTOM_SPARK_MAX_DAILY_WINDOW = 120
 
 _LENS_SQL = {
     "total": "TRUE",
     "site": "line = 'ONLINE'",
     "sari": f"line = '{SalesLine.SARI}'",
     "gorgan": f"line = '{SalesLine.GORGAN}'",
-    "capri": f"line = '{SalesLine.CAPRI}'",
     "shopino": "shopino",
     "snappay": "snappay",
     "digipay": "digipay",
@@ -57,12 +57,35 @@ def visible_lenses():
     return tuple(lens for lens in LENSES if LENS_LINE.get(lens) not in hidden)
 
 
-def parse_overview_params(params):
+def _parse_iso_range(raw_from, raw_to, today):
+    if not raw_from or not raw_to:
+        return None
+    try:
+        a, b = sorted([date.fromisoformat(str(raw_from).strip()), date.fromisoformat(str(raw_to).strip())])
+    except ValueError:
+        return None
+    b = min(b, today)
+    a = min(a, b)
+    return a, b
+
+
+def parse_overview_params(params, today=None):
+    today = today or timezone.localdate()
     period = params.get("period") or "30"
     compare = params.get("compare") or "prev"
     if period not in PERIODS or compare not in COMPARES:
         return None
-    return period, compare
+    custom_range = None
+    if period == "custom":
+        custom_range = _parse_iso_range(params.get("from"), params.get("to"), today)
+        if custom_range is None:
+            return None
+    custom_compare = None
+    if compare == "custom":
+        custom_compare = _parse_iso_range(params.get("cfrom"), params.get("cto"), today)
+        if custom_compare is None:
+            return None
+    return period, compare, custom_range, custom_compare
 
 
 # --- Windows (local dates, end inclusive) ------------------------------------
@@ -82,13 +105,19 @@ def _year_back(day):
         return jdatetime.date(j.year - 1, j.month, j.day - 1).togregorian()
 
 
-def period_window(period, today):
+def period_window(period, today, custom_range=None):
+    if period == "custom" and custom_range is not None:
+        return custom_range
     if period == "month":
         return _jalali_month_start(today), today
     return today - timedelta(days=int(period) - 1), today
 
 
-def compare_window(window, compare):
+def compare_window(window, compare, custom_compare=None):
+    if compare == "none":
+        return None
+    if compare == "custom" and custom_compare is not None:
+        return custom_compare
     start, end = window
     if compare == "yoy":
         return _year_back(start), _year_back(end)
@@ -96,7 +125,7 @@ def compare_window(window, compare):
     return start - timedelta(days=length), start - timedelta(days=1)
 
 
-def spark_windows(period, today):
+def spark_windows(period, today, window=None):
     """12 buckets, oldest first."""
     if period in ("30", "90"):
         days = int(period)
@@ -104,10 +133,21 @@ def spark_windows(period, today):
             (today - timedelta(days=days * (12 - i) - 1), today - timedelta(days=days * (11 - i)))
             for i in range(12)
         ]
+    if period == "custom" and window is not None:
+        start, end = window
+        days = (end - start).days + 1
+        if days <= CUSTOM_SPARK_MAX_DAILY_WINDOW:
+            return [
+                (end - timedelta(days=days * (12 - i) - 1), end - timedelta(days=days * (11 - i)))
+                for i in range(12)
+            ]
+        ref = end
+    else:
+        ref = today
     buckets = []
     for back in range(11, -1, -1):
-        start = _jalali_month_start(today, back)
-        end = min(today, _jalali_month_start(today, back - 1) - timedelta(days=1))
+        start = _jalali_month_start(ref, back)
+        end = min(ref, _jalali_month_start(ref, back - 1) - timedelta(days=1))
         buckets.append((start, end))
     return buckets
 
@@ -123,25 +163,35 @@ def _flag(q):
     return ExpressionWrapper(q, output_field=BooleanField())
 
 
+def _gateway_cte_sql():
+    # One scan over successful gateway payments instead of two correlated subqueries per online order.
+    return (
+        "online_gw AS ("
+        "SELECT oi.order_id, "
+        "BOOL_OR(op.gateway = 'snapppay') AS snappay, "
+        "BOOL_OR(op.gateway = 'digipay') AS digipay "
+        "FROM online_payments op "
+        "JOIN online_invoices oi ON oi.id = op.invoice_id "
+        "WHERE op.status = 'success' AND oi.status = 'success' "
+        "AND op.gateway IN ('snapppay', 'digipay') AND oi.order_id IS NOT NULL "
+        "GROUP BY oi.order_id)"
+    )
+
+
 def _events_sql(include_internal=False, visible_only=False):
     """`visible_only` drops hidden sales lines (overview report only). CustomerMetrics and call jobs keep every line."""
     scope = (lambda qs: qs) if include_internal else exclude_operator_sales
-
-    def gateway(name):
-        return _flag(Q(pk__in=qualifying_online_gateway_payments(name).values("invoice__order_id")))
 
     def compiled(qs, *columns):
         return qs.order_by().values(*columns).query.sql_with_params()
 
     online = scope(qualifying_online_orders().filter(customer_id__isnull=False)).annotate(
+        oid=F("pk"),
         cid=F("customer_id"),
         at=F("created_at"),
         amt=F("total_amount"),
-        inv=Value(True),
         line=Value(SalesLine.ONLINE),
         shopino=F("is_shopino"),
-        snappay=gateway("snapppay"),
-        digipay=gateway("digipay"),
     )
 
     def pos(qs, invoice):
@@ -159,8 +209,12 @@ def _events_sql(include_internal=False, visible_only=False):
     # Net POS amount per sale, signed exactly like the tier facts (refund lines negative).
     amounts = PosSaleItem.objects.filter(deleted_at__isnull=True).values("pos_sale_id").annotate(total=Sum(_signed_line_sql()))
     amounts_sql, amounts_params = compiled(amounts, "pos_sale_id", "total")
-    online_sql, params = compiled(online, "cid", "at", "amt", "inv", "line", "shopino", "snappay", "digipay")
-    selects = [f"SELECT cid, at, amt, inv, line, shopino, snappay, digipay FROM ({online_sql}) part"]
+    online_sql, params = compiled(online, "oid", "cid", "at", "amt", "line", "shopino")
+    selects = [
+        "SELECT part.cid, part.at, part.amt, TRUE AS inv, part.line, part.shopino, "
+        "COALESCE(og.snappay, FALSE) AS snappay, COALESCE(og.digipay, FALSE) AS digipay "
+        f"FROM ({online_sql}) part LEFT JOIN online_gw og ON og.order_id = part.oid"
+    ]
     params = list(params)
     for qs, invoice in ((qualifying_pos_sales(), True), (pos_refund_sales().filter(is_cancelled=False), False)):
         qs = exclude_hidden_lines(qs) if visible_only else qs
@@ -170,17 +224,92 @@ def _events_sql(include_internal=False, visible_only=False):
             f"FROM ({pos_sql}) part LEFT JOIN pos_amounts pa ON pa.pos_sale_id = part.sid"
         )
         params.extend(pos_params)
-    return f"pos_amounts AS ({amounts_sql}), e AS ({' UNION ALL '.join(selects)})", list(amounts_params) + params
+    return f"{_gateway_cte_sql()}, pos_amounts AS ({amounts_sql}), e AS ({' UNION ALL '.join(selects)})", list(amounts_params) + params
 
 
-def _aggregate(windows):
-    """{window index: {lens: {...}}} for every lens, one query. windows = [current, compare, *contiguous buckets]."""
-    events_sql, params = _events_sql(visible_only=True)
+def _overview_ctes(win_ranges):
+    """CTEs for `_aggregate`: split `e_inv` (no `pos_sale_items` join, no refund headers) from window-bounded `e_win`."""
+    def compiled(qs, *columns):
+        return qs.order_by().values(*columns).query.sql_with_params()
+
+    def range_q(ranges, prefix=""):
+        combined = None
+        for ws, we in ranges:
+            clause = Q(**{f"{prefix}created_at__gte": ws, f"{prefix}created_at__lt": we})
+            combined = clause if combined is None else (combined | clause)
+        return combined
+
+    win_q = range_q(win_ranges)
+    pos_item_q = range_q(win_ranges, prefix="pos_sale__")
+
+    online_all = exclude_operator_sales(qualifying_online_orders().filter(customer_id__isnull=False)).annotate(
+        oid=F("pk"), cid=F("customer_id"), at=F("created_at"), line=Value(SalesLine.ONLINE), shopino=F("is_shopino"),
+    )
+    online_all_sql, p_on_all = compiled(online_all, "oid", "cid", "at", "line", "shopino")
+
+    pos_all = exclude_operator_sales(exclude_hidden_lines(qualifying_pos_sales()).filter(customer_id__isnull=False)).annotate(
+        cid=F("customer_id"), at=F("created_at"), line=F("sales_line"),
+        snappay=_flag(Q(snappay_cashier_amount__gt=0)), digipay=_flag(Q(digipay_cashier_amount__gt=0)),
+    )
+    pos_all_sql, p_pos_all = compiled(pos_all, "cid", "at", "line", "snappay", "digipay")
+
+    inv_selects = [
+        "SELECT part.cid, part.at, part.line, part.shopino, "
+        "COALESCE(og.snappay, FALSE) AS snappay, COALESCE(og.digipay, FALSE) AS digipay "
+        f"FROM ({online_all_sql}) part LEFT JOIN online_gw og ON og.order_id = part.oid",
+        f"SELECT cid, at, line, FALSE AS shopino, snappay, digipay FROM ({pos_all_sql}) part",
+    ]
+
+    amounts = PosSaleItem.objects.filter(deleted_at__isnull=True).filter(pos_item_q).values("pos_sale_id").annotate(total=Sum(_signed_line_sql()))
+    amounts_sql, p_amounts = compiled(amounts, "pos_sale_id", "total")
+
+    online_win = online_all.filter(win_q).annotate(amt=F("total_amount"))
+    online_win_sql, p_on_win = compiled(online_win, "oid", "cid", "at", "amt", "line", "shopino")
+    win_selects = [
+        "SELECT part.cid, part.at, part.amt, TRUE AS inv, part.line, part.shopino, "
+        "COALESCE(og.snappay, FALSE) AS snappay, COALESCE(og.digipay, FALSE) AS digipay "
+        f"FROM ({online_win_sql}) part LEFT JOIN online_gw og ON og.order_id = part.oid"
+    ]
+    win_params = [*p_on_all, *p_pos_all, *p_amounts, *p_on_win]
+    for qs, invoice in (
+        (exclude_hidden_lines(qualifying_pos_sales()), True),
+        (exclude_hidden_lines(pos_refund_sales().filter(is_cancelled=False)), False),
+    ):
+        part_qs = exclude_operator_sales(qs.filter(win_q, customer_id__isnull=False)).annotate(
+            sid=F("pk"), cid=F("customer_id"), at=F("created_at"), inv=Value(invoice), line=F("sales_line"),
+            shopino=Value(False),
+            snappay=_flag(Q(snappay_cashier_amount__gt=0)) if invoice else Value(False),
+            digipay=_flag(Q(digipay_cashier_amount__gt=0)) if invoice else Value(False),
+        )
+        part_sql, part_params = compiled(part_qs, "sid", "cid", "at", "inv", "line", "shopino", "snappay", "digipay")
+        win_selects.append(
+            "SELECT cid, at, COALESCE(pa.total, 0) AS amt, inv, line, shopino, snappay, digipay "
+            f"FROM ({part_sql}) part LEFT JOIN pos_amounts pa ON pa.pos_sale_id = part.sid"
+        )
+        win_params.extend(part_params)
+
+    ctes = (
+        f"{_gateway_cte_sql()}, "
+        f"e_inv AS ({' UNION ALL '.join(inv_selects)}), "
+        f"pos_amounts AS ({amounts_sql}), "
+        f"e_win AS ({' UNION ALL '.join(win_selects)})"
+    )
+    return ctes, win_params
+
+
+def _aggregate(window, cmp_window, buckets):
+    """{window index: {lens: {...}}} for every lens, one query. Index 0 = current, 1 = compare (if any), 2.. = spark."""
     lenses = visible_lenses()
     tz = timezone.get_current_timezone_name()
-    values_sql = ", ".join("(%s, %s::timestamptz, %s::timestamptz)" for _ in windows)
-    bounds = [(_aware(start), _aware(end + timedelta(days=1))) for start, end in windows]
-    window_params = [value for i, (ws, we) in enumerate(bounds) for value in (i, ws, we)]
+    indexed_windows = [(0, window), *([(1, cmp_window)] if cmp_window is not None else []), *((i + 2, b) for i, b in enumerate(buckets))]
+    values_sql = ", ".join("(%s, %s::timestamptz, %s::timestamptz)" for _ in indexed_windows)
+    bounds = {idx: (_aware(start), _aware(end + timedelta(days=1))) for idx, (start, end) in indexed_windows}
+    window_params = [value for idx, (ws, we) in bounds.items() for value in (idx, ws, we)]
+    spark = [bounds[i + 2] for i in range(len(buckets))]
+    edges = [ws for ws, _ in spark] + [spark[-1][1]]
+    win_ranges = [bounds[0], *([bounds[1]] if 1 in bounds else []), (edges[0], edges[-1])]
+    ctes, params = _overview_ctes(win_ranges)
+
     per_customer, activity, firsts, lens_firsts = [], [], [], []
     for lens in lenses:
         cond = _LENS_SQL[lens]
@@ -195,20 +324,25 @@ def _aggregate(windows):
             f"SUM(cw.amt_{lens}) AS amount_{lens}",
             f"COUNT(*) FILTER (WHERE cw.inv_{lens} > 0 AND f.first_any < w.ws) AS repeat_{lens}",
         ]
-        firsts.append(f"MIN(at) FILTER (WHERE inv AND {cond}) AS first_{lens}")
+        firsts.append(f"MIN(at) FILTER (WHERE {cond}) AS first_{lens}")
         lens_firsts.append(
             f"SELECT '{lens}' AS lens, (first_{lens} AT TIME ZONE %s)::date AS day, COUNT(*) AS n "
             f"FROM f WHERE first_{lens} IS NOT NULL GROUP BY 2"
         )
+    ew_selects = ["SELECT 0 AS idx, e_win.* FROM e_win WHERE e_win.at >= %s AND e_win.at < %s"]
+    ew_params = [*bounds[0]]
+    if 1 in bounds:
+        ew_selects.append("SELECT 1, e_win.* FROM e_win WHERE e_win.at >= %s AND e_win.at < %s")
+        ew_params.extend(bounds[1])
+    ew_selects.append("SELECT width_bucket(e_win.at, %s::timestamptz[]) + 1, e_win.* FROM e_win WHERE e_win.at >= %s AND e_win.at < %s")
+    ew_params.extend([edges, edges[0], edges[-1]])
     sql = f"""
-        WITH {events_sql},
+        WITH {ctes},
         w(idx, ws, we) AS (VALUES {values_sql}),
-        f AS (SELECT cid, MIN(at) FILTER (WHERE inv) AS first_any, {", ".join(firsts)} FROM e GROUP BY cid),
+        f AS (SELECT cid, MIN(at) AS first_any, {", ".join(firsts)} FROM e_inv GROUP BY cid),
         -- Window 0 = current, 1 = compare, 2.. = contiguous sparkline buckets (width_bucket, no range join).
         ew AS (
-            SELECT 0 AS idx, e.* FROM e WHERE e.at >= %s AND e.at < %s
-            UNION ALL SELECT 1, e.* FROM e WHERE e.at >= %s AND e.at < %s
-            UNION ALL SELECT width_bucket(e.at, %s::timestamptz[]) + 1, e.* FROM e WHERE e.at >= %s AND e.at < %s
+            {' UNION ALL '.join(ew_selects)}
         ),
         cw AS (
             SELECT ew.idx, ew.cid, {", ".join(per_customer)}
@@ -225,9 +359,6 @@ def _aggregate(windows):
     """
     with transaction.atomic(), connection.cursor() as cursor:
         cursor.execute("SET LOCAL jit = off")  # JIT compile time exceeds its gain on this one-off plan
-        spark = bounds[2:]
-        edges = [ws for ws, _ in spark] + [spark[-1][1]]
-        ew_params = [*bounds[0], *bounds[1], edges, edges[0], edges[-1]]
         cursor.execute(sql, params + window_params + ew_params + [tz] * len(lenses))
         act_rows, hist_rows = cursor.fetchone()
     by_window = {row["idx"]: row for row in act_rows or []}
@@ -235,12 +366,12 @@ def _aggregate(windows):
     for row in hist_rows or []:
         first_days.setdefault(row["lens"], []).append((date.fromisoformat(row["day"]), row["n"]))
     result = {}
-    for i, (start, end) in enumerate(windows):
-        row = by_window.get(i, {})
-        result[i] = {}
+    for idx, (start, end) in indexed_windows:
+        row = by_window.get(idx, {})
+        result[idx] = {}
         for lens in lenses:
             days = first_days.get(lens, [])
-            result[i][lens] = {
+            result[idx][lens] = {
                 "customers": sum(n for day, n in days if day <= end),
                 "new": sum(n for day, n in days if start <= day <= end),
                 **{key: int(row.get(f"{key}_{lens}") or 0) for key in ("active", "invoices", "amount", "repeat")},
@@ -283,7 +414,10 @@ def _pp_change(current, previous):
 
 def _lens_payload(raw, compare_raw, lens, window, cmp_window):
     current = _metrics(raw, lens, window)
-    previous = _metrics(compare_raw, lens, cmp_window)
+    if cmp_window is None or not compare_raw:
+        previous = {"customers": None, "new": None, "active": None, "basket": None, "repeat": None}
+    else:
+        previous = _metrics(compare_raw, lens, cmp_window)
     return {
         "customers": {"value": current["customers"], "new": current["new"]},
         "active": {"value": current["active"], "delta": _pct_change(current["active"], previous["active"])},
@@ -348,6 +482,8 @@ def _insights(lenses, tiers):
 
 
 def _window_meta(window):
+    if window is None:
+        return None
     return {
         "start": window[0].isoformat(),
         "end": window[1].isoformat(),
@@ -356,17 +492,20 @@ def _window_meta(window):
     }
 
 
-def overview_payload(period, compare, today=None):
+def overview_payload(period, compare, custom_range=None, custom_compare=None, today=None):
     today = today or timezone.localdate()
-    key = f"customers-overview:{period}:{compare}:{today.isoformat()}:{','.join(visible_lenses())}"
+    custom_part = f":{custom_range[0].isoformat()},{custom_range[1].isoformat()}" if custom_range else ""
+    cmp_part = f":{custom_compare[0].isoformat()},{custom_compare[1].isoformat()}" if custom_compare else ""
+    key = f"customers-overview:{period}:{compare}:{today.isoformat()}{custom_part}{cmp_part}:{','.join(visible_lenses())}"
     cached = cache.get(key)
     if cached is not None:
         return cached
-    window = period_window(period, today)
-    cmp_window = compare_window(window, compare)
-    buckets = spark_windows(period, today)
-    raw = _aggregate([window, cmp_window, *buckets])
-    lenses = {lens: _lens_payload(raw[0], raw[1], lens, window, cmp_window) for lens in visible_lenses()}
+    window = period_window(period, today, custom_range=custom_range)
+    cmp_window = compare_window(window, compare, custom_compare=custom_compare)
+    buckets = spark_windows(period, today, window=window)
+    raw = _aggregate(window, cmp_window, buckets)
+    compare_raw = raw.get(1)
+    lenses = {lens: _lens_payload(raw[0], compare_raw, lens, window, cmp_window) for lens in visible_lenses()}
     for lens in visible_lenses():
         series = [_metrics(raw[i + 2], lens, bucket) for i, bucket in enumerate(buckets)]
         lenses[lens]["spark"] = {metric: [point[metric] for point in series] for metric in ("customers", "active", "basket", "repeat")}

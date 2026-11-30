@@ -83,7 +83,6 @@ def audit_imported(extract_counts=None):
             "by_sales_line": pos_by_line,
             "sari": PosSale.objects.filter(sales_line=SalesLine.SARI).count(),
             "gorgan": PosSale.objects.filter(sales_line=SalesLine.GORGAN).count(),
-            "capri": PosSale.objects.filter(sales_line=SalesLine.CAPRI).count(),
             "type": list(PosSale.objects.values("type").annotate(c=Count("id"))),
             "cancelled": PosSale.objects.filter(is_cancelled=True).count(),
             "soft_deleted": PosSale.objects.exclude(deleted_at=None).count(),

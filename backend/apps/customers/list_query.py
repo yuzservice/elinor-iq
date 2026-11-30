@@ -7,21 +7,24 @@ from django.db.models import Case, Count, Exists, F, IntegerField, Max, Min, Out
 from django.utils import timezone
 
 from apps.customers.models import City, Customer, CustomerAddress, CustomerMetrics, CustomerTierHistory, Province
-from apps.customers.operators import active_internal_accounts, exclude_operator_accounts, is_operator_account
+from apps.customers.operators import active_internal_accounts, exclude_operator_accounts, is_operator_account, operator_customer_ids
 from apps.customers.presentation import customer_status_label, list_payload
 from apps.customers.purchases import (
     SALES_LINE_LABELS,
     channel_for,
     qualifying_order_exists,
     qualifying_orders,
-    qualifying_pos,
     qualifying_pos_exists,
 )
 from apps.customers.tier_rules import active_rules, all_tiers
 from apps.customers.tiers import (
     TIER_ONLINE_EXCLUDED_STATUSES,
+    TIER_POS_EXCHANGE,
+    TIER_POS_SELL,
+    _earliest,
+    _latest,
+    _pos_amounts,
     enabled_tier_codes,
-    metrics_for_customers,
     tier_first_purchase_expression,
     tier_channel_label,
     tier_label,
@@ -213,41 +216,102 @@ def _any_of(qs, raw, build):
     return qs if combined is None else qs.filter(combined)
 
 
-def _apply_metric_filters(qs, params):
-    """Filters on CustomerMetrics: no request-time joins to sales tables."""
-    for param, lookup in (
-        ("min_avg_basket", "metrics__avg_basket__gte"),
-        ("max_avg_basket", "metrics__avg_basket__lte"),
-        ("min_invoices", "metrics__invoice_count__gte"),
-        ("max_invoices", "metrics__invoice_count__lte"),
-        ("min_total", "metrics__total_amount__gte"),
-        ("max_total", "metrics__total_amount__lte"),
+FAST_METRIC_SORTS = ("last_purchase", "first_purchase", "total_amount", "avg_basket")
+NON_CM_PARAMS = {
+    "tier",
+    "tier_channel",
+    "channel",
+    "sales_lines",
+    "sales_line",
+    "search",
+    "payment_method",
+    "has_discount",
+    "order_behavior",
+    "size",
+    "category",
+    "city",
+    "profile_state",
+    "birth_month",
+    "min_purchases",
+    "max_purchases",
+    "min_amount",
+    "max_amount",
+    "last_from",
+    "last_to",
+    "first_from",
+    "first_to",
+    "genders",
+    "joined_after",
+    "joined_before",
+    "tier_change",
+    "tier_change_from",
+    "tier_change_after",
+    "tier_change_before",
+    "call_result",
+    "call_tag",
+    "do_not_call",
+    "ids",
+}
+
+
+def _apply_cm_conditions(qs, params, prefix="metrics__"):
+    """Apply conditions stored on `CustomerMetrics`, shared by `Customer` queries and direct index lookups."""
+    for param, field in (
+        ("min_avg_basket", "avg_basket__gte"),
+        ("max_avg_basket", "avg_basket__lte"),
+        ("min_invoices", "invoice_count__gte"),
+        ("max_invoices", "invoice_count__lte"),
+        ("min_total", "total_amount__gte"),
+        ("max_total", "total_amount__lte"),
     ):
         value = _as_int(params.get(param))
         if value is not None:
-            qs = qs.filter(**{lookup: value})
+            qs = qs.filter(**{f"{prefix}{field}": value})
     channels = _split(params.get("channels"))
     if channels:
-        qs = qs.filter(metrics__channel__in=channels)
-    for param, lookup in (
-        ("branches", "metrics__lines__overlap"),
-        ("payments", "metrics__payments__overlap"),
-        ("sizes", "metrics__sizes__overlap"),
-        ("cities", "metrics__cities__overlap"),
+        qs = qs.filter(**{f"{prefix}channel__in": channels})
+    for param, field in (
+        ("branches", "lines__overlap"),
+        ("payments", "payments__overlap"),
+        ("sizes", "sizes__overlap"),
+        ("cities", "cities__overlap"),
     ):
         values = _split(params.get(param))
         if param == "branches":  # a hidden or unknown line is dropped silently
             values = [value.upper() for value in values if value.upper() in visible_sales_lines()]
         if values:
-            qs = qs.filter(**{lookup: values})
-    qs = _apply_category(qs, params)
-    for param, lookup in (("provinces", "metrics__province_ids__overlap"), ("city_ids", "metrics__city_ids__overlap"), ("products", "metrics__product_ids__overlap")):
+            qs = qs.filter(**{f"{prefix}{field}": values})
+    qs = _apply_category(qs, params, prefix=prefix)
+    for param, field in (("provinces", "province_ids__overlap"), ("city_ids", "city_ids__overlap"), ("products", "product_ids__overlap")):
         ids = _ids(params.get(param))
         if ids:
-            qs = qs.filter(**{lookup: ids})
+            qs = qs.filter(**{f"{prefix}{field}": ids})
     months = [month for month in _ids(params.get("birth_months")) if 1 <= month <= 12]
     if months:
-        qs = qs.filter(metrics__birth_month__in=months)
+        qs = qs.filter(**{f"{prefix}birth_month__in": months})
+    discount = (params.get("discount") or "").strip().lower()
+    if discount == "yes":
+        qs = qs.filter(**{f"{prefix}has_discount": True})
+    elif discount == "no":
+        qs = qs.filter(**{f"{prefix}has_discount": False, f"{prefix}invoice_count__gt": 0})
+    now = timezone.now()
+    for param_prefix, field in (("last", "last_purchase_at"), ("first", "first_purchase_at")):
+        days = (params.get(f"{param_prefix}_days") or "").strip()
+        if days in DAY_WINDOWS:
+            older, count = DAY_WINDOWS[days]
+            qs = qs.filter(**{f"{prefix}{field}__{'lt' if older else 'gte'}": now - timedelta(days=count)})
+        if params.get(f"{param_prefix}_after"):
+            bound = _parse_bound(params.get(f"{param_prefix}_after"), end_of_day=False)
+            qs = qs.filter(**{f"{prefix}{field}__gte": bound}) if bound else qs
+        if params.get(f"{param_prefix}_before"):
+            bound = _parse_bound(params.get(f"{param_prefix}_before"), end_of_day=True)
+            qs = qs.filter(**{f"{prefix}{field}__lte": bound}) if bound else qs
+    return qs
+
+
+def _apply_metric_filters(qs, params):
+    """Filters on CustomerMetrics + optional Customer attributes without request-time joins to sales tables."""
+    qs = _apply_cm_conditions(qs, params, prefix="metrics__")
     genders = _split(params.get("genders"))
     if genders:
         qs = qs.filter(gender__in=genders)
@@ -255,28 +319,10 @@ def _apply_metric_filters(qs, params):
         if params.get(param):
             bound = _parse_bound(params.get(param), end_of_day=end_of_day)
             qs = qs.filter(**{lookup: bound}) if bound else qs
-    qs = _apply_tier_change(qs, params)
-    discount = (params.get("discount") or "").strip().lower()
-    if discount == "yes":
-        qs = qs.filter(metrics__has_discount=True)
-    elif discount == "no":
-        qs = qs.filter(metrics__has_discount=False, metrics__invoice_count__gt=0)
-    now = timezone.now()
-    for prefix, column in (("last", "metrics__last_purchase_at"), ("first", "metrics__first_purchase_at")):
-        days = (params.get(f"{prefix}_days") or "").strip()
-        if days in DAY_WINDOWS:
-            older, count = DAY_WINDOWS[days]
-            qs = qs.filter(**{f"{column}__{'lt' if older else 'gte'}": now - timedelta(days=count)})
-        if params.get(f"{prefix}_after"):
-            bound = _parse_bound(params.get(f"{prefix}_after"), end_of_day=False)
-            qs = qs.filter(**{f"{column}__gte": bound}) if bound else qs
-        if params.get(f"{prefix}_before"):
-            bound = _parse_bound(params.get(f"{prefix}_before"), end_of_day=True)
-            qs = qs.filter(**{f"{column}__lte": bound}) if bound else qs
-    return qs
+    return _apply_tier_change(qs, params)
 
 
-def _apply_category(qs, params):
+def _apply_category(qs, params, prefix="metrics__"):
     """`category_ids` = category ids, each with its descendants (shared tree). The old `categories` = titles maps to the
     exact categories (no descendants), so saved views and call lists made before the tree return the same customers.
     (The older free-text `category` param keeps its own behaviour in `_category_q`.)"""
@@ -284,11 +330,11 @@ def _apply_category(qs, params):
 
     ids = _ids(params.get("category_ids"))
     if ids:
-        qs = qs.filter(metrics__product_ids__overlap=product_ids_in(ids) or [0])
+        qs = qs.filter(**{f"{prefix}product_ids__overlap": product_ids_in(ids) or [0]})
     titles = _split(params.get("categories"))
     if titles:
         exact, _unmatched = ids_for_titles(titles)
-        qs = qs.filter(metrics__product_ids__overlap=product_ids_in(exact, with_descendants=False) or [0])
+        qs = qs.filter(**{f"{prefix}product_ids__overlap": product_ids_in(exact, with_descendants=False) or [0]})
     return qs
 
 
@@ -544,39 +590,145 @@ def parse_sales_lines_filter(params):
     return lines
 
 
-def paginate_customers(qs, page, per_page):
-    total = qs.count()
+def _has_active_filters(params):
+    for key in params:
+        if key in SUMMARY_IGNORED_PARAMS:
+            continue
+        values = params.getlist(key) if hasattr(params, "getlist") else [params[key]]
+        if any(str(value or "").strip() for value in values):
+            return True
+    return False
+
+
+def _fast_metric_page(params, start, per_page):
+    """Fetch a page via `CustomerMetrics` index scan instead of joining and sorting all 291k rows."""
+    direction = (params.get("dir") or "").strip().lower()
+    sort = (params.get("sort") or "last_purchase").strip()
+    if direction != "desc" or sort not in FAST_METRIC_SORTS:
+        return None
+    if (params.get("population") or "all").strip() not in ("", "all"):
+        return None
+    for key in NON_CM_PARAMS:
+        values = params.getlist(key) if hasattr(params, "getlist") else [params.get(key)]
+        if any(str(value or "").strip() for value in values):
+            return None
+    cm_col = METRIC_SORTS[sort].removeprefix("metrics__")
+    cm_qs = _apply_cm_conditions(CustomerMetrics.objects.all(), params, prefix="")
+    ops = operator_customer_ids()
+    if ops:
+        cm_qs = cm_qs.exclude(customer_id__in=ops)
+    if cm_col == "total_amount":
+        cm_qs = cm_qs.filter(total_amount__gt=0)
+    else:
+        cm_qs = cm_qs.filter(**{f"{cm_col}__isnull": False})
+    ids = list(cm_qs.order_by(f"-{cm_col}", "-customer_id").values_list("customer_id", flat=True)[start : start + per_page])
+    if len(ids) < per_page:
+        return None
+    by_pk = Customer.objects.defer(*LIST_DEFER).select_related("metrics").in_bulk(ids)
+    rows = [by_pk[pk] for pk in ids if pk in by_pk]
+    return rows if len(rows) == per_page else None
+
+
+def paginate_customers(qs, page, per_page, params=None):
+    unfiltered_dir = params is not None and (params.get("dir") or "").strip().lower() in ("asc", "desc") and not _has_active_filters(params)
+    total = exclude_operator_accounts(Customer.objects.all()).count() if unfiltered_dir else qs.count()
     start = (page - 1) * per_page
-    rows = list(qs[start : start + per_page])
+    rows = _fast_metric_page(params, start, per_page) if params is not None else None
+    if rows is None:
+        rows = list(qs.select_related("metrics")[start : start + per_page])
     return total, hydrate_customer_rows(rows)
 
 
 def hydrate_customer_rows(customers):
-    ids = [customer.pk for customer in customers]
-    if not ids:
+    if not customers:
         return []
+    ids = [customer.pk for customer in customers]
 
     online = {
         row["customer_id"]: row
         for row in qualifying_orders()
         .filter(customer_id__in=ids)
         .values("customer_id")
-        .annotate(c=Count("id"), first_at=Min("created_at"), last_at=Max("created_at"))
+        .annotate(
+            c=Count("id"),
+            first_at=Min("created_at"),
+            last_at=Max("created_at"),
+            amount=Sum("total_amount"),
+            latest_updated=Max("updated_at_source"),
+        )
     }
-    pos = {
-        row["customer_id"]: row
-        for row in qualifying_pos()
-        .filter(customer_id__in=ids)
-        .values("customer_id")
-        .annotate(c=Count("id"), first_at=Min("created_at"), last_at=Max("created_at"))
-    }
-    pos_lines = {pk: set() for pk in ids}
-    for row in qualifying_pos().filter(customer_id__in=ids).values("customer_id", "sales_line").distinct():
-        pos_lines[row["customer_id"]].add(row["sales_line"])
+
+    qualifying_q = Q(deleted_at__isnull=True, is_cancelled=False, type__in=(TIER_POS_SELL, TIER_POS_EXCHANGE))
+    sell_q = Q(deleted_at__isnull=True, is_cancelled=False, type=TIER_POS_SELL)
+    pos_stats = {}
+    for row in (
+        PosSale.objects.filter(customer_id__in=ids)
+        .values("customer_id", "sales_line")
+        .annotate(
+            c=Count("id", filter=qualifying_q),
+            first_at=Min("created_at", filter=qualifying_q),
+            last_at=Max("created_at", filter=qualifying_q),
+            sell_c=Count("id", filter=sell_q),
+            sell_first=Min("created_at", filter=sell_q),
+            sell_last=Max("created_at", filter=sell_q),
+            max_created=Max("created_at"),
+            max_updated=Max("updated_at_source"),
+            max_deleted=Max("deleted_at"),
+        )
+    ):
+        stat = pos_stats.setdefault(
+            row["customer_id"],
+            {"c": 0, "sell_c": 0, "sell_first": None, "sell_last": None, "lines": set(), "max_touch": None},
+        )
+        stat["c"] += int(row["c"] or 0)
+        stat["sell_c"] += int(row["sell_c"] or 0)
+        stat["sell_first"] = _earliest(stat["sell_first"], row["sell_first"])
+        stat["sell_last"] = _latest(stat["sell_last"], row["sell_last"])
+        if row["c"] and row["sales_line"]:
+            stat["lines"].add(row["sales_line"])
+        stat["max_touch"] = _latest(stat["max_touch"], row["max_created"], row["max_updated"], row["max_deleted"])
+
+    metrics = {}
+    missing_metric_lookup = []
+    for customer in customers:
+        state = getattr(customer, "_state", None)
+        if state is not None and "metrics" in state.fields_cache:
+            metrics[customer.pk] = state.fields_cache["metrics"]
+        else:
+            missing_metric_lookup.append(customer.pk)
+    if missing_metric_lookup:
+        found = CustomerMetrics.objects.in_bulk(missing_metric_lookup)
+        for pk in missing_metric_lookup:
+            metrics[pk] = found.get(pk)
+
+    stale_pos_ids = []
+    cached_pos_amounts = {}
+    for customer in customers:
+        stat = pos_stats.get(customer.pk)
+        if not stat:
+            cached_pos_amounts[customer.pk] = 0
+            continue
+        online_row = online.get(customer.pk) or {}
+        online_count = int(online_row.get("c") or 0)
+        online_amount = int(online_row.get("amount") or 0)
+        online_last = online_row.get("last_at")
+        online_updated = online_row.get("latest_updated")
+        metric = metrics.get(customer.pk)
+        if (
+            metric is not None
+            and online_count + stat["c"] == metric.invoice_count
+            and (online_last is None or online_last <= metric.refreshed_at)
+            and (online_updated is None or online_updated <= metric.refreshed_at)
+            and (stat["max_touch"] is None or stat["max_touch"] <= metric.refreshed_at)
+        ):
+            cached_pos_amounts[customer.pk] = int(metric.total_amount or 0) - online_amount
+        else:
+            stale_pos_ids.append(customer.pk)
+
+    live_pos_amounts = _pos_amounts(stale_pos_ids) if stale_pos_ids else {}
+
     titles = tier_title_map()
-    tiers = metrics_for_customers(ids, titles=titles)
     accounts = active_internal_accounts()
-    metrics = {row.customer_id: row for row in CustomerMetrics.objects.filter(customer_id__in=ids)}
     cities = {}
     for customer_id, city_name, linked in (
         CustomerAddress.objects.filter(customer_id__in=ids, deleted_at__isnull=True).order_by("id").values_list("customer_id", "city_name", "city__name")
@@ -584,20 +736,29 @@ def hydrate_customer_rows(customers):
         cities.setdefault(customer_id, city_name or linked or "")
 
     visible = visible_sales_lines()  # counts stay all-line (customer history); hidden lines get no branch tag
+    reference = timezone.localdate()
     payloads = []
     for customer in customers:
         online_row = online.get(customer.pk) or {}
-        pos_row = pos.get(customer.pk) or {}
+        pos_row = pos_stats.get(customer.pk) or {}
         online_count = int(online_row.get("c") or 0)
         pos_count = int(pos_row.get("c") or 0)
-        tier = tiers.get(customer.pk) or {}
+        sell_count = int(pos_row.get("sell_c") or 0)
+        purchase_count = online_count + sell_count
+        first_at = _earliest(online_row.get("first_at"), pos_row.get("sell_first"))
+        last_at = _latest(online_row.get("last_at"), pos_row.get("sell_last"))
+        pos_amount = cached_pos_amounts.get(customer.pk, live_pos_amounts.get(customer.pk, 0))
+        lifetime_amount = int(online_row.get("amount") or 0) + int(pos_amount or 0)
+        days = (reference - timezone.localtime(last_at).date()).days if last_at is not None else None
+
         lines = []
         if online_count:
             lines.append(SalesLine.ONLINE)
-        lines.extend(sorted(line for line in pos_lines.get(customer.pk, set()) if line and line in visible))
+        lines.extend(sorted(line for line in (pos_row.get("lines") or ()) if line and line in visible))
         channel_key, channel_label = channel_for(online_count, pos_count)
         payload = list_payload(customer, accounts)
         metric = metrics.get(customer.pk)
+        operator = is_operator_account(customer, accounts)
         payload.update(
             {
                 "invoice_count": metric.invoice_count if metric else 0,
@@ -606,19 +767,17 @@ def hydrate_customer_rows(customers):
                 "first_invoice_at": metric.first_purchase_at if metric else None,
                 "last_invoice_at": metric.last_purchase_at if metric else None,
                 "city": cities.get(customer.pk, ""),
-                "order_count": int(tier.get("purchase_count") or 0),
+                "order_count": purchase_count,
                 "online_count": online_count,
                 "pos_count": pos_count,
-                "first_purchase_at": tier.get("first_purchase_at"),
-                "last_purchase_at": tier.get("last_purchase_at"),
-                "lifetime_purchase_amount": int(tier.get("lifetime_purchase_amount") or 0),
-                "days_since_last_purchase": tier.get("days_since_last_purchase"),
-                "tier_code": None if is_operator_account(customer, accounts) else (customer.tier_code or None),
-                "tier_label": None if is_operator_account(customer, accounts) else tier_label(customer.tier_code, titles),
-                "tier_channel": None if is_operator_account(customer, accounts) else (customer.tier_channel or None),
-                "tier_channel_label": (
-                    None if is_operator_account(customer, accounts) else tier_channel_label(customer.tier_channel)
-                ),
+                "first_purchase_at": first_at,
+                "last_purchase_at": last_at,
+                "lifetime_purchase_amount": lifetime_amount,
+                "days_since_last_purchase": days,
+                "tier_code": None if operator else (customer.tier_code or None),
+                "tier_label": None if operator else tier_label(customer.tier_code, titles),
+                "tier_channel": None if operator else (customer.tier_channel or None),
+                "tier_channel_label": None if operator else tier_channel_label(customer.tier_channel),
                 "channel": channel_key,
                 "channel_label": channel_label,
                 "sales_lines": lines,
@@ -763,6 +922,21 @@ def _totals(qs):
     }
 
 
+def _unfiltered_baseline():
+    ops = operator_customer_ids()
+    cust_qs = Customer.objects.exclude(pk__in=ops) if ops else Customer.objects.all()
+    cm_qs = CustomerMetrics.objects.exclude(customer_id__in=ops) if ops else CustomerMetrics.objects.all()
+    count = cust_qs.count()
+    row = cm_qs.aggregate(total=Sum("total_amount"), invoices=Sum("invoice_count"))
+    total, invoices = int(row["total"] or 0), int(row["invoices"] or 0)
+    return {
+        "count": count,
+        "total_amount": total,
+        "avg_basket": int(round(total / invoices)) if invoices else None,
+        "avg_invoice_count": round(invoices / count, 2) if count else None,
+    }
+
+
 def list_summary(params):
     """Totals of the filtered list plus overall baselines, aggregated in SQL. Cached 5 minutes per (filters, day)."""
     day = timezone.localdate().isoformat()
@@ -773,12 +947,15 @@ def list_summary(params):
     baseline_key = f"customer-list-baseline:{day}"
     baseline = cache.get(baseline_key)
     if baseline is None:
-        baseline = _totals(exclude_operator_accounts(Customer.objects.all()))
+        baseline = _unfiltered_baseline()
         cache.set(baseline_key, baseline, SUMMARY_SECONDS)
-    scoped = params.copy()
-    scoped["dir"] = "desc"  # the same internal-account rule as the redesigned list
-    data = {**_totals(customer_list_queryset(scoped)), "baseline": baseline}
-    data["share"] = round(data["count"] / baseline["count"] * 100, 1) if baseline["count"] else None
+    if not _has_active_filters(params):
+        data = {**baseline, "baseline": baseline, "share": 100.0 if baseline["count"] else None}
+    else:
+        scoped = params.copy()
+        scoped["dir"] = "desc"  # the same internal-account rule as the redesigned list
+        data = {**_totals(customer_list_queryset(scoped)), "baseline": baseline}
+        data["share"] = round(data["count"] / baseline["count"] * 100, 1) if baseline["count"] else None
     cache.set(key, data, SUMMARY_SECONDS)
     return data
 
@@ -798,27 +975,64 @@ def _facet_options():
 
 def _fill_rates():
     """Share of customers (internal accounts excluded) with each optional profile fact, in percent."""
-    base = exclude_operator_accounts(Customer.objects.all())
-    total = base.count() or 1
+    ops = sorted(operator_customer_ids())
+    with connection.cursor() as cursor:
+        if ops:
+            cursor.execute(
+                "SELECT COUNT(*), "
+                "COUNT(*) FILTER (WHERE m.birth_month IS NOT NULL), "
+                "COUNT(*) FILTER (WHERE c.gender <> ''), "
+                "COUNT(*) FILTER (WHERE c.created_at_source IS NOT NULL), "
+                "COUNT(*) FILTER (WHERE m.customer_id IS NOT NULL AND m.city_ids <> '{}'::bigint[]) "
+                "FROM customers c LEFT JOIN customer_metrics m ON m.customer_id = c.id "
+                "WHERE NOT (c.id = ANY(%s))",
+                [ops],
+            )
+        else:
+            cursor.execute(
+                "SELECT COUNT(*), "
+                "COUNT(*) FILTER (WHERE m.birth_month IS NOT NULL), "
+                "COUNT(*) FILTER (WHERE c.gender <> ''), "
+                "COUNT(*) FILTER (WHERE c.created_at_source IS NOT NULL), "
+                "COUNT(*) FILTER (WHERE m.customer_id IS NOT NULL AND m.city_ids <> '{}'::bigint[]) "
+                "FROM customers c LEFT JOIN customer_metrics m ON m.customer_id = c.id"
+            )
+        total_raw, birth_cnt, gender_cnt, joined_cnt, addr_cnt = cursor.fetchone()
+        if ops:
+            cursor.execute(
+                "SELECT COUNT(DISTINCT customer_id) FROM customer_tier_history WHERE NOT (customer_id = ANY(%s))",
+                [ops],
+            )
+        else:
+            cursor.execute("SELECT COUNT(DISTINCT customer_id) FROM customer_tier_history")
+        tier_cnt = cursor.fetchone()[0]
+    total = total_raw or 1
     rate = lambda count: round(count * 100 / total, 1)  # noqa: E731
     return {
-        "birth_month": rate(base.filter(metrics__birth_month__isnull=False).count()),
-        "gender": rate(base.exclude(gender="").count()),
-        "joined": rate(base.filter(created_at_source__isnull=False).count()),
-        "address": rate(base.exclude(metrics__city_ids=[]).filter(metrics__isnull=False).count()),
-        "tier_change": rate(base.filter(Exists(CustomerTierHistory.objects.filter(customer_id=OuterRef("pk")))).count()),
+        "birth_month": rate(birth_cnt),
+        "gender": rate(gender_cnt),
+        "joined": rate(joined_cnt),
+        "address": rate(addr_cnt),
+        "tier_change": rate(tier_cnt),
     }
 
 
 def _geo_options():
     """Active provinces and cities with customer counts from CustomerMetrics; zero-count options go last."""
     counts = {"province": {}, "city": {}}
+    ops = sorted(operator_customer_ids())
     with connection.cursor() as cursor:
         for column, key in (("province_ids", "province"), ("city_ids", "city")):
-            cursor.execute(
-                f"SELECT id, COUNT(*) FROM (SELECT UNNEST(m.{column}) AS id FROM customer_metrics m "
-                "WHERE NOT EXISTS (SELECT 1 FROM customer_internal_accounts a WHERE a.customer_id = m.customer_id AND a.is_active)) v GROUP BY id"
-            )
+            if ops:
+                cursor.execute(
+                    f"SELECT id, COUNT(*) FROM (SELECT UNNEST(m.{column}) AS id FROM customer_metrics m "
+                    "WHERE NOT (m.customer_id = ANY(%s))) v GROUP BY id",
+                    [ops],
+                )
+            else:
+                cursor.execute(
+                    f"SELECT id, COUNT(*) FROM (SELECT UNNEST(m.{column}) AS id FROM customer_metrics m) v GROUP BY id"
+                )
             counts[key] = dict(cursor.fetchall())
     order = lambda row: (row["count"] == 0, row["name"])  # noqa: E731
     provinces = [{"id": p.pk, "name": p.name, "count": counts["province"].get(p.pk, 0)} for p in Province.objects.filter(status=True)]
@@ -860,3 +1074,22 @@ def product_matches(query, ids=None):
             return []
         rows = Product.objects.filter(title__icontains=term).order_by("title")[:20]
     return [{"id": row.pk, "title": row.title or f"کالا {row.source_id}"} for row in rows.only("id", "title", "source_id")]
+
+
+def warm_customers_cache(force=False):
+    """Pre-populate the shared cache keys read on /customers open."""
+    from apps.customers.overview import overview_payload, visible_lenses
+
+    day = timezone.localdate().isoformat()
+    if force:
+        cache.delete_many(
+            [
+                f"customer-list-options:{day}",
+                f"customer-list-baseline:{day}",
+                f"customer-list-summary:{day}:{_summary_key({'dir': 'desc'})}",
+                f"customers-overview:30:prev:{day}:{','.join(visible_lenses())}",
+            ]
+        )
+    list_options()
+    list_summary({"dir": "desc"})
+    overview_payload("30", "prev")

@@ -113,6 +113,9 @@ class Customer(models.Model):
         ordering = ["-last_order_at", "-source_id"]
         indexes = [
             models.Index(fields=["-last_order_at", "-source_id"], name="customers_last_src_idx"),
+            models.Index(fields=["created_at_source"], name="customers_created_src_idx"),
+            models.Index(fields=["last_name", "first_name", "-source_id"], name="customers_name_src_idx"),
+            models.Index(fields=["gender"], name="customers_gender_idx"),
         ]
 
     @property
@@ -322,8 +325,23 @@ class CustomerMetrics(models.Model):
 
     class Meta:
         db_table = "customer_metrics"
-        # The list's product and category filters use `product_ids && ARRAY[...]`; without this they scan the table.
-        indexes = [GinIndex(fields=["product_ids"], name="cm_product_ids_gin")]
+        # Indexes match list filter predicates and metric sorts without scanning all customer rows.
+        indexes = [
+            GinIndex(fields=["product_ids"], name="cm_product_ids_gin"),
+            GinIndex(fields=["lines"], name="cm_lines_gin"),
+            GinIndex(fields=["payments"], name="cm_payments_gin"),
+            GinIndex(fields=["sizes"], name="cm_sizes_gin"),
+            GinIndex(fields=["cities"], name="cm_cities_gin"),
+            GinIndex(fields=["province_ids"], name="cm_province_ids_gin"),
+            GinIndex(fields=["city_ids"], name="cm_city_ids_gin"),
+            models.Index(fields=["last_purchase_at", "customer"], name="cm_last_purch_cust_idx"),
+            models.Index(fields=["first_purchase_at", "customer"], name="cm_first_purch_cust_idx"),
+            models.Index(fields=["total_amount", "customer"], name="cm_total_amt_cust_idx"),
+            models.Index(fields=["avg_basket", "customer"], name="cm_avg_basket_cust_idx"),
+            models.Index(fields=["invoice_count", "customer"], name="cm_inv_cnt_cust_idx"),
+            models.Index(fields=["channel"], name="cm_channel_idx"),
+            models.Index(fields=["birth_month"], name="cm_birth_month_idx"),
+        ]
 
 
 class CustomerListView(models.Model):

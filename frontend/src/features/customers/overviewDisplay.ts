@@ -1,13 +1,32 @@
 import { formatNumber } from "../../lib/format";
+import { toFaDigits } from "../../lib/dates";
 import { isVisibleLine } from "../../lib/salesLines";
-import type { CustomerOverviewData, OverviewLens, OverviewMetric } from "../../types";
+import type { CustomerOverviewData, OverviewCompare, OverviewLens, OverviewMetric, OverviewPeriod } from "../../types";
 
-export const PERIODS = [
+export const PERIODS: readonly { value: Exclude<OverviewPeriod, "custom">; label: string }[] = [
   { value: "30", label: "۳۰ روز" },
   { value: "month", label: "ماه جاری" },
   { value: "90", label: "۹۰ روز" },
   { value: "365", label: "۱۲ ماه" },
-] as const;
+];
+
+export const COMPARES: readonly { value: Exclude<OverviewCompare, "custom">; label: string }[] = [
+  { value: "prev", label: "دوره قبل" },
+  { value: "yoy", label: "همین بازه سال قبل" },
+  { value: "none", label: "بدون مقایسه" },
+];
+
+export function describeOverviewWindow(data: Pick<CustomerOverviewData, "window" | "compare" | "compare_window">): string {
+  const curFrom = toFaDigits(data.window.start_jalali);
+  const curTo = toFaDigits(data.window.end_jalali);
+  const current = curFrom === curTo ? curFrom : `${curFrom} تا ${curTo}`;
+  if (data.compare === "none" || !data.compare_window) return `${current} · بدون مقایسه`;
+  const cmpFrom = toFaDigits(data.compare_window.start_jalali);
+  const cmpTo = toFaDigits(data.compare_window.end_jalali);
+  const cmpRange = cmpFrom === cmpTo ? cmpFrom : `${cmpFrom} تا ${cmpTo}`;
+  const suffix = data.compare === "prev" ? " (دوره قبل)" : data.compare === "yoy" ? " (سال قبل)" : "";
+  return `${current} · در برابر ${cmpRange}${suffix}`;
+}
 
 export type LensMeta = { key: OverviewLens; name: string; color: string; group: "all" | "ch" | "pay" };
 
@@ -16,13 +35,12 @@ export const LENSES: LensMeta[] = [
   { key: "site", name: "سایت", color: "var(--ch-online)", group: "ch" },
   { key: "sari", name: "ساری", color: "var(--ch-sari)", group: "ch" },
   { key: "gorgan", name: "گرگان", color: "var(--ch-gorgan)", group: "ch" },
-  { key: "capri", name: "کاپری", color: "var(--ch-capri)", group: "ch" },
   { key: "shopino", name: "شاپینو", color: "var(--ch-shopino)", group: "pay" },
   { key: "snappay", name: "اسنپ‌پی", color: "var(--ch-snappay)", group: "pay" },
   { key: "digipay", name: "دیجی‌پی", color: "var(--ch-digipay)", group: "pay" },
 ];
 
-const LENS_LINE: Partial<Record<OverviewLens, string>> = { sari: "SARI", gorgan: "GORGAN", capri: "CAPRI" };
+const LENS_LINE: Partial<Record<OverviewLens, string>> = { sari: "SARI", gorgan: "GORGAN" };
 
 /** LENSES without the lens of a hidden sales line (the backend leaves it out of `lenses` too). */
 export const visibleLenses = (): LensMeta[] => LENSES.filter((lens) => !LENS_LINE[lens.key] || isVisibleLine(LENS_LINE[lens.key]));

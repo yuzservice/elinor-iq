@@ -74,6 +74,9 @@ def _refresh_metrics():
     # A metrics failure must not mark the tier pass as failed.
     try:
         refresh_customer_metrics()
+        from apps.customers.list_query import warm_customers_cache
+
+        warm_customers_cache(force=True)
     except Exception:
         logger.exception("Customer metrics refresh failed")
 

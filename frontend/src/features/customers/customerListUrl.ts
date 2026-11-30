@@ -406,11 +406,11 @@ export function basketBar(value: number | null | undefined, pageMax: number): nu
   return Math.round((value / pageMax) * 100);
 }
 
-const BRANCHES: Record<string, string> = { ONLINE: "سایت", SARI: "ساری", GORGAN: "گرگان", CAPRI: "کاپری" };
+const BRANCHES: Record<string, string> = { ONLINE: "سایت", SARI: "ساری", GORGAN: "گرگان" };
 const CHANNELS: Record<string, { label: string; color: string }> = {
   online: { label: "آنلاین", color: "var(--ch-online)" },
   physical: { label: "حضوری", color: "var(--ch-sari)" },
-  both: { label: "ترکیبی", color: "var(--ch-capri)" },
+  both: { label: "ترکیبی", color: "#8b5cf6" },
 };
 
 export function channelCell(channel: string, lines: string[]): { text: string; color: string | null } {

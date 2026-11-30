@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useTheme } from "../theme/ThemeProvider";
 import {
@@ -11,7 +11,6 @@ import {
   IconPulse,
   IconStore,
 } from "../components/Icons";
-import { CoverageNotice } from "../components/ui";
 import { useBranding } from "../lib/branding";
 import { showsSettings, visibleNavItems } from "../lib/nav";
 import { Sidebar } from "./Sidebar";
@@ -50,10 +49,6 @@ function MobileThemeToggle() {
 export function AppShell() {
   const { user } = useAuth();
   const branding = useBranding();
-  const location = useLocation();
-  const showCoverageNotice =
-    location.pathname !== "/" && !location.pathname.startsWith("/calls") && !location.pathname.startsWith("/pulse") &&
-    !location.pathname.startsWith("/products") && !location.pathname.startsWith("/store");
 
   return (
     <div className="flex min-h-screen bg-canvas text-ink transition-colors">
@@ -97,7 +92,6 @@ export function AppShell() {
 
         {/* Page Content Canvas */}
         <main className="flex-1 w-full max-w-7xl mx-auto p-3.5 sm:p-6 lg:p-8 space-y-5 sm:space-y-6 pb-28 lg:pb-8">
-          {showCoverageNotice ? <CoverageNotice /> : null}
           <Outlet />
         </main>
 

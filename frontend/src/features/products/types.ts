@@ -1,4 +1,4 @@
-export type LineKey = "ONLINE" | "SARI" | "GORGAN" | "CAPRI";
+export type LineKey = "ONLINE" | "SARI" | "GORGAN";
 export type ProductStatus = "driver" | "growth" | "normal" | "slow" | "stale";
 
 export type ProductReportRow = {

@@ -1,5 +1,3 @@
-export const DATA_COVERAGE_MESSAGE = "داده فعلی: بخشی از سفارش‌های اخیر الینور";
-
 export const NAV_ITEMS = [
   { to: "/", label: "فروش", key: "home" },
   { to: "/customers", label: "مشتریان", key: "customers" },

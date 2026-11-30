@@ -44,8 +44,8 @@ from django.conf import settings
 
 from apps.sales.models import Order, OnlinePayment, PosSale, PosSaleItem, SalesLine, STORE_SALES_LINE
 
-ALL_SALES_LINES = (SalesLine.ONLINE, SalesLine.SARI, SalesLine.GORGAN, SalesLine.CAPRI)
-POS_SALES_LINES = (SalesLine.SARI, SalesLine.GORGAN, SalesLine.CAPRI)
+ALL_SALES_LINES = (SalesLine.ONLINE, SalesLine.SARI, SalesLine.GORGAN)
+POS_SALES_LINES = (SalesLine.SARI, SalesLine.GORGAN)
 
 # --- Online status groups ---------------------------------------------------
 
@@ -110,14 +110,12 @@ SALES_LINE_LABELS = {
     SalesLine.ONLINE: "آنلاین",
     SalesLine.SARI: "ساری",
     SalesLine.GORGAN: "گرگان",
-    SalesLine.CAPRI: "کاپری",
 }
 
 SALES_LINE_OVERVIEW_LABELS = {
     SalesLine.ONLINE: "فروش آنلاین",
     SalesLine.SARI: "فروشگاه ساری",
     SalesLine.GORGAN: "فروشگاه گرگان",
-    SalesLine.CAPRI: "فروشگاه کاپری",
 }
 
 SALES_LINE_FILTER_OPTIONS = (
@@ -125,14 +123,12 @@ SALES_LINE_FILTER_OPTIONS = (
     (SalesLine.ONLINE, "آنلاین"),
     (SalesLine.SARI, "ساری"),
     (SalesLine.GORGAN, "گرگان"),
-    (SalesLine.CAPRI, "کاپری"),
 )
 
 # --- Store mapping (canonical) ----------------------------------------------
 
 STORE_ID_SARI = 3
 STORE_ID_GORGAN = 2
-STORE_ID_CAPRI = 4
 
 
 def sales_line_for_store(store_id):

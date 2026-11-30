@@ -15,8 +15,8 @@ describe("home branch tiles", () => {
   });
 
   it("ranks branches by sales with shares", () => {
-    const ranked = rankBranches([row("ONLINE", 100), row("SARI", 300), row("CAPRI", 0)]);
-    expect(ranked.map((b) => [b.line, b.rank])).toEqual([["SARI", 1], ["ONLINE", 2], ["CAPRI", 3]]);
+    const ranked = rankBranches([row("ONLINE", 100), row("SARI", 300), row("GORGAN", 0)]);
+    expect(ranked.map((b) => [b.line, b.rank])).toEqual([["SARI", 1], ["ONLINE", 2], ["GORGAN", 3]]);
     expect(ranked[0].share).toBeCloseTo(0.75);
     expect(rankBranches([row("SARI", 0)])[0].share).toBeNull();
   });

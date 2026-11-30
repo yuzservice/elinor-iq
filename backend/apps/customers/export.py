@@ -66,9 +66,10 @@ def iter_export_row_batches(qs, batch_size=None):
     if batch_size is None:
         batch_size = EXPORT_BATCH_SIZE
 
+    ordered = qs.select_related("metrics")
     offset = 0
     while True:
-        batch = list(qs[offset : offset + batch_size])
+        batch = list(ordered[offset : offset + batch_size])
         if not batch:
             break
         yield hydrate_customer_rows(batch)
