@@ -690,15 +690,6 @@ export function SettingsPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs text-faint" htmlFor="brand-login-sub">توضیح صفحه ورود</label>
-                  <Input
-                    id="brand-login-sub"
-                    value={brandDraft.login_subtitle}
-                    onChange={(e) => setBrandDraft((d) => ({ ...d, login_subtitle: e.target.value }))}
-                    placeholder={DEFAULT_BRANDING.login_subtitle}
-                  />
-                </div>
-                <div className="space-y-1">
                   <label className="text-xs text-faint" htmlFor="brand-logo-text">حرف جایگزین لوگو (وقتی تصویر نیست)</label>
                   <Input
                     id="brand-logo-text"

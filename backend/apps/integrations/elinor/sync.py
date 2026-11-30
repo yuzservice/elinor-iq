@@ -502,6 +502,7 @@ class SyncService:
             if details_limit:
                 self._sync_pending_order_details(details_limit)
 
+            self._sync_recent_customers()
             self._refresh_customer_stats()
             self._finish(SyncRun.STATUS_SUCCESS)
             return self.run
@@ -517,6 +518,29 @@ class SyncService:
         customer.synced_at = timezone.now()
         customer.save()
         self.run.customers_upserted += 1
+
+    def _sync_recent_customers(self):
+        """Walk /admin/customers (newest ID first) until reaching our highest stored source_id."""
+        last_max_id = Customer.objects.order_by("-source_id").values_list("source_id", flat=True).first() or 0
+        page = 1
+        while self.client.requests_made < MAX_REQUESTS_PER_RUN:
+            try:
+                payload = self.client.get_customers(page=page, per_page=ORDERS_PER_PAGE)
+            except ElinorApiError as exc:
+                logger.warning("Recent customers page %s failed: %s", page, exc)
+                break
+            rows = payload.get("results") or []
+            if not rows:
+                break
+            reached_known = False
+            for row in rows:
+                row_id = as_int(row.get("id"), default=None)
+                self._upsert_customer_row(row)
+                if last_max_id and row_id is not None and row_id <= last_max_id:
+                    reached_known = True
+            if reached_known or page >= max(1, payload.get("last_page") or 1):
+                break
+            page += 1
 
     def _sync_orders(self, start, end, *, fetch_details=True, count_on=None):
         page = 1
