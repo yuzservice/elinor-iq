@@ -237,9 +237,12 @@ This registry catalogs the core architectural modules of ELINOR IQ V2. Each entr
   - `backend/apps/integrations/elinor/models.py`
   - `backend/apps/integrations/elinor/gateway_payments.py`
   - `backend/apps/integrations/elinor/dump_import/runner.py`
+  - `backend/apps/integrations/elinor/dump_import/mapping.py`
   - `backend/apps/integrations/elinor/dump_import/extract.py`
   - `backend/apps/integrations/elinor/dump_import/load.py`
+  - `backend/apps/integrations/elinor/dump_import/timezone_repair.py`
   - `backend/apps/integrations/elinor/management/commands/import_elinor_core.py`
+  - `backend/apps/integrations/elinor/management/commands/fix_dump_timestamps.py`
   - `backend/apps/integrations/elinor/management/commands/sync_elinor_hourly.py`
   - `backend/apps/integrations/elinor/management/commands/sync_elinor_pos.py`
   - `backend/apps/integrations/elinor/management/commands/repair_pos_sync.py`
@@ -252,7 +255,8 @@ This registry catalogs the core architectural modules of ELINOR IQ V2. Each entr
 - **Important Services & APIs:**
   - `ElinorClient` (`apps.integrations.elinor.client`): Resilient HTTP client with rate-limiting, timeout handling, and pagination unpackers.
   - `SyncService` (`apps.integrations.elinor.sync`): Core orchestrator executing hourly synchronizations, POS backfills, and customer profile updates.
-  - `import_elinor_core` command: High-throughput single-pass dump extraction and PostgreSQL `COPY` loader.
+  - `import_elinor_core` command: High-throughput single-pass dump extraction and PostgreSQL `COPY` loader (parses MariaDB UTC timestamps as UTC and dates literally via `dump_import/mapping.py`).
+  - `fix_dump_timestamps` command (`dump_import/timezone_repair.py`): Idempotent dump-matched repair (`--dry-run` default, `--apply` to update) for legacy rows imported when UTC dump strings were misparsed as `Asia/Tehran`, preserving post-dump API records and refreshing downstream aggregates.
 - **Frontend Entrypoints & Components:**
   - Managed via `SettingsPage.tsx` through `apps.system` endpoints.
 - **Dependencies on Other Modules:**

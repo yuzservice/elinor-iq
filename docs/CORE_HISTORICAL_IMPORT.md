@@ -106,7 +106,7 @@ One `customers` table. Online `orders.customer_id` and POS `mini_orders.customer
 
 ## Transformation rules
 
-- Naive MariaDB timestamps are treated as **Asia/Tehran** and stored as UTC (`timestamptz`). UI remains Jalali at display time only.
+- Naive MariaDB timestamps in the dump are **UTC** and stored directly as UTC (`timestamptz`) so `Asia/Tehran` display (`+03:30` / pre-2023 DST) and hourly reports match the Elinor API; dates (`birth_date`) stay literal `YYYY-MM-DD`. (Rows imported before this fix are repaired via `python manage.py fix_dump_timestamps`.)
 - Empty SQL `NULL` → NULL; text blanks stay `''`.
 - Online `canceled` / `failed` are **statuses**, not returns.
 - POS `type` `sell` / `refund` / `both` stored as-is. Refunds are not merged into sales.

@@ -132,25 +132,60 @@ def as_bool_int(token):
     return 1 if value else 0
 
 
-def as_dt(token):
+def _parse_naive_dt(token):
     if sql_null(token):
         return None
     text = as_text(token).strip()
     if not text or text.startswith("0000-00-00"):
         return None
     try:
-        naive = datetime.strptime(text[:19], "%Y-%m-%d %H:%M:%S")
+        return datetime.strptime(text[:19], "%Y-%m-%d %H:%M:%S")
     except ValueError:
         try:
-            naive = datetime.strptime(text[:10], "%Y-%m-%d")
+            return datetime.strptime(text[:10], "%Y-%m-%d")
         except ValueError:
             return None
-    return naive.replace(tzinfo=TEHRAN).astimezone(dt_timezone.utc)
+
+
+def as_dt(token):
+    """Parse MariaDB dump datetime string as UTC (source DB stores UTC)."""
+    naive = _parse_naive_dt(token)
+    return naive.replace(tzinfo=dt_timezone.utc) if naive is not None else None
+
+
+def legacy_tehran_dt(token):
+    """Historical pre-fix parsing (naive interpreted as Asia/Tehran); used only for idempotent repair matching."""
+    naive = _parse_naive_dt(token)
+    return naive.replace(tzinfo=TEHRAN).astimezone(dt_timezone.utc) if naive is not None else None
 
 
 def as_date(token):
-    dt = as_dt(token)
-    return dt.date().isoformat() if dt else None
+    naive = _parse_naive_dt(token)
+    return naive.date().isoformat() if naive is not None else None
+
+
+def legacy_tehran_date(token):
+    dt = legacy_tehran_dt(token)
+    return dt.date().isoformat() if dt is not None else None
+
+
+def dt_repair_pair(token):
+    """Return (old_legacy_tehran_iso, new_utc_iso) from a single parse of token."""
+    naive = _parse_naive_dt(token)
+    if naive is None:
+        return None, None
+    old_iso = naive.replace(tzinfo=TEHRAN).astimezone(dt_timezone.utc).isoformat()
+    new_iso = naive.replace(tzinfo=dt_timezone.utc).isoformat()
+    return old_iso, new_iso
+
+
+def date_repair_pair(token):
+    """Return (old_legacy_tehran_date_iso, new_literal_date_iso) from a single parse of token."""
+    naive = _parse_naive_dt(token)
+    if naive is None:
+        return None, None
+    old_iso = naive.replace(tzinfo=TEHRAN).astimezone(dt_timezone.utc).date().isoformat()
+    return old_iso, naive.date().isoformat()
 
 
 def iso_dt(token):
