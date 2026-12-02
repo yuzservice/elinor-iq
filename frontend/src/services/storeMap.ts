@@ -1,4 +1,4 @@
-import type { LayoutResponse, MapProduct, ProductPage, ServerRack, Slot, TemplateResult } from "../features/store/types";
+import type { CommissionResponse, LayoutResponse, MapProduct, ProductPage, ServerRack, Slot, TemplateResult } from "../features/store/types";
 import { api, queryPath } from "./api";
 
 export type LayoutDoc = Record<string, unknown>;
@@ -29,6 +29,8 @@ export const storeMapService = {
   setSlot: (slotId: number, productId: number | null) =>
     api<Slot>(`/store-map/slots/${slotId}/`, { method: "PATCH", body: JSON.stringify({ product_id: productId }) }),
   products: (q: string, page = 1) => api<ProductPage>(queryPath("/store-map/products/", { q, page })),
+  commission: (params: Record<string, string | undefined>) =>
+    api<CommissionResponse>(queryPath("/store-map/commission/", params)),
 };
 
 export type { MapProduct };

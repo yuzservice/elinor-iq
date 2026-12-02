@@ -15,3 +15,4 @@ prototype here as its first step and adds a row.
 | `store-map-prototype.html` | «فروشگاه»: store map (mobile-first) and designer (desktop). Its «پشتیبان طرح» and localStorage parts are not built: the server is the store | In progress | `feature/store-map` |
 | `settings-prototype.html` | Settings redesign: 4-tab layout (Sync & API, Targets, Admins, Account & Appearance) with live sync strip and wide coverage/target matrices | Prototype | — |
 | `home-header-prototype.html` | Compact Home («فروش») header & filter strip for mobile and desktop (removes repeated sync/comparison copy) | Prototype | — |
+| `commission-prototype.html` | «فروشگاه» submenu («رگال‌ها» + «پورسانت»): hourly branch sales by multi-selected website categories and per-product/total counts | Implemented | `main` |

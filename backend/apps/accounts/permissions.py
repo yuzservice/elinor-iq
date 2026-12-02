@@ -17,6 +17,7 @@ class IsSuperAdmin(BasePermission):
 # Store map («فروشگاه»): design = super admin; edit = put products on racks; view = read-only map.
 STORE_MAP_EDIT_ROLES = frozenset({User.ROLE_SUPER_ADMIN, User.ROLE_ADMIN, User.ROLE_MANAGER, User.ROLE_SALES_STAFF})
 STORE_MAP_VIEW_ROLES = STORE_MAP_EDIT_ROLES | {User.ROLE_ANALYST, User.ROLE_STAFF, User.ROLE_STORE_STAFF}
+STORE_COMMISSION_ROLES = STORE_MAP_VIEW_ROLES - {User.ROLE_STORE_STAFF}
 
 
 def store_map_access(user):
@@ -28,3 +29,8 @@ def store_map_access(user):
     if user.role in STORE_MAP_EDIT_ROLES:
         return "edit"
     return "view" if user.role in STORE_MAP_VIEW_ROLES else None
+
+
+def store_commission_access(user) -> bool:
+    """«فروشگاه ← پورسانت»: visible store-map roles except store-floor-only staff."""
+    return bool(user and user.is_authenticated and user.role in STORE_COMMISSION_ROLES)

@@ -1,0 +1,796 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پورسانت · زیرمنوی فروشگاه — ELINOR IQ v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+  @font-face {
+    font-family: "Vazirmatn";
+    src: url("../../frontend/src/assets/fonts/Vazirmatn-Regular.woff2") format("woff2");
+    font-weight: 400;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "Vazirmatn";
+    src: url("../../frontend/src/assets/fonts/Vazirmatn-Medium.woff2") format("woff2");
+    font-weight: 500;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "Vazirmatn";
+    src: url("../../frontend/src/assets/fonts/Vazirmatn-SemiBold.woff2") format("woff2");
+    font-weight: 600 800;
+    font-display: swap;
+  }
+
+  :root,
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #06080d;
+    --surface: #0c1017;
+    --elevated: #131924;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --hover: rgba(255, 255, 255, 0.04);
+    --ink: #f8fafc;
+    --secondary: #cbd5e1;
+    --muted: #94a3b8;
+    --faint: #64748b;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.14);
+    --accent-ink: #60a5fa;
+    --sari: #10b981;
+    --gorgan: #f59e0b;
+    --shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.72);
+  }
+
+  html[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f3f5f8;
+    --surface: #ffffff;
+    --elevated: #f8fafc;
+    --border: rgba(15, 23, 42, 0.09);
+    --border-strong: rgba(15, 23, 42, 0.16);
+    --hover: rgba(15, 23, 42, 0.04);
+    --ink: #0f172a;
+    --secondary: #334155;
+    --muted: #475569;
+    --faint: #64748b;
+    --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, 0.10);
+    --accent-ink: #1d4ed8;
+    --sari: #059669;
+    --gorgan: #d97706;
+    --shadow: 0 12px 30px -12px rgba(15, 23, 42, 0.10);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: Vazirmatn, system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+  }
+  button, input, select { font-family: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 2px;
+  }
+
+  .shell { display: flex; min-height: 100vh; }
+
+  /* Sidebar matching Elinor IQ Sidebar.tsx */
+  .sidebar {
+    width: 256px;
+    flex: none;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-left { display: flex; align-items: center; gap: 10px; }
+  .brand-logo {
+    width: 36px; height: 36px; border-radius: 11px;
+    background: var(--accent); color: #fff;
+    display: grid; place-items: center;
+    font-weight: 800; font-size: 13px;
+    box-shadow: 0 8px 20px -6px rgba(59, 130, 246, 0.55);
+  }
+  .nav-list { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
+  .nav-item {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; padding: 9px 12px; border-radius: 12px;
+    border: 0; background: transparent; color: var(--muted);
+    font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: start;
+  }
+  .nav-item:hover { background: var(--hover); color: var(--ink); }
+  .nav-item.parent-open { background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+
+  .submenu {
+    margin: 4px 16px 6px 2px;
+    padding-right: 12px;
+    border-right: 1.5px solid var(--border-strong);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .sub-item {
+    display: flex; align-items: center; gap: 8px;
+    width: 100%; padding: 8px 11px; border-radius: 10px;
+    border: 0; background: transparent; color: var(--muted);
+    font-size: 12px; font-weight: 600; cursor: pointer; text-align: start;
+  }
+  .sub-item:hover { background: var(--hover); color: var(--ink); }
+  .sub-item.active {
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+    box-shadow: 0 8px 18px -8px rgba(59, 130, 246, 0.65);
+  }
+
+  .theme-btn {
+    width: 100%; padding: 8px 12px; border-radius: 11px;
+    border: 1px solid var(--border); background: var(--elevated);
+    color: var(--muted); font-size: 12px; font-weight: 600;
+    cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+  }
+  .theme-btn:hover { color: var(--ink); }
+
+  /* Main Container matching HomePage max-width & calm spacing */
+  .main {
+    flex: 1;
+    min-width: 0;
+    padding: 24px 28px 56px;
+  }
+  .wrap {
+    max-width: 1280px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+  }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .mut { font-size: 12.5px; color: var(--muted); }
+
+  /* HomePage Picker Pills */
+  .pick-wrap { position: relative; }
+  .pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 10px;
+    background: var(--elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--ink);
+    font-size: 12.5px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pick:hover { border-color: var(--accent-ink); }
+  .pick .lbl { color: var(--muted); font-weight: 400; }
+  .pick b { font-weight: 600; }
+  .pick .caret { font-size: 10px; color: var(--faint); }
+
+  .popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 40;
+    min-width: 210px;
+    padding: 8px;
+    border-radius: 14px;
+    background: var(--elevated);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow);
+  }
+  .opt-btn {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; min-height: 34px; padding: 0 10px; border-radius: 9px;
+    border: 0; background: transparent; color: var(--muted);
+    font-size: 12.5px; cursor: pointer; text-align: start;
+  }
+  .opt-btn:hover { background: var(--hover); color: var(--ink); }
+  .opt-btn.on { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+
+  /* Summary Grid (2 crisp cards) */
+  .summary-grid {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 860px) { .summary-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 960px) {
+    .sidebar { display: none; }
+    .main { padding: 16px 14px 48px; }
+    .mob-bar { display: flex !important; }
+  }
+
+  .kpi-main {
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    background: radial-gradient(120% 140% at 100% 0%, rgba(59, 130, 246, 0.13), transparent 65%), var(--surface);
+  }
+  .kpi-num { font-size: 32px; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
+
+  .cats-box {
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+  }
+  .cat-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .cat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 11px;
+    background: var(--elevated);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+  }
+  .cat-chip b { font-size: 14px; font-weight: 800; color: var(--accent-ink); }
+
+  /* Clean Table */
+  .table-card { overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: start;
+    padding: 12px 18px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  tbody tr:hover { background: var(--hover); }
+  tfoot td {
+    padding: 14px 18px;
+    background: var(--accent-soft);
+    border-top: 1.5px solid var(--accent);
+    border-bottom: 0;
+    font-weight: 800;
+    font-size: 14px;
+  }
+  .tag {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    background: var(--elevated);
+    border: 1px solid var(--border);
+    color: var(--secondary);
+    margin-left: 4px;
+  }
+
+  .cat-row {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 7px; border-radius: 8px; font-size: 12.5px;
+  }
+  .cat-row:hover { background: var(--hover); }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <!-- Clean Sidebar (Matches AppShell/Sidebar) -->
+  <aside class="sidebar" aria-label="منوی اصلی">
+    <div>
+      <div class="brand">
+        <div class="brand-left">
+          <div class="brand-logo">EQ</div>
+          <div>
+            <div style="font-size:10px; font-weight:800; letter-spacing:0.22em; color:var(--accent-ink);">ELINOR IQ</div>
+            <div style="font-size:13px; font-weight:800; margin-top:2px;">هوش فروشگاهی</div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button type="button" class="nav-item"><span>فروش</span><span style="font-size:10px; opacity:.55;">Live</span></button>
+        <button type="button" class="nav-item"><span>مشتریان</span></button>
+        <button type="button" class="nav-item"><span>محصولات</span></button>
+
+        <div>
+          <button type="button" class="nav-item parent-open" id="storeToggle">
+            <span>فروشگاه</span>
+            <span style="font-size:11px;">▾</span>
+          </button>
+          <div class="submenu" id="storeSub">
+            <button type="button" class="sub-item" id="navRacks">رگال‌ها</button>
+            <button type="button" class="sub-item active" id="navCommission">پورسانت</button>
+          </div>
+        </div>
+
+        <button type="button" class="nav-item"><span>مرکز تماس</span></button>
+        <button type="button" class="nav-item"><span>پالس</span></button>
+        <button type="button" class="nav-item"><span>تنظیمات</span></button>
+      </nav>
+    </div>
+
+    <button type="button" class="theme-btn" id="themeToggle">
+      <span>ظاهر صفحه</span>
+      <span id="themeLabel">تیره 🌙</span>
+    </button>
+  </aside>
+
+  <main class="main">
+    <div class="wrap">
+      <!-- Mobile submenu fallback -->
+      <div class="card row mob-bar" style="display:none; padding:6px;">
+        <button type="button" class="opt-btn" id="mobRacks" style="flex:1; justify-content:center;">رگال‌ها</button>
+        <button type="button" class="opt-btn on" id="mobCommission" style="flex:1; justify-content:center;">پورسانت</button>
+      </div>
+
+      <!-- VIEW 1: POURSANT -->
+      <div id="viewCommission" style="display:flex; flex-direction:column; gap:14px;">
+        <!-- Header matching HomePage -->
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <h1 style="margin:0; font-size:24px; font-weight:800;">پورسانت</h1>
+            <div class="mut" style="margin-top:3px;">تعداد فروش هر کالا و جمع کل بر اساس شعبه، دسته‌بندی و ساعت فاکتور</div>
+          </div>
+        </div>
+
+        <!-- HomePage-Style Filter Bar -->
+        <section class="card row" aria-label="فیلترهای پورسانت" style="justify-content:space-between; padding:10px 12px; position:relative; z-index:20;">
+          <div class="row" style="gap:8px;">
+            <!-- Branch Picker -->
+            <div class="pick-wrap">
+              <button type="button" class="pick" id="branchBtn">
+                <span class="lbl">شعبه</span>
+                <b id="branchVal">ساری</b>
+                <span class="caret">▾</span>
+              </button>
+              <div class="popover" id="branchMenu" style="display:none; min-width:170px;">
+                <button type="button" class="opt-btn on" data-branch="SARI"><span>ساری</span><span>✓</span></button>
+                <button type="button" class="opt-btn" data-branch="GORGAN"><span>گرگان</span><span style="opacity:0;">✓</span></button>
+                <button type="button" class="opt-btn" data-branch="ALL"><span>همه شعب</span><span style="opacity:0;">✓</span></button>
+              </div>
+            </div>
+
+            <!-- Date Picker -->
+            <div class="pick-wrap">
+              <button type="button" class="pick" id="dateBtn">
+                <span class="lbl">بازه</span>
+                <b id="dateVal">امروز (۱۴۰۵/۰۹/۱۱)</b>
+                <span class="caret">▾</span>
+              </button>
+              <div class="popover" id="dateMenu" style="display:none; min-width:210px;">
+                <button type="button" class="opt-btn on" data-date="1405-09-11"><span>امروز (۱۴۰۵/۰۹/۱۱)</span><span>✓</span></button>
+                <button type="button" class="opt-btn" data-date="1405-09-10"><span>دیروز (۱۴۰۵/۰۹/۱۰)</span><span style="opacity:0;">✓</span></button>
+                <button type="button" class="opt-btn" data-date="1405-09-01..11"><span>۱ تا ۱۱ آذر ۱۴۰۵</span><span style="opacity:0;">✓</span></button>
+              </div>
+            </div>
+
+            <!-- Hour Picker -->
+            <div class="pick-wrap">
+              <button type="button" class="pick" id="hourBtn">
+                <span class="lbl">ساعت</span>
+                <b id="hourVal">۱۶:۰۰ تا ۲۲:۳۰</b>
+                <span class="caret">▾</span>
+              </button>
+              <div class="popover" id="hourMenu" style="display:none; min-width:240px; padding:12px;">
+                <div style="font-size:11.5px; color:var(--muted); margin-bottom:8px;">بازه ساعت فاکتورهای شعبه</div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <select id="hourFrom" style="flex:1; padding:6px 8px; border-radius:8px; background:var(--surface); border:1px solid var(--border-strong); color:var(--ink); font-size:12.5px;"></select>
+                  <span class="mut">تا</span>
+                  <select id="hourTo" style="flex:1; padding:6px 8px; border-radius:8px; background:var(--surface); border:1px solid var(--border-strong); color:var(--ink); font-size:12.5px;"></select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Categories Picker -->
+            <div class="pick-wrap">
+              <button type="button" class="pick" id="catBtn">
+                <span class="lbl">دسته‌بندی</span>
+                <b id="catVal">۴ مورد انتخاب‌شده</b>
+                <span class="caret">▾</span>
+              </button>
+              <div class="popover" id="catMenu" style="display:none; width:300px; padding:10px;">
+                <input type="search" id="catSearch" placeholder="جستجوی دسته‌بندی..." style="width:100%; padding:6px 10px; margin-bottom:8px; border-radius:9px; border:1px solid var(--border-strong); background:var(--surface); color:var(--ink); font-size:12px;">
+                <div id="catList" style="max-height:240px; overflow:auto;"></div>
+              </div>
+            </div>
+          </div>
+
+          <span class="mut" id="scopeLine">شعبه ساری · امروز ۱۴۰۵/۰۹/۱۱ · ساعت ۱۶:۰۰ تا ۲۲:۳۰</span>
+        </section>
+
+        <!-- Two Simple Overview Cards -->
+        <section class="summary-grid">
+          <div class="card kpi-main">
+            <span class="mut">جمع کل تعداد فروش</span>
+            <div class="row" style="align-items:baseline; gap:6px; margin-top:2px;">
+              <span class="kpi-num" id="totalQty">—</span>
+              <span class="mut">عدد</span>
+            </div>
+            <span class="mut" id="totalSub" style="font-size:12px;">—</span>
+          </div>
+
+          <div class="card cats-box">
+            <div class="row" style="justify-content:space-between;">
+              <span style="font-size:13px; font-weight:600; color:var(--secondary);">سهم هر دسته‌بندی انتخاب‌شده</span>
+              <span class="mut" style="font-size:11.5px;">کالای مشترک بین چند دسته در سهم هر دسته حساب شده است</span>
+            </div>
+            <div class="cat-chips" id="catChips"></div>
+          </div>
+        </section>
+
+        <!-- Clean Simple Product Table -->
+        <section class="card table-card">
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:52px;">#</th>
+                  <th>نام کالا</th>
+                  <th>دسته‌بندی</th>
+                  <th style="width:140px;">تعداد فروش</th>
+                </tr>
+              </thead>
+              <tbody id="tbody"></tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="3">جمع کل</td>
+                  <td id="tfootQty">—</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- VIEW 2: RACKS (CURRENT STORE PAGE) -->
+      <div id="viewRacks" style="display:none; flex-direction:column; gap:14px;">
+        <div class="card row" style="padding:8px 12px; gap:6px;">
+          <span class="opt-btn on" style="width:auto;">نقشه فروشگاه</span>
+          <span class="opt-btn" style="width:auto;">طراحی نقشه</span>
+          <span class="opt-btn" style="width:auto;">قالب رگال‌ها</span>
+        </div>
+        <section class="card" style="padding:28px; text-align:center;">
+          <div style="font-size:16px; font-weight:700;">رگال‌ها (صفحه فعلی فروشگاه)</div>
+          <p class="mut" style="margin:8px auto 0; max-width:480px; line-height:1.8;">
+            صفحه فعلی نقشه رگال‌ها، طراحی نقشه و قالب رگال‌ها دقیقاً با همین شکل قبلی زیر منوی <b>«فروشگاه ← رگال‌ها»</b> قرار می‌گیرد.
+          </p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+const FA = ["۰","۱","۲","۳","۴","۵","۶","۷","۸","۹"];
+const fa = (n) => String(n).replace(/\d/g, (d) => FA[d]);
+
+const CATEGORIES = [
+  { id: 1, title: "لباس زنانه", parentId: null },
+  { id: 11, title: "شومیز و بلوز", parentId: 1 },
+  { id: 12, title: "کت و وست", parentId: 1 },
+  { id: 13, title: "بامبر جکت و پافر", parentId: 1 },
+  { id: 14, title: "مانتو پاییزه", parentId: 1 },
+  { id: 2, title: "شلوار و دامن", parentId: null },
+  { id: 21, title: "شلوار بگ زنانه", parentId: 2 },
+  { id: 3, title: "اکسسوری", parentId: null },
+  { id: 31, title: "کیف زنانه", parentId: 3 },
+  { id: 33, title: "جوراب زنانه", parentId: 3 },
+  { id: 4, title: "کالکشن ترند پاییز", parentId: null },
+  { id: 41, title: "رنگ چری و سرمه‌ای", parentId: 4 },
+];
+
+const PRODUCTS = [
+  {
+    id: 101, title: "وست جین زنانه ۷۵۵۶", catIds: [12, 41],
+    events: [
+      { branch: "SARI", day: "1405-09-11", time: "16:25", qty: 4 },
+      { branch: "SARI", day: "1405-09-11", time: "19:40", qty: 4 },
+      { branch: "SARI", day: "1405-09-11", time: "11:30", qty: 3 },
+      { branch: "SARI", day: "1405-09-10", time: "18:10", qty: 6 },
+      { branch: "GORGAN", day: "1405-09-11", time: "17:15", qty: 3 },
+      { branch: "GORGAN", day: "1405-09-11", time: "20:05", qty: 4 },
+      { branch: "SARI", day: "1405-09-05", time: "18:50", qty: 13 },
+    ],
+  },
+  {
+    id: 102, title: "بامبر جکت چری ۸۱۲۰", catIds: [13, 41],
+    events: [
+      { branch: "SARI", day: "1405-09-11", time: "17:05", qty: 3 },
+      { branch: "SARI", day: "1405-09-11", time: "21:15", qty: 4 },
+      { branch: "SARI", day: "1405-09-11", time: "13:10", qty: 2 },
+      { branch: "GORGAN", day: "1405-09-11", time: "19:20", qty: 3 },
+      { branch: "SARI", day: "1405-09-05", time: "19:30", qty: 11 },
+    ],
+  },
+  {
+    id: 103, title: "شومیز پوپلین سرمه‌ای ۶۴۱۲", catIds: [11, 41],
+    events: [
+      { branch: "SARI", day: "1405-09-11", time: "16:45", qty: 5 },
+      { branch: "SARI", day: "1405-09-11", time: "20:50", qty: 3 },
+      { branch: "SARI", day: "1405-09-10", time: "17:35", qty: 6 },
+      { branch: "GORGAN", day: "1405-09-11", time: "18:10", qty: 5 },
+      { branch: "SARI", day: "1405-09-05", time: "17:00", qty: 15 },
+    ],
+  },
+  {
+    id: 104, title: "شومیز کرم کلاسیک ۴۳۱۹", catIds: [11],
+    events: [
+      { branch: "SARI", day: "1405-09-11", time: "17:50", qty: 3 },
+      { branch: "SARI", day: "1405-09-11", time: "21:40", qty: 2 },
+      { branch: "GORGAN", day: "1405-09-11", time: "16:30", qty: 2 },
+      { branch: "SARI", day: "1405-09-05", time: "18:20", qty: 8 },
+    ],
+  },
+  {
+    id: 105, title: "کیف دوشی چرم چری ۳۱۰۴", catIds: [31, 41],
+    events: [
+      { branch: "SARI", day: "1405-09-11", time: "19:10", qty: 5 },
+      { branch: "SARI", day: "1405-09-11", time: "22:10", qty: 2 },
+      { branch: "GORGAN", day: "1405-09-11", time: "17:40", qty: 3 },
+      { branch: "SARI", day: "1405-09-05", time: "21:00", qty: 12 },
+    ],
+  },
+  {
+    id: 106, title: "مانتو فوتر قهوه‌ای ۵۹۰۸", catIds: [14],
+    events: [
+      { branch: "SARI", day: "1405-09-11", time: "18:15", qty: 4 },
+      { branch: "GORGAN", day: "1405-09-11", time: "20:40", qty: 2 },
+      { branch: "SARI", day: "1405-09-05", time: "20:10", qty: 9 },
+    ],
+  },
+  {
+    id: 107, title: "شلوار بگ ذغالی ۷۰۲۱", catIds: [21],
+    events: [
+      { branch: "SARI", day: "1405-09-11", time: "18:40", qty: 6 },
+      { branch: "GORGAN", day: "1405-09-11", time: "19:50", qty: 4 },
+      { branch: "SARI", day: "1405-09-05", time: "17:45", qty: 17 },
+    ],
+  },
+  {
+    id: 108, title: "جوراب نخی پاییزه ۱۸۴۰", catIds: [33],
+    events: [
+      { branch: "SARI", day: "1405-09-11", time: "16:10", qty: 9 },
+      { branch: "SARI", day: "1405-09-11", time: "20:20", qty: 7 },
+      { branch: "GORGAN", day: "1405-09-11", time: "18:30", qty: 8 },
+    ],
+  },
+];
+
+const state = {
+  branch: "SARI",
+  date: "1405-09-11",
+  hourFrom: "16:00",
+  hourTo: "22:30",
+  selectedCats: new Set([11, 12, 13, 41]),
+  expanded: new Set([1, 4]),
+  catSearch: "",
+};
+
+const catMap = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+const kidsOf = (id) => CATEGORIES.filter((c) => c.parentId === id);
+
+function populateHours() {
+  const opts = [];
+  for (let h = 8; h <= 23; h++) {
+    for (const m of ["00", "30"]) {
+      const v = `${String(h).padStart(2, "0")}:${m}`;
+      opts.push(`<option value="${v}">${fa(v)}</option>`);
+    }
+  }
+  document.getElementById("hourFrom").innerHTML = opts.join("");
+  document.getElementById("hourTo").innerHTML = opts.join("");
+  document.getElementById("hourFrom").value = state.hourFrom;
+  document.getElementById("hourTo").value = state.hourTo;
+}
+
+function renderCatList() {
+  const q = state.catSearch.trim();
+  const roots = CATEGORIES.filter((c) => c.parentId === null);
+  const html = roots.map((r) => {
+    const kids = kidsOf(r.id);
+    const visKids = q ? kids.filter((k) => k.title.includes(q) || r.title.includes(q)) : kids;
+    if (q && !r.title.includes(q) && visKids.length === 0) return "";
+    const checkedCount = kids.filter((k) => state.selectedCats.has(k.id)).length;
+    const all = checkedCount === kids.length;
+    const part = checkedCount > 0 && checkedCount < kids.length;
+    const open = state.expanded.has(r.id) || Boolean(q);
+    return `
+      <div>
+        <div class="cat-row" style="font-weight:700;">
+          <button type="button" data-exp="${r.id}" style="border:0; background:none; color:var(--muted); cursor:pointer; width:18px;">${open ? "▾" : "◂"}</button>
+          <input type="checkbox" data-parent="${r.id}" ${all ? "checked" : ""} ${part ? 'data-part="1"' : ""}>
+          <span style="flex:1; cursor:pointer;" data-parent="${r.id}">${r.title}</span>
+        </div>
+        ${open ? `<div style="padding-right:24px;">${visKids.map((k) => `
+          <label class="cat-row" style="cursor:pointer;">
+            <input type="checkbox" data-leaf="${k.id}" ${state.selectedCats.has(k.id) ? "checked" : ""}>
+            <span>${k.title}</span>
+          </label>
+        `).join("")}</div>` : ""}
+      </div>
+    `;
+  }).join("");
+  const el = document.getElementById("catList");
+  el.innerHTML = html;
+  el.querySelectorAll('[data-part="1"]').forEach((x) => { x.indeterminate = true; });
+  document.getElementById("catVal").textContent = state.selectedCats.size ? `${fa(state.selectedCats.size)} مورد` : "انتخاب کنید";
+}
+
+function render() {
+  const [t0, t1] = state.hourFrom <= state.hourTo ? [state.hourFrom, state.hourTo] : [state.hourTo, state.hourFrom];
+  const rows = [];
+
+  for (const p of PRODUCTS) {
+    const cats = p.catIds.filter((c) => state.selectedCats.has(c));
+    if (!cats.length) continue;
+    let qty = 0;
+    for (const e of p.events) {
+      if (state.branch !== "ALL" && e.branch !== state.branch) continue;
+      if (state.date === "1405-09-11" && e.day !== "1405-09-11") continue;
+      if (state.date === "1405-09-10" && e.day !== "1405-09-10") continue;
+      if (e.time < t0 || e.time > t1) continue;
+      qty += e.qty;
+    }
+    if (qty > 0) rows.push({ ...p, cats, qty });
+  }
+  rows.sort((a, b) => b.qty - a.qty);
+
+  const totalQty = rows.reduce((s, r) => s + r.qty, 0);
+  const bLabel = state.branch === "SARI" ? "ساری" : state.branch === "GORGAN" ? "گرگان" : "همه شعب";
+  const dLabel = state.date === "1405-09-11" ? "امروز ۱۴۰۵/۰۹/۱۱" : state.date === "1405-09-10" ? "دیروز ۱۴۰۵/۰۹/۱۰" : "۱ تا ۱۱ آذر ۱۴۰۵";
+
+  document.getElementById("scopeLine").textContent = `شعبه ${bLabel} · ${dLabel} · ساعت ${fa(t0)} تا ${fa(t1)}`;
+  document.getElementById("hourVal").textContent = `${fa(t0)} تا ${fa(t1)}`;
+  document.getElementById("totalQty").textContent = fa(totalQty);
+  document.getElementById("totalSub").textContent = `${fa(rows.length)} کالا در دسته‌بندی‌های انتخاب‌شده`;
+  document.getElementById("tfootQty").textContent = `${fa(totalQty)} عدد`;
+
+  // Per-category sum (each selected category receives full count of shared products)
+  const chips = [...state.selectedCats].map((cid) => {
+    const sum = rows.filter((r) => r.cats.includes(cid)).reduce((s, r) => s + r.qty, 0);
+    return { title: catMap[cid]?.title || "", sum };
+  }).sort((a, b) => b.sum - a.sum);
+
+  document.getElementById("catChips").innerHTML = chips.length
+    ? chips.map((c) => `<div class="cat-chip"><span>${c.title}</span><b>${fa(c.sum)} عدد</b></div>`).join("")
+    : `<span class="mut">دسته‌بندی انتخاب نشده است.</span>`;
+
+  document.getElementById("tbody").innerHTML = rows.length
+    ? rows.map((r, i) => `
+      <tr>
+        <td class="mut">${fa(i + 1)}</td>
+        <td style="font-weight:600;">${r.title}</td>
+        <td>${r.cats.map((c) => `<span class="tag">${catMap[c]?.title || ""}</span>`).join("")}</td>
+        <td style="font-weight:700; font-size:14.5px; color:var(--sari);">${fa(r.qty)} عدد</td>
+      </tr>
+    `).join("")
+    : `<tr><td colspan="4" class="mut" style="text-align:center; padding:28px;">در این بازه و شعبه فروشی ثبت نشده است.</td></tr>`;
+}
+
+// Popovers
+const popIds = ["branchMenu", "dateMenu", "hourMenu", "catMenu"];
+function toggleMenu(menuId) {
+  popIds.forEach((id) => {
+    const m = document.getElementById(id);
+    m.style.display = id === menuId && m.style.display === "none" ? "block" : "none";
+  });
+}
+document.getElementById("branchBtn").onclick = (e) => { e.stopPropagation(); toggleMenu("branchMenu"); };
+document.getElementById("dateBtn").onclick = (e) => { e.stopPropagation(); toggleMenu("dateMenu"); };
+document.getElementById("hourBtn").onclick = (e) => { e.stopPropagation(); toggleMenu("hourMenu"); };
+document.getElementById("catBtn").onclick = (e) => { e.stopPropagation(); toggleMenu("catMenu"); };
+popIds.forEach((id) => { document.getElementById(id).onclick = (e) => e.stopPropagation(); });
+document.addEventListener("click", () => toggleMenu(""));
+
+document.querySelectorAll("[data-branch]").forEach((btn) => {
+  btn.onclick = () => {
+    state.branch = btn.dataset.branch;
+    document.getElementById("branchVal").textContent = btn.querySelector("span").textContent;
+    document.querySelectorAll("[data-branch]").forEach((b) => {
+      b.classList.toggle("on", b === btn);
+      b.lastElementChild.style.opacity = b === btn ? "1" : "0";
+    });
+    toggleMenu("");
+    render();
+  };
+});
+
+document.querySelectorAll("[data-date]").forEach((btn) => {
+  btn.onclick = () => {
+    state.date = btn.dataset.date;
+    document.getElementById("dateVal").textContent = btn.querySelector("span").textContent;
+    document.querySelectorAll("[data-date]").forEach((b) => {
+      b.classList.toggle("on", b === btn);
+      b.lastElementChild.style.opacity = b === btn ? "1" : "0";
+    });
+    toggleMenu("");
+    render();
+  };
+});
+
+document.getElementById("hourFrom").onchange = (e) => { state.hourFrom = e.target.value; render(); };
+document.getElementById("hourTo").onchange = (e) => { state.hourTo = e.target.value; render(); };
+document.getElementById("catSearch").oninput = (e) => { state.catSearch = e.target.value; renderCatList(); };
+
+document.getElementById("catList").addEventListener("click", (e) => {
+  if (e.target.dataset.exp) {
+    const id = Number(e.target.dataset.exp);
+    state.expanded.has(id) ? state.expanded.delete(id) : state.expanded.add(id);
+    renderCatList();
+    return;
+  }
+  if (e.target.dataset.parent) {
+    const kids = kidsOf(Number(e.target.dataset.parent)).map((k) => k.id);
+    const allIn = kids.every((k) => state.selectedCats.has(k));
+    kids.forEach((k) => (allIn ? state.selectedCats.delete(k) : state.selectedCats.add(k)));
+    renderCatList();
+    render();
+    return;
+  }
+  if (e.target.dataset.leaf) {
+    const id = Number(e.target.dataset.leaf);
+    state.selectedCats.has(id) ? state.selectedCats.delete(id) : state.selectedCats.add(id);
+    renderCatList();
+    render();
+  }
+});
+
+// Switch Racks vs Commission in Sidebar
+function setView(page) {
+  document.getElementById("viewCommission").style.display = page === "commission" ? "flex" : "none";
+  document.getElementById("viewRacks").style.display = page === "racks" ? "flex" : "none";
+  document.getElementById("navCommission").classList.toggle("active", page === "commission");
+  document.getElementById("navRacks").classList.toggle("active", page === "racks");
+  document.getElementById("mobCommission").classList.toggle("on", page === "commission");
+  document.getElementById("mobRacks").classList.toggle("on", page === "racks");
+}
+document.getElementById("navCommission").onclick = () => setView("commission");
+document.getElementById("mobCommission").onclick = () => setView("commission");
+document.getElementById("navRacks").onclick = () => setView("racks");
+document.getElementById("mobRacks").onclick = () => setView("racks");
+document.getElementById("storeToggle").onclick = () => {
+  const s = document.getElementById("storeSub");
+  s.style.display = s.style.display === "none" ? "flex" : "none";
+};
+document.getElementById("themeToggle").onclick = () => {
+  const dark = document.documentElement.getAttribute("data-theme") !== "light";
+  document.documentElement.setAttribute("data-theme", dark ? "light" : "dark");
+  document.getElementById("themeLabel").textContent = dark ? "روشن ☀️" : "تیره 🌙";
+};
+
+populateHours();
+renderCatList();
+render();
+</script>
+</body>
+</html>

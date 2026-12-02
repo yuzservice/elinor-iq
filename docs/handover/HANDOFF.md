@@ -168,6 +168,13 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-02 — Store submenu («رگال‌ها» / «پورسانت») & commission report
+- **Submenu split under «فروشگاه»:** Updated `Sidebar.tsx`, `lib/nav.ts` (`STORE_SUB_ITEMS`, `canViewStoreCommission`), `app/App.tsx`, `StorePage.tsx`, and added `features/store/StoreSubNav.tsx` (mobile `lg:hidden`) so existing racks/map/templates move cleanly under **«رگال‌ها»** (`/store`) while **«پورسانت»** lives on `/store/commission`.
+- **Role access:** Added `store_commission_access` in `accounts/permissions.py` and `store_commission` in `/api/auth/me/` (`accounts/views.py`); allowed for all store-map roles except `store_staff`.
+- **Backend commission endpoint (`GET /api/store-map/commission/`):** Added `backend/apps/store_map/commission.py`, `views.py:commission`, `urls.py`, and `backend/tests/test_store_commission.py`. Uses `visible_pos_items()` minus `pos_refund_items()`, `PRODUCTS_EXCLUDE_INTERNAL_SALES`, `TruncTime(..., tzinfo=Asia/Tehran)` with half-open `[hour_from, hour_to)` shift slicing, in-memory subtree map + `Exists(ProductCategory)` query optimization, and counts overlapping categories fully in `categories` while deduplicating `results` and `total.units`.
+- **Frontend UI (`StoreCommissionPage.tsx`):** Calm `HomePage`-matched header, picker bar (`BranchPicker`, `JalaliRangeField`, `HourPicker`, `CategoryTreeSelect`), 2 summary cards (top 8 categories when «همه» is active), and 4-column table + total footer (`docs/design/commission-prototype.html`).
+- **Verification:** `npx tsc -b`, `npm run build`, `vitest run` (`4 files / 34 tests` passed), and `python3 -m py_compile` passed locally; `pytest tests/test_store_commission.py` awaits container run on PostgreSQL.
+
 ### 2026-11-30 — Coverage notice removal, Campaigns removal, Customers speed & Jalali date filter (+ working-tree CAPRI removal)
 - **Coverage notice removed:** Deleted `DATA_COVERAGE_MESSAGE` and `CoverageNotice` from `AppShell.tsx`, `components/ui.tsx`, `lib/nav.ts`, and `lib/nav.test.ts`.
 - **Campaigns & Wallet Gifts removed:** Deleted `apps/customers/campaigns.py`, `tests/test_customer_campaigns.py`, `/api/customers/campaigns/` route/view, `ElinorClient.get_actions`/`get_action`, `CustomerCampaignsPanel.tsx`, and `services/campaigns.ts` (`CustomersPage.tsx` now renders tier rules modal + `CustomerListPanel`). `PosSale.from_wallet_amount` kept for sales & Customer 360.

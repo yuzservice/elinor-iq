@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_ITEMS, PRODUCT_NAV_LABEL, showsSettings, visibleNavItems } from "./nav";
+import { NAV_ITEMS, PRODUCT_NAV_LABEL, STORE_SUB_ITEMS, canViewStoreCommission, showsSettings, visibleNavItems } from "./nav";
 
 describe("product scope and coverage", () => {
   it("renames products nav and removes inventory", () => {
@@ -48,5 +48,18 @@ describe("nav visibility", () => {
     expect(keys({ role: "sales_agent", store_map: null })).not.toContain("store");
     expect(keys({ role: "analyst", store_map: "view" })).toContain("store");
     expect(keys({ role: "admin", store_map: null })).not.toContain("store");
+  });
+
+  it("exposes store submenu items («رگال‌ها» & «پورسانت») and hides commission from store staff", () => {
+    expect(STORE_SUB_ITEMS.map((item) => [item.to, item.label])).toEqual([
+      ["/store", "رگال‌ها"],
+      ["/store/commission", "پورسانت"],
+    ]);
+    expect(canViewStoreCommission({ role: "super_admin", store_map: "design" })).toBe(true);
+    expect(canViewStoreCommission({ role: "sales_staff", store_map: "edit" })).toBe(true);
+    expect(canViewStoreCommission({ role: "analyst", store_map: "view" })).toBe(true);
+    expect(canViewStoreCommission({ role: "store_staff", store_map: "view", store_commission: false })).toBe(false);
+    expect(canViewStoreCommission({ role: "store_staff", store_map: "view" })).toBe(false);
+    expect(canViewStoreCommission({ role: "admin", store_map: null })).toBe(false);
   });
 });

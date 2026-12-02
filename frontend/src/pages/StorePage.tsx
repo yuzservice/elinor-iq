@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { toEnDigits, toFaDigits } from "../lib/dates";
+import { StoreSubNav } from "../features/store/StoreSubNav";
 import { storeMapService } from "../services/storeMap";
 import { Autosave, SAVE_TEXT, createSerial, type SaveStatus, type VersionRef } from "../features/store/autosave";
 import { Board, doorEdge, type RackTool } from "../features/store/Board";
@@ -295,6 +296,7 @@ export function StorePage() {
 
   return (
     <div className="flex flex-col gap-3.5">
+      <StoreSubNav />
       <Tabs design={access === "design"} />
       <div className="flex flex-wrap items-end justify-between gap-2.5">
         <div className="flex flex-col gap-1">

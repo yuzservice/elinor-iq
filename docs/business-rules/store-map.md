@@ -89,3 +89,10 @@ Prototype: `docs/design/store-map-prototype.html`. Decision: [[0011-store-map]].
   (صلیبی ۴ بازو، سه بازو، دو بازو روبه‌رو، بازوی دیواری، رگال خطی); copy and delete; the line editor (pieces, length and depth
   handles) or the hub editor (drag an arm tip: 45° snap and length; − / + steps; copy/delete arm; side view of the stepped arm);
   message bar «تغییر این قالب روی همه‌ی N رگال … اعمال … می‌شود» and the blocking errors.
+
+## Submenu & Commission («رگال‌ها» و «پورسانت»)
+- Sidebar «فروشگاه» expands into two submenu items (`STORE_SUB_ITEMS` in `lib/nav.ts`): «رگال‌ها» (`/store`, holding the store map, designer and templates tabs) and «پورسانت» (`/store/commission`), with a mobile-only `StoreSubNav` switcher (`lg:hidden`).
+- Commission access (`accounts/permissions.py:store_commission_access`, exposed as `me.store_commission`): all visible store-map roles except `store_staff` (who sees only «رگال‌ها» read-only and stays blocked by `SalesAgentScopeMiddleware`).
+- `GET /api/store-map/commission/` aggregates POS items (`PosSaleItem`) on visible store branches (`SARI`, `GORGAN`, `ALL`; never `ONLINE` or `HIDDEN_SALES_LINES`) using `apps.sales.semantics` (`visible_pos_items()` minus `pos_refund_items()`, and `PRODUCTS_EXCLUDE_INTERNAL_SALES`).
+- Tehran local hour filtering uses half-open intervals `[hour_from, hour_to)` (default `00:00` to `24:00`) via `TruncTime(..., tzinfo=TEHRAN)` so adjacent shifts (e.g. `09:00–16:00` and `16:00–22:30`) never double-count boundary invoices.
+- Multi-category rule (owner decision, 2026-12-02): when selected website categories/subcategories overlap on a product, `total.units` counts each sold product once (`DISTINCT` product union), while the per-category summary (`categories`) grants each selected category its full unit count across all matched products. Prototype: `docs/design/commission-prototype.html`.

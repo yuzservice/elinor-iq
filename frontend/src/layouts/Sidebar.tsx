@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useTheme } from "../theme/ThemeProvider";
 import {
@@ -15,7 +15,7 @@ import {
   IconStore,
 } from "../components/Icons";
 import { useBranding } from "../lib/branding";
-import { staffRoleLabel, showsSettings, visibleNavItems } from "../lib/nav";
+import { STORE_SUB_ITEMS, canViewStoreCommission, staffRoleLabel, showsSettings, visibleNavItems } from "../lib/nav";
 
 const ICONS = {
   home: IconHome,
@@ -31,6 +31,7 @@ export function Sidebar() {
   const { user, logout } = useAuth();
   const branding = useBranding();
   const { preference, setPreference } = useTheme();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
 
   // Persist collapsed state in localStorage
@@ -40,6 +41,11 @@ export function Sidebar() {
     }
     return false;
   });
+  const [storeOpen, setStoreOpen] = useState(true);
+
+  useEffect(() => {
+    if (pathname.startsWith("/store")) setStoreOpen(true);
+  }, [pathname]);
 
 
   useEffect(() => {
@@ -129,6 +135,53 @@ export function Sidebar() {
             const Icon = ICONS[item.key];
             const isHome = item.key === "home";
             const isCustomers = item.key === "customers";
+            const isStoreGroup = item.key === "store" && canViewStoreCommission(user) && !collapsed;
+
+            if (isStoreGroup) {
+              const inStore = pathname.startsWith("/store");
+              const inCommission = pathname.startsWith("/store/commission");
+              return (
+                <div key={item.to} className="space-y-1">
+                  <button
+                    type="button"
+                    aria-expanded={storeOpen}
+                    onClick={() => setStoreOpen((cur) => !cur)}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border-0 ${
+                      inStore ? "bg-accent/15 text-accent font-bold" : "bg-transparent text-muted hover:text-ink hover:bg-hover"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Icon />
+                      <span>{item.label}</span>
+                    </div>
+                    <span aria-hidden="true" className={`text-[10px] transition-transform ${storeOpen ? "" : "rotate-90"}`}>▾</span>
+                  </button>
+                  {storeOpen ? (
+                    <div className="ms-4 ps-3 border-s border-line space-y-1">
+                      {STORE_SUB_ITEMS.map((sub) => {
+                        const active = sub.key === "commission" ? inCommission : inStore && !inCommission;
+                        return (
+                          <NavLink
+                            key={sub.to}
+                            to={sub.to}
+                            end={sub.to === "/store"}
+                            className={() =>
+                              `block rounded-xl px-3 py-2 text-xs font-semibold no-underline transition-all ${
+                                active
+                                  ? "bg-accent text-on-accent font-bold shadow-md shadow-accent/25"
+                                  : "text-muted hover:text-ink hover:bg-hover"
+                              }`
+                            }
+                          >
+                            {sub.label}
+                          </NavLink>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            }
 
             return (
               <NavLink

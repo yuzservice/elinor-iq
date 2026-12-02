@@ -7,6 +7,11 @@ export const NAV_ITEMS = [
   { to: "/pulse", label: "پالس", key: "pulse" },
 ] as const;
 
+export const STORE_SUB_ITEMS = [
+  { to: "/store", label: "رگال‌ها", key: "racks" },
+  { to: "/store/commission", label: "پورسانت", key: "commission" },
+] as const;
+
 export const SALES_AGENT_ROLE = "sales_agent";
 export const CONTENT_ROLE = "content";
 export const SALES_STAFF_ROLE = "sales_staff";
@@ -17,7 +22,14 @@ type NavUser = {
   can_manage_calls?: boolean;
   features?: { pulse?: boolean };
   store_map?: "design" | "edit" | "view" | null;
+  store_commission?: boolean;
 } | null;
+
+/** «فروشگاه ← پورسانت»: visible store roles except store-floor-only staff. */
+export function canViewStoreCommission(user: NavUser): boolean {
+  if (!user?.store_map || user.role === STORE_STAFF_ROLE) return false;
+  return user.store_commission ?? true;
+}
 
 /** Agents see only the Call Center, the content team only Pulse, store staff only the store map; Pulse needs
  * me.features.pulse and «فروشگاه» needs me.store_map. */

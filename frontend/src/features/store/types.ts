@@ -70,3 +70,23 @@ export type LayoutResponse = {
 export type TemplateResult = { version: number; ids: Record<string, number>; template: ServerTemplate; racks: { id: number; slots: Slot[] }[] };
 
 export type ProductPage = { results: MapProduct[]; page: number; pages: number; count: number };
+
+export type CommissionBranch = { key: string; label: string };
+export type CommissionCategory = { id: number; label: string; sold: number; returned: number; units: number };
+export type CommissionProduct = {
+  id: number;
+  short_code: string;
+  title: string;
+  sold: number;
+  returned: number;
+  units: number;
+  categories: { id: number; label: string }[];
+};
+export type CommissionResponse = {
+  branch: string;
+  branches: CommissionBranch[];
+  range: { from: string; to: string; hour_from: string; hour_to: string };
+  total: { units: number; sold: number; returned: number; products: number };
+  categories: CommissionCategory[];
+  results: CommissionProduct[];
+};

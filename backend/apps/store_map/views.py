@@ -5,12 +5,13 @@ from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from apps.accounts.permissions import store_map_access
+from apps.accounts.permissions import store_commission_access, store_map_access
 from apps.products.models import Product, ProductMetrics
 from apps.sales.models import SalesLine
 from apps.sales.semantics import visible_sales_lines
 
 from .codes import HIDDEN_STATUSES, search_filter
+from .commission import commission_report
 from .errors import Blocked, Conflict, Invalid
 from .layout import layout_payload, product_cards, rack_slots, save_layout, set_slot_product
 from .models import Rack, StoreLayout
@@ -138,3 +139,14 @@ def products(request):
         "pages": page.paginator.num_pages,
         "count": page.paginator.count,
     })
+
+
+@api_view(["GET"])
+def commission(request):
+    """«فروشگاه ← پورسانت»: hourly branch sales per product and selected categories."""
+    if not store_commission_access(request.user):
+        return DENIED
+    payload = commission_report(request.query_params)
+    if payload is None:
+        return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(payload)
