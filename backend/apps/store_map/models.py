@@ -6,6 +6,7 @@ Templates, their elements, racks and slots are soft-deleted (`deleted_at`) so th
 """
 
 from django.conf import settings
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
 
 from apps.sales.models import SalesLine
@@ -142,3 +143,40 @@ class SlotProductHistory(models.Model):
     class Meta:
         db_table = "store_slot_product_history"
         ordering = ["-at", "-id"]
+
+
+class StoreCommissionLine(models.Model):
+    """Named store merchandising line grouping website category_ids for commission presets."""
+
+    name = models.CharField(max_length=80)
+    category_ids = ArrayField(models.BigIntegerField(), default=list, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        db_table = "store_commission_lines"
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["name"], condition=models.Q(deleted_at__isnull=True), name="store_comm_line_name_uniq_live"),
+        ]
+
+
+class StoreCommissionStaff(models.Model):
+    """In-store staff member assigned to one branch (optional) and one or more commission lines."""
+
+    name = models.CharField(max_length=80)
+    branch = models.CharField(max_length=16, blank=True, default="")
+    lines = models.ManyToManyField(StoreCommissionLine, related_name="staff_members", blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        db_table = "store_commission_staff"
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["name"], condition=models.Q(deleted_at__isnull=True), name="store_comm_staff_name_uniq_live"),
+        ]

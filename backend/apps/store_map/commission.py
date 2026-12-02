@@ -1,4 +1,4 @@
-"""Store commission report («فروشگاه ← پورسانت»): hourly branch sales by selected website categories.
+"""Store commission report («فروشگاه ← پورسانت»): hourly branch sales by staff, lines and website categories.
 
 Reads raw POS item lines directly (because product_daily_sales is daily-only) using the shared helpers of
 apps.sales.semantics (qualifying sold lines minus in-store returns on visible store branches, Tehran local wall-clock
@@ -9,7 +9,8 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.db.models import Exists, OuterRef, Sum
+from django.db import IntegrityError, transaction
+from django.db.models import Count, Exists, OuterRef, Q, Sum
 from django.db.models.functions import Coalesce, TruncTime
 from django.utils import timezone
 
@@ -26,6 +27,8 @@ from apps.sales.semantics import (
 )
 
 from .codes import display_title, latin_digits, short_code
+from .errors import Invalid
+from .models import StoreCommissionLine, StoreCommissionStaff
 
 TEHRAN = ZoneInfo("Asia/Tehran")
 MINUTES_PER_DAY = 24 * 60
@@ -36,11 +39,15 @@ def store_lines():
     return [line for line in visible_sales_lines() if line != SalesLine.ONLINE]
 
 
-def parse_branch(raw):
+def parse_branch(raw, default_branch=None):
     """Return (branch_key, [lines]) or (None, None) when an unknown/hidden line is explicitly requested."""
     lines = store_lines()
     value = str(raw or "").strip().upper()
     if not value:
+        if default_branch in lines:
+            return default_branch, [default_branch]
+        if default_branch == "ALL" and lines:
+            return "ALL", list(lines)
         default = SalesLine.SARI if SalesLine.SARI in lines else ("ALL" if lines else None)
         if default is None:
             return None, None
@@ -92,16 +99,162 @@ def parse_hours(params):
     return m_from, m_to, _fmt_minutes(m_from), _fmt_minutes(m_to)
 
 
-def parse_category_ids(raw):
+def parse_ids(raw):
+    if isinstance(raw, (list, tuple)):
+        parts = raw
+    else:
+        parts = str(raw or "").split(",")
     seen, out = set(), []
-    for part in str(raw or "").split(","):
-        part = latin_digits(part.strip())
-        if part.isdigit():
-            val = int(part)
+    for part in parts:
+        token = latin_digits(str(part).strip())
+        if token.isdigit():
+            val = int(token)
             if val > 0 and val not in seen:
                 seen.add(val)
                 out.append(val)
     return out
+
+
+def _category_node_map():
+    return {n["id"]: n for n in tree(include_inactive=True)}
+
+
+def _serialize_line(line, node_map):
+    cids = [cid for cid in (line.category_ids or []) if cid in node_map]
+    staff_count = getattr(line, "live_staff_count", None)
+    if staff_count is None:
+        staff_count = line.staff_members.filter(deleted_at__isnull=True).count()
+    return {
+        "id": line.id,
+        "name": line.name,
+        "category_ids": cids,
+        "categories": [{"id": cid, "label": node_map[cid]["label"]} for cid in cids],
+        "staff_count": staff_count,
+    }
+
+
+def _serialize_staff(staff):
+    live_lines = [line for line in staff.lines.all() if line.deleted_at is None]
+    live_lines.sort(key=lambda l: (l.name, l.id))
+    return {
+        "id": staff.id,
+        "name": staff.name,
+        "branch": staff.branch,
+        "branch_label": sales_line_label(staff.branch) if staff.branch else "همه شعب",
+        "line_ids": [line.id for line in live_lines],
+        "lines": [{"id": line.id, "name": line.name} for line in live_lines],
+    }
+
+
+def list_commission_lines():
+    node_map = _category_node_map()
+    qs = (
+        StoreCommissionLine.objects.filter(deleted_at__isnull=True)
+        .annotate(live_staff_count=Count("staff_members", filter=Q(staff_members__deleted_at__isnull=True), distinct=True))
+        .order_by("name", "id")
+    )
+    return [_serialize_line(line, node_map) for line in qs]
+
+
+def save_commission_line(line_id, data, user):
+    name = str((data or {}).get("name") or "").strip()
+    if not name or len(name) > 80:
+        raise Invalid("نام لاین باید بین ۱ تا ۸۰ کاراکتر باشد.")
+    node_map = _category_node_map()
+    category_ids = [cid for cid in parse_ids((data or {}).get("category_ids")) if cid in node_map]
+    if not category_ids:
+        raise Invalid("حداقل یک دسته‌بندی برای لاین انتخاب کنید.")
+
+    dup_qs = StoreCommissionLine.objects.filter(deleted_at__isnull=True, name=name)
+    if line_id is not None:
+        dup_qs = dup_qs.exclude(pk=line_id)
+    if dup_qs.exists():
+        raise Invalid("لاینی با این نام قبلاً ثبت شده است.")
+
+    try:
+        with transaction.atomic():
+            if line_id is None:
+                line = StoreCommissionLine.objects.create(name=name, category_ids=category_ids, updated_by=user)
+            else:
+                line = StoreCommissionLine.objects.filter(pk=line_id, deleted_at__isnull=True).first()
+                if line is None:
+                    return None
+                line.name = name
+                line.category_ids = category_ids
+                line.updated_by = user
+                line.save(update_fields=["name", "category_ids", "updated_by", "updated_at"])
+    except IntegrityError as exc:
+        raise Invalid("لاینی با این نام قبلاً ثبت شده است.") from exc
+    return _serialize_line(line, node_map)
+
+
+def delete_commission_line(line_id, user):
+    with transaction.atomic():
+        line = StoreCommissionLine.objects.filter(pk=line_id, deleted_at__isnull=True).first()
+        if line is None:
+            return False
+        line.deleted_at = timezone.now()
+        line.updated_by = user
+        line.save(update_fields=["deleted_at", "updated_by", "updated_at"])
+        line.staff_members.clear()
+    return True
+
+
+def list_commission_staff():
+    qs = StoreCommissionStaff.objects.filter(deleted_at__isnull=True).prefetch_related("lines").order_by("name", "id")
+    return [_serialize_staff(staff) for staff in qs]
+
+
+def save_commission_staff(staff_id, data, user):
+    name = str((data or {}).get("name") or "").strip()
+    if not name or len(name) > 80:
+        raise Invalid("نام کارمند باید بین ۱ تا ۸۰ کاراکتر باشد.")
+    raw_branch = str((data or {}).get("branch") or "").strip().upper()
+    if raw_branch in ("", "ALL"):
+        branch = ""
+    elif raw_branch in store_lines():
+        branch = raw_branch
+    else:
+        raise Invalid("شعبه انتخاب‌شده نامعتبر است.")
+
+    line_ids = parse_ids((data or {}).get("line_ids"))
+    live_lines = list(StoreCommissionLine.objects.filter(id__in=line_ids, deleted_at__isnull=True))
+    if not live_lines or len(live_lines) != len(line_ids):
+        raise Invalid("حداقل یک لاین معتبر برای کارمند انتخاب کنید.")
+
+    dup_qs = StoreCommissionStaff.objects.filter(deleted_at__isnull=True, name=name)
+    if staff_id is not None:
+        dup_qs = dup_qs.exclude(pk=staff_id)
+    if dup_qs.exists():
+        raise Invalid("کارمندی با این نام قبلاً ثبت شده است.")
+
+    try:
+        with transaction.atomic():
+            if staff_id is None:
+                staff = StoreCommissionStaff.objects.create(name=name, branch=branch, updated_by=user)
+            else:
+                staff = StoreCommissionStaff.objects.filter(pk=staff_id, deleted_at__isnull=True).first()
+                if staff is None:
+                    return None
+                staff.name = name
+                staff.branch = branch
+                staff.updated_by = user
+                staff.save(update_fields=["name", "branch", "updated_by", "updated_at"])
+            staff.lines.set(live_lines)
+    except IntegrityError as exc:
+        raise Invalid("کارمندی با این نام قبلاً ثبت شده است.") from exc
+    return _serialize_staff(staff)
+
+
+def delete_commission_staff(staff_id, user):
+    with transaction.atomic():
+        staff = StoreCommissionStaff.objects.filter(pk=staff_id, deleted_at__isnull=True).first()
+        if staff is None:
+            return False
+        staff.deleted_at = timezone.now()
+        staff.updated_by = user
+        staff.save(update_fields=["deleted_at", "updated_by", "updated_at"])
+    return True
 
 
 def _subtree_map(nodes, selected_ids):
@@ -148,21 +301,63 @@ def _sum_pos_items(base_qs, lines, start_dt, end_dt, m_from, m_to, category_ids)
     }
 
 
+def _resolve_active_lines(params):
+    """Collect active StoreCommissionLine objects from `staff_id` and explicit `line_ids`, plus optional staff object."""
+    staff_obj = None
+    raw_staff = latin_digits(str(params.get("staff_id") or "").strip())
+    if raw_staff.isdigit():
+        staff_obj = (
+            StoreCommissionStaff.objects.filter(pk=int(raw_staff), deleted_at__isnull=True)
+            .prefetch_related("lines")
+            .first()
+        )
+    explicit_line_ids = parse_ids(params.get("line_ids"))
+    by_id = {}
+    if staff_obj is not None:
+        for line in staff_obj.lines.filter(deleted_at__isnull=True).order_by("name", "id"):
+            by_id[line.id] = line
+    if explicit_line_ids:
+        found = {
+            line.id: line
+            for line in StoreCommissionLine.objects.filter(id__in=explicit_line_ids, deleted_at__isnull=True)
+        }
+        for lid in explicit_line_ids:
+            if lid in found:
+                by_id[lid] = found[lid]
+    return staff_obj, list(by_id.values())
+
+
 def commission_report(params, today=None):
-    """Return hourly branch unit counts per matched product and per selected category."""
-    branch_key, lines = parse_branch(params.get("branch"))
+    """Return hourly branch unit counts per matched product, selected lines, and selected categories."""
+    staff_obj, active_lines = _resolve_active_lines(params)
+    staff_default_branch = (staff_obj.branch or "ALL") if staff_obj is not None else None
+    branch_key, lines = parse_branch(params.get("branch"), default_branch=staff_default_branch)
     if branch_key is None:
         return None
+
     date_from, date_to = parse_dates(params, today=today)
     m_from, m_to, label_from, label_to = parse_hours(params)
     all_store_lines = store_lines()
 
     nodes = tree(include_inactive=True)
     node_map = {n["id"]: n for n in nodes}
-    requested_cats = [cid for cid in parse_category_ids(params.get("category_ids")) if cid in node_map]
+    requested_cats = [cid for cid in parse_ids(params.get("category_ids")) if cid in node_map]
 
-    desc_map = _subtree_map(nodes, requested_cats) if requested_cats else {}
-    all_cat_scope = set().union(*desc_map.values()) if desc_map else None
+    line_cat_roots = {
+        line.id: [cid for cid in (line.category_ids or []) if cid in node_map]
+        for line in active_lines
+    }
+    all_root_ids = set(requested_cats)
+    for cids in line_cat_roots.values():
+        all_root_ids.update(cids)
+
+    desc_map = _subtree_map(nodes, all_root_ids) if all_root_ids else {}
+    line_scopes = {
+        lid: set().union(*(desc_map[cid] for cid in cids)) if cids else set()
+        for lid, cids in line_cat_roots.items()
+    }
+    has_scope_filters = bool(active_lines) or bool(requested_cats)
+    all_cat_scope = set().union(*desc_map.values()) if has_scope_filters else None
 
     empty_hour_window = m_from >= m_to or m_from >= MINUTES_PER_DAY
     has_query = bool(lines) and not empty_hour_window and (all_cat_scope is None or bool(all_cat_scope))
@@ -188,18 +383,27 @@ def commission_report(params, today=None):
 
     results = []
     cat_matched_pids = {cid: [] for cid in requested_cats}
+    line_matched_pids = {line.id: [] for line in active_lines}
     for pid in pids:
         sold = sold_map.get(pid, 0)
         returned = ret_map.get(pid, 0)
         units = sold - returned
         raw_title = titles.get(pid, "")
         direct = pid_direct_cats.get(pid, set())
+
+        row_line_objs = []
+        for line in active_lines:
+            if direct & line_scopes[line.id]:
+                line_matched_pids[line.id].append(pid)
+                row_line_objs.append({"id": line.id, "name": line.name})
+
         if requested_cats:
             row_cat_ids = [cid for cid in requested_cats if direct & desc_map[cid]]
             for cid in row_cat_ids:
                 cat_matched_pids[cid].append(pid)
         else:
             row_cat_ids = sorted(direct, key=lambda c: node_map.get(c, {}).get("label", ""))
+
         results.append({
             "id": pid,
             "short_code": short_code(pid, raw_title),
@@ -207,10 +411,26 @@ def commission_report(params, today=None):
             "sold": sold,
             "returned": returned,
             "units": units,
+            "lines": row_line_objs,
             "categories": [{"id": cid, "label": node_map[cid]["label"]} for cid in row_cat_ids if cid in node_map],
         })
 
     results.sort(key=lambda row: (-row["units"], -row["sold"], row["id"]))
+
+    # Per-line totals: each selected line receives the full count of every product in its assigned categories.
+    line_totals = []
+    for line in active_lines:
+        member_pids = line_matched_pids[line.id]
+        l_sold = sum(sold_map.get(pid, 0) for pid in member_pids)
+        l_ret = sum(ret_map.get(pid, 0) for pid in member_pids)
+        line_totals.append({
+            "id": line.id,
+            "name": line.name,
+            "sold": l_sold,
+            "returned": l_ret,
+            "units": l_sold - l_ret,
+        })
+    line_totals.sort(key=lambda row: (-row["units"], -row["sold"], row["id"]))
 
     # Per-category summary: every category receives the full count of products belonging to it.
     category_totals = []
@@ -242,6 +462,11 @@ def commission_report(params, today=None):
     return {
         "branch": branch_key,
         "branches": [{"key": line, "label": sales_line_label(line)} for line in all_store_lines],
+        "staff": (
+            {"id": staff_obj.id, "name": staff_obj.name, "branch": staff_obj.branch}
+            if staff_obj is not None
+            else None
+        ),
         "range": {
             "from": date_from.isoformat(),
             "to": date_to.isoformat(),
@@ -254,6 +479,7 @@ def commission_report(params, today=None):
             "returned": sum(row["returned"] for row in results),
             "products": len(results),
         },
+        "lines": line_totals,
         "categories": category_totals,
         "results": results,
     }

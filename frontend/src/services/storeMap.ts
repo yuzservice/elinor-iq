@@ -1,4 +1,14 @@
-import type { CommissionResponse, LayoutResponse, MapProduct, ProductPage, ServerRack, Slot, TemplateResult } from "../features/store/types";
+import type {
+  CommissionLineDef,
+  CommissionResponse,
+  CommissionStaffDef,
+  LayoutResponse,
+  MapProduct,
+  ProductPage,
+  ServerRack,
+  Slot,
+  TemplateResult,
+} from "../features/store/types";
 import { api, queryPath } from "./api";
 
 export type LayoutDoc = Record<string, unknown>;
@@ -31,6 +41,20 @@ export const storeMapService = {
   products: (q: string, page = 1) => api<ProductPage>(queryPath("/store-map/products/", { q, page })),
   commission: (params: Record<string, string | undefined>) =>
     api<CommissionResponse>(queryPath("/store-map/commission/", params)),
+  commissionLines: () => api<{ results: CommissionLineDef[] }>("/store-map/commission/lines/"),
+  createCommissionLine: (body: { name: string; category_ids: number[] }) =>
+    api<CommissionLineDef>("/store-map/commission/lines/", { method: "POST", body: JSON.stringify(body) }),
+  updateCommissionLine: (id: number, body: { name: string; category_ids: number[] }) =>
+    api<CommissionLineDef>(`/store-map/commission/lines/${id}/`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteCommissionLine: (id: number) =>
+    api<void>(`/store-map/commission/lines/${id}/`, { method: "DELETE" }),
+  commissionStaff: () => api<{ results: CommissionStaffDef[] }>("/store-map/commission/staff/"),
+  createCommissionStaff: (body: { name: string; branch: string; line_ids: number[] }) =>
+    api<CommissionStaffDef>("/store-map/commission/staff/", { method: "POST", body: JSON.stringify(body) }),
+  updateCommissionStaff: (id: number, body: { name: string; branch: string; line_ids: number[] }) =>
+    api<CommissionStaffDef>(`/store-map/commission/staff/${id}/`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteCommissionStaff: (id: number) =>
+    api<void>(`/store-map/commission/staff/${id}/`, { method: "DELETE" }),
 };
 
 export type { MapProduct };

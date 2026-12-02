@@ -8,6 +8,7 @@ export type User = {
   /** Store map access: "design" (super admin), "edit" (products on racks), "view" (read-only), null (no menu). */
   store_map?: "design" | "edit" | "view" | null;
   store_commission?: boolean;
+  store_commission_manage?: boolean;
   /** Sales lines shown in reports (settings.HIDDEN_SALES_LINES); see lib/salesLines.ts. */
   visible_sales_lines?: string[];
 };

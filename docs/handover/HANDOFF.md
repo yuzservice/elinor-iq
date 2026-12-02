@@ -168,6 +168,11 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-02 (part 2) — Store Commission Lines & Staff (`store_map.0004`)
+- **Models & migration (`0004_store_lines_and_staff`):** Added `StoreCommissionLine` (`store_commission_lines`: live unique `name`, `category_ids` ArrayField, `deleted_at`) and `StoreCommissionStaff` (`store_commission_staff`: live unique `name`, optional `branch`, M2M `lines`, `deleted_at`). Additive migration; requires `manage.py migrate` on server.
+- **Permissions & APIs:** Added `store_commission_manage_access` (`super_admin`, `admin`, `manager`) and `me.store_commission_manage` (`accounts/permissions.py`, `views.py`), `/api/store-map/commission/lines/` & `.../staff/` GET/POST/PUT/DELETE, and extended `commission_report` (`commission.py`) to accept `staff_id` (auto-defaults branch to `staff.branch`), `line_ids`, and manual `category_ids`, returning per-line counts (`lines`) and deduplicated product totals (`results`, `total`).
+- **Frontend:** Added `CommissionManagePanel.tsx` and two tabs in `StoreCommissionPage.tsx` («گزارش پورسانت» and manager-only «لاین‌ها و کارمندها»), plus `کارمند` & `لاین` pickers in the report bar and `canManageStoreCommission` in `lib/nav.ts`.
+
 ### 2026-12-02 — Store submenu («رگال‌ها» / «پورسانت») & commission report
 - **Submenu split under «فروشگاه»:** Updated `Sidebar.tsx`, `lib/nav.ts` (`STORE_SUB_ITEMS`, `canViewStoreCommission`), `app/App.tsx`, `StorePage.tsx`, and added `features/store/StoreSubNav.tsx` (mobile `lg:hidden`) so existing racks/map/templates move cleanly under **«رگال‌ها»** (`/store`) while **«پورسانت»** lives on `/store/commission`.
 - **Role access:** Added `store_commission_access` in `accounts/permissions.py` and `store_commission` in `/api/auth/me/` (`accounts/views.py`); allowed for all store-map roles except `store_staff`.

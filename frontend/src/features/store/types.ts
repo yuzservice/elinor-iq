@@ -72,6 +72,22 @@ export type TemplateResult = { version: number; ids: Record<string, number>; tem
 export type ProductPage = { results: MapProduct[]; page: number; pages: number; count: number };
 
 export type CommissionBranch = { key: string; label: string };
+export type CommissionLineDef = {
+  id: number;
+  name: string;
+  category_ids: number[];
+  categories: { id: number; label: string }[];
+  staff_count: number;
+};
+export type CommissionStaffDef = {
+  id: number;
+  name: string;
+  branch: string;
+  branch_label: string;
+  line_ids: number[];
+  lines: { id: number; name: string }[];
+};
+export type CommissionLineStat = { id: number; name: string; sold: number; returned: number; units: number };
 export type CommissionCategory = { id: number; label: string; sold: number; returned: number; units: number };
 export type CommissionProduct = {
   id: number;
@@ -80,13 +96,16 @@ export type CommissionProduct = {
   sold: number;
   returned: number;
   units: number;
+  lines: { id: number; name: string }[];
   categories: { id: number; label: string }[];
 };
 export type CommissionResponse = {
   branch: string;
   branches: CommissionBranch[];
+  staff: { id: number; name: string; branch: string } | null;
   range: { from: string; to: string; hour_from: string; hour_to: string };
   total: { units: number; sold: number; returned: number; products: number };
+  lines: CommissionLineStat[];
   categories: CommissionCategory[];
   results: CommissionProduct[];
 };

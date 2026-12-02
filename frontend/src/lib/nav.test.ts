@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_ITEMS, PRODUCT_NAV_LABEL, STORE_SUB_ITEMS, canViewStoreCommission, showsSettings, visibleNavItems } from "./nav";
+import { NAV_ITEMS, PRODUCT_NAV_LABEL, STORE_SUB_ITEMS, canManageStoreCommission, canViewStoreCommission, showsSettings, visibleNavItems } from "./nav";
 
 describe("product scope and coverage", () => {
   it("renames products nav and removes inventory", () => {
@@ -61,5 +61,11 @@ describe("nav visibility", () => {
     expect(canViewStoreCommission({ role: "store_staff", store_map: "view", store_commission: false })).toBe(false);
     expect(canViewStoreCommission({ role: "store_staff", store_map: "view" })).toBe(false);
     expect(canViewStoreCommission({ role: "admin", store_map: null })).toBe(false);
+    expect(canManageStoreCommission({ role: "super_admin", store_map: "design" })).toBe(true);
+    expect(canManageStoreCommission({ role: "admin", store_map: "edit" })).toBe(true);
+    expect(canManageStoreCommission({ role: "manager", store_map: "edit" })).toBe(true);
+    expect(canManageStoreCommission({ role: "sales_staff", store_map: "edit" })).toBe(false);
+    expect(canManageStoreCommission({ role: "analyst", store_map: "view" })).toBe(false);
+    expect(canManageStoreCommission({ role: "store_staff", store_map: "view" })).toBe(false);
   });
 });

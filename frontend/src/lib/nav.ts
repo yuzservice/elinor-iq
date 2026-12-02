@@ -16,6 +16,7 @@ export const SALES_AGENT_ROLE = "sales_agent";
 export const CONTENT_ROLE = "content";
 export const SALES_STAFF_ROLE = "sales_staff";
 export const STORE_STAFF_ROLE = "store_staff";
+const MANAGE_COMMISSION_ROLES = new Set(["super_admin", "admin", "manager"]);
 
 type NavUser = {
   role: string;
@@ -23,12 +24,19 @@ type NavUser = {
   features?: { pulse?: boolean };
   store_map?: "design" | "edit" | "view" | null;
   store_commission?: boolean;
+  store_commission_manage?: boolean;
 } | null;
 
 /** «فروشگاه ← پورسانت»: visible store roles except store-floor-only staff. */
 export function canViewStoreCommission(user: NavUser): boolean {
   if (!user?.store_map || user.role === STORE_STAFF_ROLE) return false;
   return user.store_commission ?? true;
+}
+
+/** Create/edit/delete store lines and commission staff: managers only. */
+export function canManageStoreCommission(user: NavUser): boolean {
+  if (!canViewStoreCommission(user) || !user) return false;
+  return user.store_commission_manage ?? MANAGE_COMMISSION_ROLES.has(user.role);
 }
 
 /** Agents see only the Call Center, the content team only Pulse, store staff only the store map; Pulse needs

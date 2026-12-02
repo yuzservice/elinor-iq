@@ -5,13 +5,21 @@ from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from apps.accounts.permissions import store_commission_access, store_map_access
+from apps.accounts.permissions import store_commission_access, store_commission_manage_access, store_map_access
 from apps.products.models import Product, ProductMetrics
 from apps.sales.models import SalesLine
 from apps.sales.semantics import visible_sales_lines
 
 from .codes import HIDDEN_STATUSES, search_filter
-from .commission import commission_report
+from .commission import (
+    commission_report,
+    delete_commission_line,
+    delete_commission_staff,
+    list_commission_lines,
+    list_commission_staff,
+    save_commission_line,
+    save_commission_staff,
+)
 from .errors import Blocked, Conflict, Invalid
 from .layout import layout_payload, product_cards, rack_slots, save_layout, set_slot_product
 from .models import Rack, StoreLayout
@@ -143,10 +151,60 @@ def products(request):
 
 @api_view(["GET"])
 def commission(request):
-    """«فروشگاه ← پورسانت»: hourly branch sales per product and selected categories."""
+    """«فروشگاه ← پورسانت»: hourly branch sales per product, lines, staff and selected categories."""
     if not store_commission_access(request.user):
         return DENIED
     payload = commission_report(request.query_params)
     if payload is None:
         return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
     return Response(payload)
+
+
+def _collection_endpoint(request, list_fn, save_fn):
+    if request.method == "GET":
+        if not store_commission_access(request.user):
+            return DENIED
+        return Response({"results": list_fn()})
+    if not store_commission_manage_access(request.user):
+        return DENIED
+    try:
+        saved = save_fn(None, request.data, request.user)
+    except Invalid as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(saved, status=status.HTTP_201_CREATED)
+
+
+def _detail_endpoint(request, pk, save_fn, delete_fn, not_found_message):
+    if not store_commission_manage_access(request.user):
+        return DENIED
+    if request.method == "DELETE":
+        if not delete_fn(pk, request.user):
+            return Response({"detail": not_found_message}, status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    try:
+        saved = save_fn(pk, request.data, request.user)
+    except Invalid as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    if saved is None:
+        return Response({"detail": not_found_message}, status=status.HTTP_404_NOT_FOUND)
+    return Response(saved)
+
+
+@api_view(["GET", "POST"])
+def commission_lines(request):
+    return _collection_endpoint(request, list_commission_lines, save_commission_line)
+
+
+@api_view(["PUT", "DELETE"])
+def commission_line_detail(request, line_id):
+    return _detail_endpoint(request, line_id, save_commission_line, delete_commission_line, "این لاین پیدا نشد.")
+
+
+@api_view(["GET", "POST"])
+def commission_staff(request):
+    return _collection_endpoint(request, list_commission_staff, save_commission_staff)
+
+
+@api_view(["PUT", "DELETE"])
+def commission_staff_detail(request, staff_id):
+    return _detail_endpoint(request, staff_id, save_commission_staff, delete_commission_staff, "این کارمند پیدا نشد.")

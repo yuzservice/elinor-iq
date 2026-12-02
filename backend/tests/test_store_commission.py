@@ -195,3 +195,73 @@ def test_commission_respects_internal_account_setting(fixture_data):
 
     data = client.get(URL, {"branch": "SARI", "from": "2026-12-02", "to": "2026-12-02"}).data
     assert data["total"]["units"] == 2
+
+
+LINES_URL = "/api/store-map/commission/lines/"
+STAFF_URL = "/api/store-map/commission/staff/"
+
+MANAGE_ROLES = {
+    User.ROLE_SUPER_ADMIN: (200, 201),
+    User.ROLE_ADMIN: (200, 201),
+    User.ROLE_MANAGER: (200, 201),
+    User.ROLE_SALES_STAFF: (200, 403),
+    User.ROLE_ANALYST: (200, 403),
+    User.ROLE_STAFF: (200, 403),
+    User.ROLE_STORE_STAFF: (403, 403),
+    User.ROLE_SALES_AGENT: (403, 403),
+    User.ROLE_CONTENT: (403, 403),
+}
+
+
+@pytest.mark.parametrize("role,expected", list(MANAGE_ROLES.items()))
+def test_lines_and_staff_management_roles(fixture_data, role, expected):
+    client = _client(role, "_mgmt")
+    read_code, write_code = expected
+    assert client.get(LINES_URL).status_code == read_code
+    assert client.get(STAFF_URL).status_code == read_code
+    created = client.post(LINES_URL, {"name": f"لاین {role}", "category_ids": [fixture_data["sub_vest"].id]}, format="json")
+    assert created.status_code == write_code
+    assert client.get("/api/auth/me/").data["store_commission_manage"] is (write_code == 201)
+
+
+def test_lines_and_staff_crud_and_report_integration(fixture_data):
+    manager = _client(User.ROLE_MANAGER, "_lead")
+    sub_vest = fixture_data["sub_vest"]
+    trend = fixture_data["trend"]
+    vest, bag = fixture_data["vest"], fixture_data["bag"]
+
+    # Create two lines: L1 = sub_vest, L2 = trend (vest is in BOTH categories!)
+    r1 = manager.post(LINES_URL, {"name": "لاین وست", "category_ids": [sub_vest.id]}, format="json")
+    r2 = manager.post(LINES_URL, {"name": "لاین ترند", "category_ids": [trend.id]}, format="json")
+    assert r1.status_code == 201 and r2.status_code == 201
+    l1, l2 = r1.data["id"], r2.data["id"]
+
+    # Validation: duplicate name and empty categories rejected
+    assert manager.post(LINES_URL, {"name": "لاین وست", "category_ids": [sub_vest.id]}, format="json").status_code == 400
+    assert manager.post(LINES_URL, {"name": "بدون دسته", "category_ids": []}, format="json").status_code == 400
+
+    # Create staff member working in SARI on BOTH lines
+    s_res = manager.post(STAFF_URL, {"name": "سارا محمدی", "branch": "SARI", "line_ids": [l1, l2]}, format="json")
+    assert s_res.status_code == 201
+    staff_id = s_res.data["id"]
+    assert manager.post(STAFF_URL, {"name": "سارا محمدی", "branch": "SARI", "line_ids": [l1]}, format="json").status_code == 400
+    assert manager.post(STAFF_URL, {"name": "نامعتبر", "branch": "ONLINE", "line_ids": [l1]}, format="json").status_code == 400
+
+    _sale(SalesLine.SARI, datetime(2026, 12, 2, 18, 0, tzinfo=TEHRAN), vest, qty=4, sid=30)
+    _sale(SalesLine.SARI, datetime(2026, 12, 2, 19, 0, tzinfo=TEHRAN), bag, qty=2, sid=31)
+    _sale(SalesLine.GORGAN, datetime(2026, 12, 2, 19, 0, tzinfo=TEHRAN), vest, qty=9, sid=32)
+
+    # Selecting staff auto-defaults branch to SARI and reports per-line shares without double-counting total
+    rep = manager.get(URL, {"staff_id": staff_id, "from": "2026-12-02", "to": "2026-12-02"}).data
+    assert rep["branch"] == "SARI"
+    assert rep["staff"]["name"] == "سارا محمدی"
+    assert rep["total"]["units"] == 6
+    assert {row["id"]: row["units"] for row in rep["lines"]} == {l1: 4, l2: 6}
+
+    # Deleting a line clears it from staff and allows name reuse
+    assert manager.delete(f"{LINES_URL}{l2}/").status_code == 204
+    staff_after = manager.get(STAFF_URL).data["results"][0]
+    assert staff_after["line_ids"] == [l1]
+    assert manager.post(LINES_URL, {"name": "لاین ترند", "category_ids": [trend.id]}, format="json").status_code == 201
+    assert manager.delete(f"{STAFF_URL}{staff_id}/").status_code == 204
+    assert manager.get(STAFF_URL).data["results"] == []

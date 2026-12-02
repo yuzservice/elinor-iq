@@ -18,6 +18,7 @@ class IsSuperAdmin(BasePermission):
 STORE_MAP_EDIT_ROLES = frozenset({User.ROLE_SUPER_ADMIN, User.ROLE_ADMIN, User.ROLE_MANAGER, User.ROLE_SALES_STAFF})
 STORE_MAP_VIEW_ROLES = STORE_MAP_EDIT_ROLES | {User.ROLE_ANALYST, User.ROLE_STAFF, User.ROLE_STORE_STAFF}
 STORE_COMMISSION_ROLES = STORE_MAP_VIEW_ROLES - {User.ROLE_STORE_STAFF}
+STORE_COMMISSION_MANAGE_ROLES = frozenset({User.ROLE_SUPER_ADMIN, User.ROLE_ADMIN, User.ROLE_MANAGER})
 
 
 def store_map_access(user):
@@ -34,3 +35,8 @@ def store_map_access(user):
 def store_commission_access(user) -> bool:
     """«فروشگاه ← پورسانت»: visible store-map roles except store-floor-only staff."""
     return bool(user and user.is_authenticated and user.role in STORE_COMMISSION_ROLES)
+
+
+def store_commission_manage_access(user) -> bool:
+    """Create/edit/delete commission lines & staff: managers only."""
+    return bool(user and user.is_authenticated and user.role in STORE_COMMISSION_MANAGE_ROLES)
