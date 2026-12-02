@@ -62,23 +62,25 @@ Prototype: `docs/design/store-map-prototype.html`. Decision: [[0011-store-map]].
 - The whole-database `pg_dump` in `docs/runbooks/backup.md` already holds the five `store_*` tables.
 
 ## Products
-- One product (product level, not variant) per piece. Search: active local products (every status except `draft`), title or
+- Multiple products (product level, not variant) per rack slot/piece (`SlotProduct` ForeignKey + `position`, unique `(slot, product)`, migration `store_map.0005`). Search: active local products (every status except `draft`), title or
   number with Persian or Latin digits, 20 a page; with no query, the 200 most recently sold. No Elinor API calls.
+- `PATCH /api/store-map/slots/<id>/` supports `{action: "add"|"remove", product_id}`, `{product_ids: [...]}`, and legacy `{product_id: id|null}`, preserving `SlotProductHistory` (`assign` / `clear` / `slot_removed`) for every item.
 - Short code = the number at the end of the title before «|» («وست جین زنانه ۷۵۵۶ | الینور» → 7556); the product id when there is
-  none. The full title (before «|») shows on hover and in the popup.
+  none. The full title (before «|») shows on hover, keyboard focus, touch long-press, and in the popup.
 - Colour: the first variant's colour; for variants with only a colour name, the colour table matched by that name. Status from
   `product_metrics`. Both may be empty.
 
 ## Map display
 - Readable without zooming: 44 px per 50 cm on desktop, 32 on mobile (zoom 14–64); the board grows and scrolls.
-- Line racks: a spine plus pieces, no frame; short codes on pieces at 9–14 px when «کد کالا روی رگال» is on and a full piece is
-  at least 24 × 10 px (half pieces always).
-- Hub racks: the arms with a coloured dot per step; one label per arm just outside its tip listing that arm's step codes top to
-  bottom in step order («—» for an empty step); the rack code at the top-right corner.
-- «این کالا کجاست؟» matches title or short code (either digits); matching racks are outlined, the rest dimmed.
-- Rack popup: the drawing (line: spine and pieces; hub: a 260 px top view that never shrinks, a button per step with its code or
+- Line racks: a spine plus pieces, no frame; full pieces with 2+ products split into side-by-side color bars with per-product short codes; half pieces split color stripes on the spine pin with «·»-joined codes on the pill; short codes on pieces at 9–14 px when «کد کالا روی رگال» is on and each segment is at
+  least 24 × 10 px (half pieces always).
+- Hub racks: the arms with a dot per step (multi-product steps rendered as conic color slices); one label per arm just outside its tip listing that arm's step codes top to
+  bottom in step order («—» for an empty step, multiple items joined by «·»); the rack code at the top-right corner.
+- Hover, keyboard focus, and touch long-press open a viewport-safe card displaying full non-truncated product titles; tapping a piece or rack opens the rack popup pre-selected to that slot.
+- «این کالا کجاست؟» matches title or short code (either digits) across all products on each slot; matching racks are outlined, the rest dimmed.
+- Rack popup: the drawing (line: spine and segmented pieces; hub: a 260 px top view that never shrinks, a button per step with its code(s) or
   «+» on its own arm, arm numbers at the tips), the slots in reading order («طرف الف · رگال کامل», «بازوی ۱ (راست) · پله ۲»),
-  product search; after a pick the next empty slot is selected. Read-only for view roles. A bottom sheet on phones. Codes on
+  full unwrapped product titles in both the slot list and detail card, and product search staying on the active slot so multiple products can be stacked quickly. Read-only roles also see the detail card for the selected slot. A bottom sheet on phones. Codes on
   product colours use dark or white text by the colour's luminance.
 
 ## Pages
