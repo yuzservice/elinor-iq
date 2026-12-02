@@ -271,3 +271,52 @@ def test_product_colour_falls_back_to_the_colour_name(db):
     cards = product_cards([named.id, bare.id])
     assert cards[named.id]["color"] == "#e1dbdb" and cards[bare.id]["color"] is None
     assert cards[bare.id]["short_code"] == str(bare.id) and cards[bare.id]["status"] is None
+
+
+def test_multiple_products_per_slot_add_remove_order_and_history(designer, saved, product):
+    second = Product.objects.create(source_id=13, title="پلوشرت کبریتی آستین بلند زنانه 7220 | الینور", status="available")
+    third = Product.objects.create(source_id=14, title="شومیز حریر ۵۴۱۰ | الینور", status="available")
+    slot = saved["slot"]
+    url = f"/api/store-map/slots/{slot}/"
+
+    r1 = designer.patch(url, {"action": "add", "product_id": product.id}, format="json")
+    assert r1.status_code == 200
+    assert [p["id"] for p in r1.data["products"]] == [product.id]
+    assert r1.data["product"]["id"] == product.id
+
+    # Duplicate add is idempotent and writes no extra history row.
+    r_dup = designer.patch(url, {"action": "add", "product_id": product.id}, format="json")
+    assert r_dup.status_code == 200 and [p["id"] for p in r_dup.data["products"]] == [product.id]
+
+    r2 = designer.patch(url, {"action": "add", "product_id": second.id}, format="json")
+    assert r2.status_code == 200
+    assert [p["id"] for p in r2.data["products"]] == [product.id, second.id]
+    assert r2.data["products"][1]["title"] == "پلوشرت کبریتی آستین بلند زنانه 7220"
+
+    # Reorder and add via product_ids list preserves order on layout reload.
+    r3 = designer.patch(url, {"product_ids": [second.id, product.id, third.id]}, format="json")
+    assert r3.status_code == 200
+    assert [p["id"] for p in r3.data["products"]] == [second.id, product.id, third.id]
+    reloaded = designer.get(URL).data["layout"]["racks"][0]["slots"]
+    match = next(s for s in reloaded if s["id"] == slot)
+    assert [p["id"] for p in match["products"]] == [second.id, product.id, third.id]
+
+    # Remove middle product only, keeping remaining order intact.
+    r4 = designer.patch(url, {"action": "remove", "product_id": product.id}, format="json")
+    assert r4.status_code == 200
+    assert [p["id"] for p in r4.data["products"]] == [second.id, third.id]
+
+    # Invalid action / non-list product_ids rejected cleanly.
+    assert designer.patch(url, {"action": "bogus", "product_id": third.id}, format="json").status_code == 400
+    assert designer.patch(url, {"product_ids": "bad"}, format="json").status_code == 400
+
+    # Rack removal writes `slot_removed` history rows for every product still on the slot.
+    keep = _doc(version=saved["version"], racks=[_rack("R-02", "k2", saved["template"], rid=saved["racks"]["k2"]["id"], x=400)])
+    assert designer.put(URL, keep, format="json").status_code == 200
+    removed = list(
+        SlotProductHistory.objects.filter(slot_id=slot, reason="slot_removed")
+        .order_by("id")
+        .values_list("old_product_id", flat=True)
+    )
+    assert removed == [second.id, third.id]
+    assert not SlotProduct.objects.exists()

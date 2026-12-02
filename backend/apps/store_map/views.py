@@ -21,7 +21,7 @@ from .commission import (
     save_commission_staff,
 )
 from .errors import Blocked, Conflict, Invalid
-from .layout import layout_payload, product_cards, rack_slots, save_layout, set_slot_product
+from .layout import layout_payload, product_cards, rack_slots, save_layout, set_slot_products
 from .models import Rack, StoreLayout
 from .templates import delete_template, live_parts, save_template, template_payload
 
@@ -114,17 +114,57 @@ def template(request, template_id):
     return Response(_template_result(layout, saved, ids))
 
 
+def _is_int(value):
+    return not isinstance(value, bool) and isinstance(value, int)
+
+
+def _missing_products(pids):
+    if not pids:
+        return None
+    if Product.objects.filter(id__in=pids).exclude(status__in=HIDDEN_STATUSES).count() != len(pids):
+        detail = "این کالا پیدا نشد." if len(pids) == 1 else "یکی از کالاها پیدا نشد."
+        return Response({"detail": detail}, status=status.HTTP_404_NOT_FOUND)
+    return None
+
+
 @api_view(["PATCH"])
 def slot_product(request, slot_id):
     if not _allowed(request, "edit"):
         return DENIED
-    product_id = request.data.get("product_id")
-    if product_id is not None:
-        if isinstance(product_id, bool) or not isinstance(product_id, int):
+    data = request.data
+    action = data.get("action")
+    kwargs = {}
+    if "product_ids" in data:
+        raw = data.get("product_ids")
+        if not isinstance(raw, list) or not all(_is_int(pid) for pid in raw):
+            return Response({"detail": "لیست کالا نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+        pids = list(dict.fromkeys(raw))
+        if err := _missing_products(pids):
+            return err
+        kwargs["product_ids"] = pids
+    elif action is not None:
+        if action not in ("add", "remove"):
+            return Response({"detail": "عملیات نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+        product_id = data.get("product_id")
+        if not _is_int(product_id):
             return Response({"detail": "کالا نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
-        if not Product.objects.filter(id=product_id).exclude(status__in=HIDDEN_STATUSES).exists():
-            return Response({"detail": "این کالا پیدا نشد."}, status=status.HTTP_404_NOT_FOUND)
-    payload = set_slot_product(slot_id, product_id, request.user)
+        if action == "add":
+            if err := _missing_products([product_id]):
+                return err
+        kwargs.update(action=action, product_id=product_id)
+    else:
+        product_id = data.get("product_id")
+        if product_id is not None:
+            if not _is_int(product_id):
+                return Response({"detail": "کالا نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+            if err := _missing_products([product_id]):
+                return err
+        kwargs["product_id"] = product_id
+
+    try:
+        payload = set_slot_products(slot_id, request.user, **kwargs)
+    except Invalid as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
     if payload is None:
         return Response({"detail": "این جایگاه دیگر روی نقشه نیست؛ صفحه را دوباره بارگیری کنید."}, status=status.HTTP_404_NOT_FOUND)
     return Response(payload)

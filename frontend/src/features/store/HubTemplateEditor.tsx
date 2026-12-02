@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { toFaDigits } from "../../lib/dates";
 import { GHOST } from "./LineTemplateEditor";
-import { ARM, DIR, POST, filledRacks, freeAngle, hubExtent, newKey, snap, stepRadius } from "./geometry";
+import { ARM, DIR, POST, filledRacks, freeAngle, hubExtent, newKey, slotProducts, snap, stepRadius } from "./geometry";
 import type { Rack, Template, TemplateArm } from "./types";
 
 const W = 560, H = 440, CX = W / 2, CY = H / 2, HK = 2.3;
@@ -27,7 +27,7 @@ export function HubTemplateEditor({ template: t, racks, onChange, onBlock }: Pro
   const tRef = useRef(t);
   tRef.current = t;
   const arm = t.arms[selected] ?? null;
-  const filledSteps = (a: TemplateArm, step: number) => filledRacks(racks, t, { armId: a.id }).filter((r) => r.slots.some((s) => s.product && s.arm_id === a.id && s.step === step)).length;
+  const filledSteps = (a: TemplateArm, step: number) => filledRacks(racks, t, { armId: a.id }).filter((r) => r.slots.some((s) => slotProducts(s).length > 0 && s.arm_id === a.id && s.step === step)).length;
 
   useEffect(() => setSelected((s) => (s < t.arms.length ? s : 0)), [t.id, t.arms.length]);
 

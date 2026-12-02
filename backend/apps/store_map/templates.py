@@ -110,7 +110,7 @@ def remove_slots(slots, user):
     """Soft-delete slots; a product on a removed slot is cleared with a `slot_removed` history row."""
     if not slots:
         return
-    for assignment in SlotProduct.objects.filter(slot__in=slots):
+    for assignment in SlotProduct.objects.filter(slot__in=slots).order_by("slot_id", "position", "id"):
         SlotProductHistory.objects.create(slot_id=assignment.slot_id, old_product_id=assignment.product_id, reason="slot_removed", user=user)
         assignment.delete()
     RackSlot.objects.filter(id__in=[s.id for s in slots]).update(deleted_at=timezone.now())

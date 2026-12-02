@@ -25,8 +25,15 @@ export type Template = {
   racks: number;
 };
 
-/** A rack's slot: one per template element (a piece, or one step of an arm). */
-export type Slot = { id: number; piece_id: number | null; arm_id: number | null; step: number | null; product: MapProduct | null };
+/** A rack's slot: one per template element (a piece, or one step of an arm), holding 0..N products. */
+export type Slot = {
+  id: number;
+  piece_id: number | null;
+  arm_id: number | null;
+  step: number | null;
+  products?: MapProduct[];
+  product: MapProduct | null;
+};
 
 export type Rack = {
   id: number | null;

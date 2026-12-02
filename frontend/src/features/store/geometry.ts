@@ -1,7 +1,7 @@
 /** Store map geometry (docs/design/store-map-prototype.html). Everything is in cm; the floor grid is 50 cm a cell.
  * Mirrors backend/apps/store_map/templates.py (footprint, elements) so the board and the server agree. */
 import { toEnDigits, toFaDigits } from "../../lib/dates";
-import type { Layout, LayoutResponse, Rack, Rotation, ServerRack, Slot, Template, TemplateArm, TemplatePiece, TemplateResult } from "./types";
+import type { Layout, LayoutResponse, MapProduct, Rack, Rotation, ServerRack, Slot, Template, TemplateArm, TemplatePiece, TemplateResult } from "./types";
 
 export const CELL = 50;
 export const POST = 6;
@@ -10,7 +10,17 @@ export const ARM = { min: 20, max: 90, maxSteps: 5, maxArms: 8 };
 export const STORE_MIN = { w: 800, h: 600 };
 export const STORE_MAX = { w: 4500, h: 3500 };
 /** px per 50 cm cell: readable codes without zooming; the board grows and scrolls. */
-export const ZOOM = { min: 14, max: 64, step: 6, desktop: 44, mobile: 32 };
+export const ZOOM = { min: 10, max: 72, step: 6, desktop: 44, mobile: 32 };
+
+/** Zoom level (px per 50 cm cell) that fits the entire store inside a viewport box. */
+export function fitZoom(widthCm: number, heightCm: number, viewW: number, viewH: number, padX = 76, padY = 96): number {
+  const wCells = Math.max(1, widthCm / CELL);
+  const hCells = Math.max(1, heightCm / CELL);
+  const availW = Math.max(120, viewW - padX);
+  const availH = Math.max(120, viewH - padY);
+  const raw = Math.floor(Math.min(availW / wCells, availH / hCells));
+  return clamp(raw, ZOOM.min, ZOOM.max);
+}
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 export const snap = (v: number, step: number) => Math.round(v / step) * step;
@@ -191,10 +201,27 @@ export function elementLabel(el: Element): string {
   return `${SIDE[el.piece!.side]} · ${KIND[el.piece!.kind]}`;
 }
 
+export function slotProducts(slot: Slot | undefined): MapProduct[] {
+  if (!slot) return [];
+  if (slot.products) return slot.products;
+  return slot.product ? [slot.product] : [];
+}
+
+export function conicColors(products: MapProduct[], fallback = "var(--accent)"): string {
+  if (!products.length) return "transparent";
+  if (products.length === 1) return products[0].color ?? fallback;
+  const step = 100 / products.length;
+  return `conic-gradient(${products.map((p, i) => `${p.color ?? fallback} ${(i * step).toFixed(2)}% ${((i + 1) * step).toFixed(2)}%`).join(", ")})`;
+}
+
 export function placed(rack: Rack, t: Template | undefined): [number, number] {
   if (!t) return [0, 0];
   const els = elements(t);
-  return [els.length, els.filter((el) => slotFor(rack, el)?.product).length];
+  return [els.length, els.filter((el) => slotProducts(slotFor(rack, el)).length > 0).length];
+}
+
+export function placedProducts(rack: Rack): number {
+  return rack.slots.reduce((sum, s) => sum + slotProducts(s).length, 0);
 }
 
 /** The next empty element after `fromKey` (wrapping); `fromKey` itself when all are filled. */
@@ -203,19 +230,19 @@ export function nextEmpty(rack: Rack, t: Template, fromKey: string): string {
   const start = els.findIndex((el) => el.key === fromKey);
   for (let step = 1; step <= els.length; step++) {
     const el = els[(start + step) % els.length];
-    if (!slotFor(rack, el)?.product) return el.key;
+    if (!slotProducts(slotFor(rack, el)).length) return el.key;
   }
   return fromKey;
 }
 
 export const firstEmpty = (rack: Rack, t: Template) => {
   const els = elements(t);
-  return (els.find((el) => !slotFor(rack, el)?.product) ?? els[0])?.key ?? null;
+  return (els.find((el) => !slotProducts(slotFor(rack, el)).length) ?? els[0])?.key ?? null;
 };
 
 /** Racks of a template whose slot for this element (or any step of this arm from `fromStep`) holds a product. */
 export function filledRacks(racks: Rack[], t: Template, match: { pieceId?: number | null; armId?: number | null; fromStep?: number }): Rack[] {
-  return racks.filter((r) => r.template_id === t.id && r.slots.some((s) => s.product && (
+  return racks.filter((r) => r.template_id === t.id && r.slots.some((s) => slotProducts(s).length > 0 && (
     (match.pieceId != null && s.piece_id === match.pieceId) ||
     (match.armId != null && s.arm_id === match.armId && (s.step ?? 0) >= (match.fromStep ?? 0)))));
 }
@@ -244,11 +271,12 @@ export function tipLabelTransform(deg: number): string {
   return s > 0 ? "translate(-50%, -100%)" : "translate(-50%, 0)";
 }
 
-/** Short codes of an arm's steps, step 1 first; «—» for an empty step. */
+/** Short codes of an arm's steps, step 1 first; «—» for an empty step, multiple codes joined with « · ». */
 export function armCodes(rack: Rack, arm: TemplateArm): string[] {
   return Array.from({ length: arm.steps }, (_, step) => {
     const slot = arm.id === null ? undefined : rack.slots.find((s) => s.arm_id === arm.id && s.step === step);
-    return slot?.product ? toFaDigits(slot.product.short_code) : "—";
+    const items = slotProducts(slot);
+    return items.length ? items.map((p) => toFaDigits(p.short_code)).join(" · ") : "—";
   });
 }
 
@@ -318,5 +346,9 @@ const norm = (text: string) => toEnDigits(text.replace(/[٠-٩]/g, (d) => String
 export function findRacks(racks: Rack[], query: string): Set<string> | null {
   const q = norm(query);
   if (!q) return null;
-  return new Set(racks.filter((r) => r.slots.some((s) => s.product && (norm(s.product.title).includes(q) || s.product.short_code.includes(q)))).map((r) => r.key));
+  return new Set(
+    racks
+      .filter((r) => r.slots.some((s) => slotProducts(s).some((p) => norm(p.title).includes(q) || p.short_code.includes(q))))
+      .map((r) => r.key),
+  );
 }

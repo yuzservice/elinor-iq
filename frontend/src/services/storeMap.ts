@@ -11,6 +11,11 @@ import type {
 } from "../features/store/types";
 import { api, queryPath } from "./api";
 
+export type SlotUpdate =
+  | { product_id: number | null }
+  | { action: "add" | "remove"; product_id: number }
+  | { product_ids: number[] };
+
 export type LayoutDoc = Record<string, unknown>;
 export type LayoutSaved = { version: number; created: Record<string, ServerRack> };
 
@@ -36,6 +41,8 @@ export const storeMapService = {
   },
   deleteTemplate: (branch: string, id: number, version: number | null) =>
     api<{ version: number }>(queryPath(`/store-map/templates/${id}/`, { branch, version: version ?? undefined }), { method: "DELETE" }),
+  updateSlot: (slotId: number, body: SlotUpdate) =>
+    api<Slot>(`/store-map/slots/${slotId}/`, { method: "PATCH", body: JSON.stringify(body) }),
   setSlot: (slotId: number, productId: number | null) =>
     api<Slot>(`/store-map/slots/${slotId}/`, { method: "PATCH", body: JSON.stringify({ product_id: productId }) }),
   products: (q: string, page = 1) => api<ProductPage>(queryPath("/store-map/products/", { q, page })),

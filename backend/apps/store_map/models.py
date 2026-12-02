@@ -121,13 +121,18 @@ class RackSlot(models.Model):
 
 
 class SlotProduct(models.Model):
-    slot = models.OneToOneField(RackSlot, on_delete=models.PROTECT, related_name="assignment")
+    slot = models.ForeignKey(RackSlot, on_delete=models.PROTECT, related_name="assignments")
     product = models.ForeignKey("products.Product", on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
+    position = models.PositiveSmallIntegerField(default=0)
     assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     assigned_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "store_slot_products"
+        ordering = ["position", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["slot", "product"], name="store_slot_product_unique"),
+        ]
 
 
 class SlotProductHistory(models.Model):

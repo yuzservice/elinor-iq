@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyCreated, applyTemplateResult, armCodes, byId, clampRack, codeFs, copyRack, elementLabel, elements, filledRacks, findRacks, firstEmpty, fitPieces,
-  footprint, freeAngle, hubOrigin, inkOn, minStore, newRack, nextCode, nextEmpty, nextRotation, overlapping, placed, showsCode, sides, slotFor,
-  stepRadius, tipLabelTransform, toDoc, toTemplateDoc,
+  ZOOM, applyCreated, applyTemplateResult, armCodes, byId, clampRack, codeFs, conicColors, copyRack, elementLabel, elements, filledRacks, findRacks, firstEmpty, fitPieces,
+  fitZoom, footprint, freeAngle, hubOrigin, inkOn, minStore, newRack, nextCode, nextEmpty, nextRotation, overlapping, placed, placedProducts, showsCode, sides, slotFor,
+  slotProducts, stepRadius, tipLabelTransform, toDoc, toTemplateDoc,
 } from "./geometry";
 import type { Layout, MapProduct, Rack, Slot, Template, TemplateArm, TemplatePiece } from "./types";
 
@@ -176,5 +176,48 @@ describe("saving", () => {
     expect(next.templates[0].arms.at(-1)?.id).toBe(99);
     expect(next.templates[0].racks).toBe(1);
     expect(next.racks[0].slots).toBe(slots);
+  });
+});
+
+describe("fitZoom", () => {
+  it("computes zoom to fit the store within viewport bounds and clamps to ZOOM limits", () => {
+    // 18m x 14m store = 36 x 28 cells; 800x400 viewport -> avail 724x304 -> floor(min(20.1, 10.8)) = 10
+    expect(fitZoom(1800, 1400, 800, 400)).toBe(10);
+    // Very large viewport clamps to ZOOM.max
+    expect(fitZoom(800, 600, 3000, 2000)).toBe(ZOOM.max);
+    // Very small viewport clamps to ZOOM.min
+    expect(fitZoom(4500, 3500, 200, 200)).toBe(ZOOM.min);
+  });
+});
+
+describe("multi-product slots", () => {
+  const p1 = product(1, "وست جین زنانه ۷۵۵۶", "7556", "#111111");
+  const p2 = product(2, "پلوشرت کبریتی آستین بلند زنانه 7220", "7220", "#abcdef");
+
+  it("normalizes single and multiple slot products, counts items and builds conic swatches", () => {
+    expect(slotProducts(undefined)).toEqual([]);
+    expect(slotProducts({ id: 1, piece_id: 11, arm_id: null, step: null, product: p1 })).toEqual([p1]);
+    expect(slotProducts({ id: 1, piece_id: 11, arm_id: null, step: null, products: [], product: null })).toEqual([]);
+    expect(slotProducts({ id: 1, piece_id: 11, arm_id: null, step: null, products: [p1, p2], product: p1 })).toEqual([p1, p2]);
+    expect(conicColors([])).toBe("transparent");
+    expect(conicColors([p1])).toBe("#111111");
+    expect(conicColors([p1, p2])).toBe("conic-gradient(#111111 0.00% 50.00%, #abcdef 50.00% 100.00%)");
+  });
+
+  it("formats arm codes, slot occupancy and search across multi-product slots", () => {
+    const lineRack = rack("l1", 1, 0, 0, [
+      { id: 10, piece_id: 11, arm_id: null, step: null, products: [p1, p2], product: p1 },
+      { id: 11, piece_id: 12, arm_id: null, step: null, products: [], product: null },
+    ]);
+    const hubRack = rack("h1", 2, 0, 0, [
+      { id: 20, piece_id: null, arm_id: 21, step: 0, products: [p1, p2], product: p1 },
+      { id: 21, piece_id: null, arm_id: 21, step: 1, products: [], product: null },
+    ]);
+    expect(placed(lineRack, LINE)).toEqual([2, 1]);
+    expect(placedProducts(lineRack)).toBe(2);
+    expect(armCodes(hubRack, CROSS.arms[0])).toEqual(["۷۵۵۶ · ۷۲۲۰", "—"]);
+    expect(findRacks([lineRack], "7220")).toEqual(new Set(["l1"]));
+    expect(findRacks([lineRack], "پلوشرت")).toEqual(new Set(["l1"]));
+    expect(filledRacks([lineRack], LINE, { pieceId: 11 }).map((x) => x.key)).toEqual(["l1"]);
   });
 });

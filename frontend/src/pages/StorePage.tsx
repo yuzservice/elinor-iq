@@ -5,16 +5,16 @@ import { NavLink, useLocation, useNavigate, useSearchParams } from "react-router
 import { useAuth } from "../hooks/useAuth";
 import { toEnDigits, toFaDigits } from "../lib/dates";
 import { StoreSubNav } from "../features/store/StoreSubNav";
-import { storeMapService } from "../services/storeMap";
+import { storeMapService, type SlotUpdate } from "../services/storeMap";
 import { Autosave, SAVE_TEXT, createSerial, type SaveStatus, type VersionRef } from "../features/store/autosave";
 import { Board, doorEdge, type RackTool } from "../features/store/Board";
 import { RackDialog } from "../features/store/RackDialog";
 import { TemplateMini, TemplatesPanel, templateMeta } from "../features/store/TemplatesPanel";
 import {
-  STORE_MAX, STORE_MIN, ZOOM, applyCreated, applyTemplateResult, byId, clampRack, copyRack, findRacks, fromServer, newRack, nextRotation, overlapping,
-  placed, templateFromServer, toDoc, toTemplateDoc,
+  STORE_MAX, STORE_MIN, ZOOM, applyCreated, applyTemplateResult, byId, clampRack, copyRack, findRacks, fitZoom, fromServer, newRack, nextRotation, overlapping,
+  placed, placedProducts, slotProducts, templateFromServer, toDoc, toTemplateDoc,
 } from "../features/store/geometry";
-import type { Access, DoorSide, Layout, MapProduct, Template } from "../features/store/types";
+import type { Access, DoorSide, Layout, MapProduct, Slot, Template } from "../features/store/types";
 
 const BRANCH = "SARI";
 const BRANCH_LABEL = "ساری";
@@ -25,6 +25,8 @@ const STATUS_COLOR: Record<SaveStatus, string> = { saved: "text-sage", saving: "
 type Saver = Pick<Autosave<never>, "change" | "flush" | "unsaved" | "status" | "dispose">;
 
 const initialZoom = () => (typeof window !== "undefined" && window.innerWidth < 700 ? ZOOM.mobile : ZOOM.desktop);
+const isMobileDevice = () => typeof window !== "undefined" && (window.innerWidth < 1024 || window.matchMedia?.("(pointer: coarse)").matches);
+const isPortraitView = () => typeof window !== "undefined" && window.innerHeight > window.innerWidth;
 const meters = (cm: number) => toFaDigits(String(cm / 100).replace(".", "٫"));
 
 function Tabs({ design }: { design: boolean }) {
@@ -68,17 +70,98 @@ export function StorePage() {
   const [zoom, setZoom] = useState(initialZoom);
   const [codesOn, setCodesOn] = useState(true);
   const [find, setFind] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  const [hitIndex, setHitIndex] = useState(0);
+  const [immersive, setImmersive] = useState(isMobileDevice);
+  const [portrait, setPortrait] = useState(isPortraitView);
+  const [portraitHintDismissed, setPortraitHintDismissed] = useState(false);
+  const [open, setOpen] = useState<{ key: string; elKey?: string | null } | null>(null);
+  const slotQueueRef = useRef(new Map<number, Promise<void>>());
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [layoutStatus, setLayoutStatus] = useState<{ status: SaveStatus; message?: string }>({ status: "idle" });
   const [templateStatus, setTemplateStatus] = useState<{ status: SaveStatus; message?: string }>({ status: "idle" });
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
   const layoutRef = useRef<Layout | null>(null);
+  const boardViewportRef = useRef<HTMLDivElement>(null);
+  const didAutoFitRef = useRef(false);
+  const wasFullscreenRef = useRef(false);
   const version = useRef<VersionRef>({ current: null }).current;
   const serial = useRef(createSerial()).current;
   const dirtyTemplates = useRef(new Set<number>());
   const saversRef = useRef<{ layout: Saver; templates: Saver } | null>(null);
+
+  const isImmersive = immersive && view === "map" && !!layout;
+
+  const fitToScreen = useCallback(() => {
+    const cur = layoutRef.current;
+    const vp = boardViewportRef.current;
+    if (!cur || !vp) return;
+    setZoom(fitZoom(cur.width_cm, cur.height_cm, vp.clientWidth, vp.clientHeight));
+  }, []);
+
+  const enterLandscapeFullscreen = useCallback(async () => {
+    setImmersive(true);
+    try {
+      const el = document.documentElement;
+      if (!document.fullscreenElement && el.requestFullscreen) {
+        await el.requestFullscreen();
+        wasFullscreenRef.current = true;
+      }
+      const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      if (orientation?.lock) {
+        await orientation.lock("landscape");
+      }
+    } catch {
+      // iOS Safari or restricted webviews may reject fullscreen/orientation lock; immersive overlay still works.
+    }
+  }, []);
+
+  const exitImmersive = useCallback(() => {
+    setImmersive(false);
+    wasFullscreenRef.current = false;
+    try {
+      const orientation = screen.orientation as ScreenOrientation & { unlock?: () => void };
+      orientation?.unlock?.();
+      if (document.fullscreenElement && document.exitFullscreen) {
+        void document.exitFullscreen();
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    const onResize = () => {
+      const nextPortrait = isPortraitView();
+      setPortrait((prev) => {
+        if (prev && !nextPortrait && immersive && view === "map") {
+          requestAnimationFrame(() => fitToScreen());
+        }
+        return nextPortrait;
+      });
+    };
+    const onFsChange = () => {
+      if (wasFullscreenRef.current && !document.fullscreenElement) {
+        wasFullscreenRef.current = false;
+        setImmersive(false);
+      }
+    };
+    window.addEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onResize);
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
+      document.removeEventListener("fullscreenchange", onFsChange);
+    };
+  }, [fitToScreen, immersive, view]);
+
+  useEffect(() => {
+    if (!isImmersive || didAutoFitRef.current) return;
+    didAutoFitRef.current = true;
+    const id = requestAnimationFrame(() => fitToScreen());
+    return () => cancelAnimationFrame(id);
+  }, [fitToScreen, isImmersive]);
 
   const apply = useCallback((next: Layout | null) => {
     layoutRef.current = next;
@@ -200,30 +283,60 @@ export function StorePage() {
     if (moved) saversRef.current?.layout.change();
   }, [apply]);
 
-  /** Product on a slot: optimistic, rolled back if the server refuses. */
-  const assign = useCallback(async (rackKey: string, slotId: number, product: MapProduct | null) => {
-    const current = layoutRef.current;
-    const before = current?.racks.find((r) => r.key === rackKey)?.slots.find((s) => s.id === slotId)?.product ?? null;
-    const put = (p: MapProduct | null) => {
-      const now = layoutRef.current!;
-      apply({ ...now, racks: now.racks.map((r) => (r.key !== rackKey ? r : { ...r, slots: r.slots.map((s) => (s.id === slotId ? { ...s, product: p } : s)) })) });
-    };
-    put(product);
-    try {
-      const saved = await storeMapService.setSlot(slotId, product?.id ?? null);
-      put(saved.product);
-    } catch (err) {
-      put(before);
-      throw err;
-    }
+  /** Products on a slot: queued per slot cleanly, optimistic, rolled back on server error. */
+  const updateSlot = useCallback((rackKey: string, slotId: number, update: SlotUpdate, optimisticProduct?: MapProduct | null) => {
+    const prev = slotQueueRef.current.get(slotId) ?? Promise.resolve();
+    const run = prev.catch(() => undefined).then(async () => {
+      const current = layoutRef.current;
+      const beforeSlot = current?.racks.find((r) => r.key === rackKey)?.slots.find((s) => s.id === slotId);
+      const beforeItems = slotProducts(beforeSlot);
+      const putSlot = (next: Slot | { products: MapProduct[]; product: MapProduct | null }) => {
+        const now = layoutRef.current;
+        if (!now) return;
+        apply({
+          ...now,
+          racks: now.racks.map((r) => (r.key !== rackKey ? r : {
+            ...r,
+            slots: r.slots.map((s) => (s.id !== slotId ? s : { ...s, products: next.products, product: next.product })),
+          })),
+        });
+      };
+
+      let nextItems = beforeItems;
+      if ("action" in update) {
+        if (update.action === "add" && optimisticProduct && !beforeItems.some((p) => p.id === update.product_id)) {
+          nextItems = [...beforeItems, optimisticProduct];
+        } else if (update.action === "remove") {
+          nextItems = beforeItems.filter((p) => p.id !== update.product_id);
+        }
+      } else if ("product_ids" in update) {
+        const map = new Map(beforeItems.map((p) => [p.id, p]));
+        nextItems = update.product_ids.map((id) => map.get(id)).filter((p): p is MapProduct => !!p);
+      } else {
+        nextItems = update.product_id === null ? [] : optimisticProduct ? [optimisticProduct] : beforeItems;
+      }
+
+      putSlot({ products: nextItems, product: nextItems[0] ?? null });
+      try {
+        const saved = await storeMapService.updateSlot(slotId, update);
+        putSlot(saved);
+      } catch (err) {
+        putSlot({ products: beforeItems, product: beforeItems[0] ?? null });
+        throw err;
+      }
+    });
+    slotQueueRef.current.set(slotId, run);
+    return run;
   }, [apply]);
 
   const templates = useMemo(() => byId(layout?.templates ?? []), [layout?.templates]);
   const hits = useMemo(() => (layout && view === "map" ? findRacks(layout.racks, find) : null), [layout, find, view]);
+  const hitList = useMemo(() => (hits ? [...hits] : []), [hits]);
+  const focusKey = hitList.length ? hitList[hitIndex % hitList.length] : null;
   const overlap = useMemo(() => (layout && view === "design" ? overlapping(layout.racks, templates) : new Set<string>()), [layout, view, templates]);
 
   if (!access) return null;
-  const openRack = layout?.racks.find((r) => r.key === open) ?? null;
+  const openRack = open ? layout?.racks.find((r) => r.key === open.key) ?? null : null;
   const openTemplate = openRack ? templates.get(openRack.template_id) : undefined;
   const all = (layout?.racks ?? []).reduce((acc, r) => {
     const [total, filled] = placed(r, templates.get(r.template_id));
@@ -235,7 +348,7 @@ export function StorePage() {
     const rack = cur.racks.find((r) => r.key === key);
     if (!rack) return;
     const t = templates.get(rack.template_id);
-    if (action === "goods") setOpen(key);
+    if (action === "goods") setOpen({ key });
     if (action === "template") navigate(`/store/templates?t=${rack.template_id}`);
     if (action === "rotate" && t) change({ ...cur, racks: cur.racks.map((r) => (r.key === key ? clampRack({ ...r, rotation: nextRotation(t, r.rotation) }, templates, cur) : r)) });
     if (action === "copy") {
@@ -244,8 +357,8 @@ export function StorePage() {
       setSelected(copy.key);
     }
     if (action === "delete") {
-      const filled = placed(rack, t)[1];
-      const note = filled ? ` ${toFaDigits(filled)} کالای روی آن هم برداشته می‌شود.` : "";
+      const count = placedProducts(rack);
+      const note = count ? ` ${toFaDigits(count)} کالای روی آن هم برداشته می‌شود.` : "";
       if (!window.confirm(`رگال ${rack.code} حذف شود؟${note}`)) return;
       const racks = cur.racks.filter((r) => r.key !== key);
       change({ ...cur, racks });
@@ -296,6 +409,59 @@ export function StorePage() {
 
   return (
     <div className="flex flex-col gap-3.5">
+      {isImmersive ? (
+        <div className="fixed inset-0 z-[55] flex flex-col bg-canvas">
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-surface/95 px-2.5 py-1.5 backdrop-blur-md">
+            <button type="button" onClick={exitImmersive}
+              className="min-h-8 cursor-pointer rounded-[10px] border border-line bg-elevated px-2.5 text-xs font-semibold text-ink hover:bg-hover">
+              خروج از نقشه
+            </button>
+            <input type="search" value={find} onChange={(e) => { setFind(e.target.value); setHitIndex(0); }}
+              placeholder="کد یا نام کالا..." aria-label="پیدا کردن کالا روی نقشه"
+              className="min-h-8 min-w-[110px] max-w-[240px] flex-1 rounded-[10px] border border-line bg-canvas px-2.5 text-[12.5px] text-ink outline-none focus:border-accent" />
+            {hits ? (
+              <span className="flex items-center gap-1 text-[11.5px] text-muted">
+                <span>{hits.size ? `${toFaDigits(hits.size)} رگال` : "نیست"}</span>
+                {hitList.length > 1 ? (
+                  <button type="button" onClick={() => setHitIndex((i) => (i + 1) % hitList.length)}
+                    className="min-h-7 cursor-pointer rounded-lg border border-line bg-elevated px-2 text-[11px] text-ink">
+                    بعدی
+                  </button>
+                ) : null}
+              </span>
+            ) : null}
+            <span className="flex-1" />
+            <button type="button" aria-pressed={codesOn} onClick={() => setCodesOn(!codesOn)}
+              className={`min-h-8 cursor-pointer rounded-[10px] border px-2.5 text-xs ${codesOn ? "border-accent/50 bg-accent/15 text-ink" : "border-line bg-transparent text-muted"}`}>
+              کدها
+            </button>
+            <button type="button" onClick={fitToScreen} title="جا شدن کل نقشه در صفحه"
+              className="min-h-8 cursor-pointer rounded-[10px] border border-line bg-transparent px-2.5 text-xs text-muted hover:text-ink">
+              کل نقشه
+            </button>
+            <button type="button" aria-label="کوچک‌نمایی" onClick={() => setZoom(Math.max(ZOOM.min, zoom - ZOOM.step))}
+              className="h-8 w-8 cursor-pointer rounded-lg border border-line bg-transparent p-0 text-sm text-muted hover:text-ink">−</button>
+            <button type="button" aria-label="بزرگ‌نمایی" onClick={() => setZoom(Math.min(ZOOM.max, zoom + ZOOM.step))}
+              className="h-8 w-8 cursor-pointer rounded-lg border border-line bg-transparent p-0 text-sm text-muted hover:text-ink">+</button>
+          </div>
+          {portrait && !portraitHintDismissed ? (
+            <div className="flex items-center justify-between gap-2 border-b border-accent/25 bg-accent/10 px-3 py-1.5 text-xs text-ink">
+              <span>برای تسلط کامل روی رگال‌ها، گوشی را افقی (Landscape) بچرخانید.</span>
+              <div className="flex items-center gap-1.5">
+                <button type="button" onClick={enterLandscapeFullscreen}
+                  className="min-h-7 cursor-pointer whitespace-nowrap rounded-lg border-0 bg-accent px-2.5 text-[11.5px] font-semibold text-on-accent">
+                  تمام‌صفحه افقی
+                </button>
+                <button type="button" aria-label="بستن راهنما" onClick={() => setPortraitHintDismissed(true)}
+                  className="h-7 w-7 cursor-pointer rounded-lg border border-line bg-transparent text-xs text-muted">✕</button>
+              </div>
+            </div>
+          ) : null}
+          <Board layout={layout} templates={templates} zoom={zoom} codesOn={codesOn} hits={hits} focusKey={focusKey}
+            fullHeight viewportRef={boardViewportRef} onZoomChange={setZoom} onOpen={(key, elKey) => setOpen({ key, elKey })} />
+        </div>
+      ) : null}
+
       <StoreSubNav />
       <Tabs design={access === "design"} />
       <div className="flex flex-wrap items-end justify-between gap-2.5">
@@ -331,7 +497,7 @@ export function StorePage() {
           message={message} onMessage={(text, bad) => setMessage({ text, bad })} />
       ) : null}
 
-      {layout && view !== "templates" ? (
+      {layout && view !== "templates" && !isImmersive ? (
         <section aria-label="نقشه کف" className="flex flex-col gap-2.5 rounded-[18px] border border-line bg-surface px-4 py-3.5 max-sm:px-2.5">
           <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-elevated px-2.5 py-2">
             {view === "design" ? (
@@ -359,29 +525,49 @@ export function StorePage() {
               </>
             ) : (
               <>
-                <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="این کالا کجاست؟ نام یا کد، مثلاً ۷۵۵۶" aria-label="پیدا کردن کالا روی نقشه"
+                <input type="search" value={find} onChange={(e) => { setFind(e.target.value); setHitIndex(0); }} placeholder="این کالا کجاست؟ نام یا کد، مثلاً ۷۵۵۶" aria-label="پیدا کردن کالا روی نقشه"
                   className="min-h-9 max-w-[320px] flex-[1_1_220px] rounded-[10px] border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent" />
-                {hits ? <span className="text-xs text-muted">{hits.size ? `${toFaDigits(hits.size)} رگال پیدا شد` : "روی هیچ رگالی نیست"}</span> : null}
+                {hits ? (
+                  <span className="flex items-center gap-1.5 text-xs text-muted">
+                    <span>{hits.size ? `${toFaDigits(hits.size)} رگال پیدا شد` : "روی هیچ رگالی نیست"}</span>
+                    {hitList.length > 1 ? (
+                      <button type="button" onClick={() => setHitIndex((i) => (i + 1) % hitList.length)} className={GHOST}>بعدی</button>
+                    ) : null}
+                  </span>
+                ) : null}
               </>
             )}
             <span className="flex-1" />
+            {view === "map" ? (
+              <button type="button" onClick={enterLandscapeFullscreen} className={`${GHOST} !border-accent/40 !text-ink`}>تمام‌صفحه افقی</button>
+            ) : null}
             <button type="button" aria-pressed={codesOn} onClick={() => setCodesOn(!codesOn)} className={`${GHOST} ${codesOn ? "!border-accent/50 bg-accent/15 !text-ink" : ""}`}>کد کالا روی رگال</button>
+            <button type="button" onClick={fitToScreen} className={GHOST}>کل نقشه</button>
             <span className="text-xs text-muted">{meters(layout.width_cm)} × {meters(layout.height_cm)} متر</span>
             <button type="button" aria-label="کوچک‌نمایی" onClick={() => setZoom(Math.max(ZOOM.min, zoom - ZOOM.step))} className="h-[30px] w-[30px] cursor-pointer rounded-lg border border-line bg-transparent p-0 text-sm text-muted hover:text-ink">−</button>
             <button type="button" aria-label="بزرگ‌نمایی" onClick={() => setZoom(Math.min(ZOOM.max, zoom + ZOOM.step))} className="h-[30px] w-[30px] cursor-pointer rounded-lg border border-line bg-transparent p-0 text-sm text-muted hover:text-ink">+</button>
           </div>
-          <Board layout={layout} templates={templates} zoom={zoom} codesOn={codesOn} hits={hits} onOpen={setOpen}
+          <Board layout={layout} templates={templates} zoom={zoom} codesOn={codesOn} hits={hits} focusKey={focusKey}
+            viewportRef={boardViewportRef} onZoomChange={setZoom} onOpen={(key, elKey) => setOpen({ key, elKey })}
             design={view === "design" ? { selected, overlap, onSelect: setSelected, onChange: change, onTool: tool } : undefined} />
           <span className="text-[11.5px] text-muted">
-            {view === "design" ? "روی رگال بزنید تا ابزارهایش بیاید: کالاها، قالب، کپی، چرخش، حذف." : "کد هر کالا روی جایگاهش نوشته شده؛ روی رگال بزنید تا نام کامل کالاها را ببینید" + (access === "view" ? "." : " یا کالا اضافه کنید.")}
+            {view === "design"
+              ? "روی رگال بزنید تا ابزارهایش بیاید: کالاها، قالب، کپی، چرخش، حذف."
+              : "با نگه‌داشتن نشانگر یا لمس طولانی نام کامل دیده می‌شود؛ با زدن روی رگال " + (access === "view" ? "تمام کالاهایش را ببینید." : "کالا اضافه یا ویرایش کنید.")}
           </span>
           {view === "design" && !layout.racks.length ? <span className="text-[12.5px] text-muted">نقشه خالی است؛ با «+ رگال» اولین رگال را از یک قالب بگذارید.</span> : null}
         </section>
       ) : null}
 
       {openRack && openTemplate ? (
-        <RackDialog rack={openRack} template={openTemplate} readOnly={access === "view"} onClose={() => setOpen(null)}
-          onAssign={(slotId, product) => assign(openRack.key, slotId, product)} />
+        <RackDialog
+          rack={openRack}
+          template={openTemplate}
+          readOnly={access === "view"}
+          initialElementKey={open?.elKey}
+          onClose={() => setOpen(null)}
+          onUpdateSlot={(slotId, update, optimistic) => updateSlot(openRack.key, slotId, update, optimistic)}
+        />
       ) : null}
     </div>
   );

@@ -56,18 +56,34 @@ def product_cards(product_ids):
     }
 
 
-def slot_payload(slot, card):
-    return {"id": slot.id, "piece_id": slot.template_piece_id, "arm_id": slot.template_arm_id, "step": slot.step_index, "product": card}
+def slot_payload(slot, cards):
+    items = list(cards or [])
+    return {
+        "id": slot.id,
+        "piece_id": slot.template_piece_id,
+        "arm_id": slot.template_arm_id,
+        "step": slot.step_index,
+        "products": items,
+        "product": items[0] if items else None,
+    }
 
 
 def rack_slots(racks):
-    """{rack id: [slot payloads]} for live slots, products included."""
+    """{rack id: [slot payloads]} for live slots, ordered products included."""
     slots = list(RackSlot.objects.filter(rack__in=racks, deleted_at__isnull=True).order_by("rack_id", "id"))
-    assigned = dict(SlotProduct.objects.filter(slot__in=slots).values_list("slot_id", "product_id"))
-    cards = product_cards(assigned.values())
+    assigned = list(
+        SlotProduct.objects.filter(slot__in=slots)
+        .order_by("slot_id", "position", "id")
+        .values_list("slot_id", "product_id")
+    )
+    cards = product_cards([pid for _, pid in assigned])
+    by_slot = {}
+    for sid, pid in assigned:
+        if pid in cards:
+            by_slot.setdefault(sid, []).append(cards[pid])
     by_rack = {}
     for slot in slots:
-        by_rack.setdefault(slot.rack_id, []).append(slot_payload(slot, cards.get(assigned.get(slot.id))))
+        by_rack.setdefault(slot.rack_id, []).append(slot_payload(slot, by_slot.get(slot.id, [])))
     return by_rack
 
 
@@ -220,22 +236,59 @@ def save_layout(branch, data, user):
     return layout, payload
 
 
-def set_slot_product(slot_id, product_id, user):
-    """Put a product on a live slot (or clear it with None); every change writes one history row."""
+MAX_SLOT_PRODUCTS = 15
+
+
+def set_slot_products(slot_id, user, *, action=None, product_id=None, product_ids=None):
+    """Add, remove or replace products on a live slot; every change writes history row(s)."""
     with transaction.atomic():
         slot = RackSlot.objects.select_for_update().filter(id=slot_id, deleted_at__isnull=True, rack__deleted_at__isnull=True).first()
         if slot is None:
             return None
-        current = SlotProduct.objects.filter(slot=slot).first()
-        old = current.product_id if current else None
-        if old != product_id:
-            if product_id is None:
-                current.delete()
-            elif current:
-                current.product_id, current.assigned_by = product_id, user
-                current.save()
+        current = list(SlotProduct.objects.filter(slot=slot).order_by("position", "id"))
+        old_ids = [row.product_id for row in current]
+        by_pid = {row.product_id: row for row in current}
+
+        if action == "add":
+            if product_id not in by_pid and len(old_ids) >= MAX_SLOT_PRODUCTS:
+                raise Invalid(f"در هر جایگاه حداکثر {MAX_SLOT_PRODUCTS} کالا قرار می‌گیرد.")
+            target_ids = old_ids if product_id in by_pid else [*old_ids, product_id]
+        elif action == "remove":
+            target_ids = [pid for pid in old_ids if pid != product_id]
+        elif product_ids is not None:
+            target_ids = list(dict.fromkeys(product_ids))
+            if len(target_ids) > MAX_SLOT_PRODUCTS:
+                raise Invalid(f"در هر جایگاه حداکثر {MAX_SLOT_PRODUCTS} کالا قرار می‌گیرد.")
+        else:
+            target_ids = [] if product_id is None else [product_id]
+
+        if target_ids != old_ids:
+            if len(old_ids) == 1 and len(target_ids) == 1:
+                row = current[0]
+                row.product_id, row.position, row.assigned_by = target_ids[0], 0, user
+                row.save()
+                SlotProductHistory.objects.create(slot=slot, old_product_id=old_ids[0], new_product_id=target_ids[0],
+                                                  reason="assign", user=user)
             else:
-                SlotProduct.objects.create(slot=slot, product_id=product_id, assigned_by=user)
-            SlotProductHistory.objects.create(slot=slot, old_product_id=old, new_product_id=product_id,
-                                              reason="assign" if product_id else "clear", user=user)
-    return slot_payload(slot, product_cards([product_id]).get(product_id))
+                target_set = set(target_ids)
+                for row in current:
+                    if row.product_id not in target_set:
+                        row.delete()
+                        SlotProductHistory.objects.create(slot=slot, old_product_id=row.product_id, new_product_id=None,
+                                                          reason="clear", user=user)
+                for pos, pid in enumerate(target_ids):
+                    row = by_pid.get(pid)
+                    if row is None:
+                        SlotProduct.objects.create(slot=slot, product_id=pid, position=pos, assigned_by=user)
+                        SlotProductHistory.objects.create(slot=slot, old_product_id=None, new_product_id=pid,
+                                                          reason="assign", user=user)
+                    elif row.position != pos:
+                        row.position = pos
+                        row.save(update_fields=["position"])
+
+        cards = product_cards(target_ids)
+    return slot_payload(slot, [cards[pid] for pid in target_ids if pid in cards])
+
+
+def set_slot_product(slot_id, product_id, user):
+    return set_slot_products(slot_id, user, product_id=product_id)
