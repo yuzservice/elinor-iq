@@ -99,8 +99,11 @@ export function StorePage() {
   const [previewAt, setPreviewAt] = useState<string | null>(null);
   const [revisions, setRevisions] = useState<HistoryRevision[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [dirtyHistorical, setDirtyHistorical] = useState<Record<number, number[]>>({});
-  const [savingHistorical, setSavingHistorical] = useState(false);
+  const [slotSaveStatus, setSlotSaveStatus] = useState<{ status: SaveStatus; message?: string }>({ status: "idle" });
+  const pendingSlotSavesRef = useRef(0);
+  const pendingMetaSavesRef = useRef(0);
+  const failedHistoricalRef = useRef<Record<number, { rackKey: string; atIso: string; productIds: number[] }>>({});
+  const slotSerial = useRef(createSerial()).current;
   const [commissionLines, setCommissionLines] = useState<{ id: number; name: string }[]>([]);
   const layoutRef = useRef<Layout | null>(null);
   const boardViewportRef = useRef<HTMLDivElement>(null);
@@ -215,10 +218,36 @@ export function StorePage() {
     if (next) void loadHistory(historyDate);
   }, [historyDate, historyOpen, loadHistory]);
 
+  const flushPendingSlots = useCallback(async () => {
+    const queue = Array.from(slotQueueRef.current.values());
+    if (queue.length) await Promise.allSettled(queue);
+    const failedEntries = Object.entries(failedHistoricalRef.current);
+    if (!failedEntries.length) return;
+    setSlotSaveStatus({ status: "saving" });
+    const byAt = new Map<string, { slot_id: number; product_ids: number[] }[]>();
+    for (const [sid, item] of failedEntries) {
+      const list = byAt.get(item.atIso) ?? [];
+      list.push({ slot_id: Number(sid), product_ids: item.productIds });
+      byAt.set(item.atIso, list);
+    }
+    try {
+      for (const [atIso, slots] of byAt.entries()) {
+        await slotSerial(() => storeMapService.saveHistorical(BRANCH, atIso, slots, true));
+      }
+      failedHistoricalRef.current = {};
+      setSlotSaveStatus({ status: "saved" });
+    } catch (err) {
+      setSlotSaveStatus({ status: "error", message: (err as Error).message });
+      throw err;
+    }
+  }, [slotSerial]);
+
   const selectHistoricalDate = useCallback(async (nextDate: string, nextTime = historyTime) => {
+    await flushPendingSlots().catch(() => undefined);
     setHistoryDate(nextDate);
     setPreviewAt(null);
-    setDirtyHistorical({});
+    failedHistoricalRef.current = {};
+    setSlotSaveStatus({ status: "idle" });
     setMessage(null);
     if (!nextDate) {
       await load();
@@ -228,42 +257,26 @@ export function StorePage() {
     const atIso = `${nextDate}T${nextTime || "09:00"}:00+03:30`;
     await load(atIso);
     if (historyOpen) void loadHistory(nextDate);
-  }, [historyOpen, historyTime, load, loadHistory]);
+  }, [flushPendingSlots, historyOpen, historyTime, load, loadHistory]);
 
   const selectRevision = useCallback(async (at: string) => {
+    await flushPendingSlots().catch(() => undefined);
     setPreviewAt(at);
-    setDirtyHistorical({});
+    failedHistoricalRef.current = {};
+    setSlotSaveStatus({ status: "idle" });
     await load(at);
-  }, [load]);
+  }, [flushPendingSlots, load]);
 
   const exitHistorical = useCallback(async () => {
+    await flushPendingSlots().catch(() => undefined);
     setHistoryDate("");
     setPreviewAt(null);
-    setDirtyHistorical({});
+    failedHistoricalRef.current = {};
+    setSlotSaveStatus({ status: "idle" });
     setMessage(null);
     await load();
     if (historyOpen) void loadHistory();
-  }, [historyOpen, load, loadHistory]);
-
-  const saveHistorical = useCallback(async () => {
-    if (!historyDate) return;
-    const slots = Object.entries(dirtyHistorical).map(([sid, product_ids]) => ({ slot_id: Number(sid), product_ids }));
-    if (!slots.length) return;
-    setSavingHistorical(true);
-    setMessage(null);
-    try {
-      const atIso = `${historyDate}T${historyTime || "09:00"}:00+03:30`;
-      const res = await storeMapService.saveHistorical(BRANCH, atIso, slots);
-      apply(fromServer(res.layout));
-      setDirtyHistorical({});
-      setMessage({ text: `چیدمان تاریخ ${formatJalali(historyDate)} (${toFaDigits(historyTime)}) ذخیره شد.`, bad: false });
-      if (historyOpen) void loadHistory(historyDate);
-    } catch (err) {
-      setMessage({ text: (err as Error).message, bad: true });
-    } finally {
-      setSavingHistorical(false);
-    }
-  }, [apply, dirtyHistorical, historyDate, historyOpen, historyTime, loadHistory]);
+  }, [flushPendingSlots, historyOpen, load, loadHistory]);
 
   useEffect(() => {
     let alive = true;
@@ -284,22 +297,27 @@ export function StorePage() {
 
   const updateRackMeta = useCallback(
     async (rackId: number, patch: { code: string; commission_line_id: number | null }) => {
-      const saved = await storeMapService.updateRackMeta(rackId, patch);
-      const cur = layoutRef.current;
-      if (!cur) return;
-      apply({
-        ...cur,
-        racks: cur.racks.map((r) =>
-          r.id !== rackId
-            ? r
-            : {
-                ...r,
-                code: saved.code,
-                commission_line_id: saved.commission_line_id,
-                commission_line_name: saved.commission_line_name,
-              },
-        ),
-      });
+      pendingMetaSavesRef.current += 1;
+      try {
+        const saved = await storeMapService.updateRackMeta(rackId, patch);
+        const cur = layoutRef.current;
+        if (!cur) return;
+        apply({
+          ...cur,
+          racks: cur.racks.map((r) =>
+            r.id !== rackId
+              ? r
+              : {
+                  ...r,
+                  code: saved.code,
+                  commission_line_id: saved.commission_line_id,
+                  commission_line_name: saved.commission_line_name,
+                },
+          ),
+        });
+      } finally {
+        pendingMetaSavesRef.current = Math.max(0, pendingMetaSavesRef.current - 1);
+      }
     },
     [apply],
   );
@@ -351,8 +369,15 @@ export function StorePage() {
 
   useEffect(() => {
     const savers = () => (saversRef.current ? [saversRef.current.layout, saversRef.current.templates] : []);
-    const unsaved = () => savers().some((s) => s.unsaved);
-    const flushAll = () => savers().forEach((s) => void s.flush(true));
+    const unsavedSlotsOrMeta = () =>
+      pendingSlotSavesRef.current > 0 ||
+      pendingMetaSavesRef.current > 0 ||
+      Object.keys(failedHistoricalRef.current).length > 0;
+    const unsaved = () => savers().some((s) => s.unsaved) || unsavedSlotsOrMeta();
+    const flushAll = () => {
+      savers().forEach((s) => void s.flush(true));
+      if (Object.keys(failedHistoricalRef.current).length > 0) void flushPendingSlots().catch(() => undefined);
+    };
     const hide = () => document.visibilityState === "hidden" && flushAll();
     const beforeUnload = (e: BeforeUnloadEvent) => {
       if (!unsaved()) return;
@@ -364,7 +389,10 @@ export function StorePage() {
     const click = (e: MouseEvent) => {
       const link = (e.target as HTMLElement).closest?.("a[href]");
       if (!link || !unsaved()) return;
-      if (savers().some((s) => s.unsaved && (s.status === "error" || s.status === "conflict")) && !window.confirm("آخرین تغییرهای نقشه ذخیره نشده است. صفحه را ترک می‌کنید؟")) {
+      const hasError =
+        savers().some((s) => s.unsaved && (s.status === "error" || s.status === "conflict")) ||
+        Object.keys(failedHistoricalRef.current).length > 0;
+      if (hasError && !window.confirm("آخرین تغییرهای نقشه هنوز ذخیره نشده است. صفحه را ترک می‌کنید؟")) {
         e.preventDefault();
         e.stopPropagation();
         return;
@@ -383,7 +411,7 @@ export function StorePage() {
       flushAll();
       savers().forEach((s) => s.dispose());
     };
-  }, []);
+  }, [flushPendingSlots]);
 
   const change = useCallback((next: Layout) => {
     apply(next);
@@ -404,7 +432,7 @@ export function StorePage() {
     if (moved) saversRef.current?.layout.change();
   }, [apply]);
 
-  /** Products on a slot: queued per slot cleanly, optimistic, rolled back on server error. */
+  /** Products on a slot: queued per slot cleanly, optimistic, auto-saved in both live and historical modes. */
   const updateSlot = useCallback((rackKey: string, slotId: number, update: SlotUpdate, optimisticProduct?: MapProduct | null) => {
     const prev = slotQueueRef.current.get(slotId) ?? Promise.resolve();
     const run = prev.catch(() => undefined).then(async () => {
@@ -437,22 +465,52 @@ export function StorePage() {
         nextItems = update.product_id === null ? [] : optimisticProduct ? [optimisticProduct] : beforeItems;
       }
 
+      pendingSlotSavesRef.current += 1;
+      setSlotSaveStatus({ status: "saving" });
       putSlot({ products: nextItems, product: nextItems[0] ?? null });
+
       if (historyDate && !previewAt) {
-        setDirtyHistorical((prevDirty) => ({ ...prevDirty, [slotId]: nextItems.map((p) => p.id) }));
+        const atIso = `${historyDate}T${historyTime || "09:00"}:00+03:30`;
+        const targetIds = nextItems.map((p) => p.id);
+        try {
+          const res = await slotSerial(() =>
+            storeMapService.saveHistorical(BRANCH, atIso, [{ slot_id: slotId, product_ids: targetIds }], true),
+          );
+          delete failedHistoricalRef.current[slotId];
+          const syncedLayout = fromServer(res.layout);
+          const syncedSlot = syncedLayout?.racks.find((r) => r.key === rackKey)?.slots.find((s) => s.id === slotId);
+          if (syncedSlot) putSlot(syncedSlot);
+          if (historyOpen) void loadHistory(historyDate);
+        } catch (err) {
+          failedHistoricalRef.current[slotId] = { rackKey, atIso, productIds: targetIds };
+          setSlotSaveStatus({ status: "error", message: (err as Error).message });
+          throw err;
+        } finally {
+          pendingSlotSavesRef.current = Math.max(0, pendingSlotSavesRef.current - 1);
+          if (pendingSlotSavesRef.current === 0 && Object.keys(failedHistoricalRef.current).length === 0) {
+            setSlotSaveStatus({ status: "saved" });
+          }
+        }
         return;
       }
+
       try {
         const saved = await storeMapService.updateSlot(slotId, update);
         putSlot(saved);
       } catch (err) {
         putSlot({ products: beforeItems, product: beforeItems[0] ?? null });
+        setSlotSaveStatus({ status: "error", message: (err as Error).message });
         throw err;
+      } finally {
+        pendingSlotSavesRef.current = Math.max(0, pendingSlotSavesRef.current - 1);
+        if (pendingSlotSavesRef.current === 0 && Object.keys(failedHistoricalRef.current).length === 0) {
+          setSlotSaveStatus((cur) => (cur.status === "error" ? cur : { status: "saved" }));
+        }
       }
     });
     slotQueueRef.current.set(slotId, run);
     return run;
-  }, [apply, historyDate, previewAt]);
+  }, [apply, historyDate, historyOpen, historyTime, loadHistory, previewAt, slotSerial]);
 
   const templates = useMemo(() => byId(layout?.templates ?? []), [layout?.templates]);
   const hits = useMemo(() => (layout && view === "map" ? findRacks(layout.racks, find) : null), [layout, find, view]);
@@ -719,18 +777,11 @@ export function StorePage() {
               <span>
                 {previewAt
                   ? `پیش‌نمایش نسخه تاریخی (${toFaDigits(new Date(previewAt).toLocaleString("fa-IR", { timeZone: "Asia/Tehran", hour: "2-digit", minute: "2-digit", year: "numeric", month: "2-digit", day: "2-digit" }))}) — فقط مشاهده`
-                  : `حالت چیدمان روز گذشته: ${formatJalali(historyDate)} ساعت ${toFaDigits(historyTime)} (نقشه زنده امروز تغییر نمی‌کند)`}
+                  : `حالت چیدمان روز گذشته: ${formatJalali(historyDate)} ساعت ${toFaDigits(historyTime)} (تغییرات خودکار ذخیره می‌شوند و نقشه زنده تغییر نمی‌کند)`}
               </span>
               <div className="flex items-center gap-2">
                 {!previewAt && access !== "view" ? (
-                  <button
-                    type="button"
-                    disabled={savingHistorical || !Object.keys(dirtyHistorical).length}
-                    onClick={() => void saveHistorical()}
-                    className="min-h-8 cursor-pointer rounded-[10px] border-0 bg-accent px-3 text-xs font-semibold text-on-accent disabled:opacity-40"
-                  >
-                    {savingHistorical ? "در حال ذخیره..." : `ذخیره برای این تاریخ${Object.keys(dirtyHistorical).length ? ` (${toFaDigits(Object.keys(dirtyHistorical).length)})` : ""}`}
-                  </button>
+                  <SaveState status={slotSaveStatus} onRetry={() => void flushPendingSlots().catch(() => undefined)} />
                 ) : null}
                 <button type="button" onClick={() => void exitHistorical()} className={GHOST}>
                   بازگشت به الان
@@ -775,6 +826,8 @@ export function StorePage() {
           readOnly={access === "view" || Boolean(previewAt)}
           initialElementKey={open?.elKey}
           commissionLines={commissionLines}
+          slotSaveStatus={slotSaveStatus}
+          onRetrySave={() => void flushPendingSlots().catch(() => undefined)}
           onUpdateRackMeta={view === "design" ? updateRackMeta : undefined}
           onClose={() => setOpen(null)}
           onUpdateSlot={(slotId, update, optimistic) => updateSlot(openRack.key, slotId, update, optimistic)}

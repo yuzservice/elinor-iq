@@ -225,6 +225,7 @@ def pos_refund_items(qs=None):
     return qs.filter(
         type=POS_TYPE_REFUND,
         deleted_at__isnull=True,
+        pos_sale__isnull=False,
         pos_sale__deleted_at__isnull=True,
     )
 

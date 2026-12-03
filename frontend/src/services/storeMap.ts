@@ -34,11 +34,14 @@ export const storeMapService = {
   layout: (branch: string, at?: string) => api<LayoutResponse>(queryPath("/store-map/layout/", { branch, at })),
   history: (branch: string, date?: string) =>
     api<{ branch: string; results: HistoryRevision[] }>(queryPath("/store-map/history/", { branch, date })),
-  saveHistorical: (branch: string, at: string, slots: { slot_id: number; product_ids: number[] }[]) =>
-    api<{ written: number; layout: LayoutResponse["layout"] }>(queryPath("/store-map/layout/historical/", { branch }), {
+  saveHistorical: (branch: string, at: string, slots: { slot_id: number; product_ids: number[] }[], leaving = false) => {
+    const body = JSON.stringify({ branch, at, slots });
+    return api<{ written: number; layout: LayoutResponse["layout"] }>(queryPath("/store-map/layout/historical/", { branch }), {
       method: "PUT",
-      body: JSON.stringify({ branch, at, slots }),
-    }),
+      body,
+      keepalive: (leaving || true) && body.length < 60_000,
+    });
+  },
   save: (branch: string, doc: LayoutDoc, leaving = false) => {
     const { path, ...init } = send(queryPath("/store-map/layout/", { branch }), "PUT", doc, leaving);
     return api<LayoutSaved>(path, init);
@@ -53,13 +56,21 @@ export const storeMapService = {
   },
   deleteTemplate: (branch: string, id: number, version: number | null) =>
     api<{ version: number }>(queryPath(`/store-map/templates/${id}/`, { branch, version: version ?? undefined }), { method: "DELETE" }),
-  updateSlot: (slotId: number, body: SlotUpdate) =>
-    api<Slot>(`/store-map/slots/${slotId}/`, { method: "PATCH", body: JSON.stringify(body) }),
-  updateRackMeta: (rackId: number, body: { code?: string; commission_line_id?: number | null }) =>
-    api<{ id: number; code: string; commission_line_id: number | null; commission_line_name: string | null }>(
+  updateSlot: (slotId: number, body: SlotUpdate) => {
+    const payload = JSON.stringify(body);
+    return api<Slot>(`/store-map/slots/${slotId}/`, {
+      method: "PATCH",
+      body: payload,
+      keepalive: payload.length < 60_000,
+    });
+  },
+  updateRackMeta: (rackId: number, body: { code?: string; commission_line_id?: number | null }) => {
+    const payload = JSON.stringify(body);
+    return api<{ id: number; code: string; commission_line_id: number | null; commission_line_name: string | null }>(
       `/store-map/racks/${rackId}/`,
-      { method: "PATCH", body: JSON.stringify(body) },
-    ),
+      { method: "PATCH", body: payload, keepalive: payload.length < 60_000 },
+    );
+  },
   setSlot: (slotId: number, productId: number | null) =>
     api<Slot>(`/store-map/slots/${slotId}/`, { method: "PATCH", body: JSON.stringify({ product_id: productId }) }),
   products: (q: string, page = 1) => api<ProductPage>(queryPath("/store-map/products/", { q, page })),
