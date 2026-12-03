@@ -664,14 +664,21 @@ def repair_historical_backfill_overlap(branch=None, *, apply=False):
             distinct_ats = sorted({r[2] for r in rows})
             branch_summary = {"branch": layout.branch, "snapshots": []}
             for target_at in distinct_ats:
-                cutoff_id = max(r[0] for r in rows if r[2] == target_at)
-                if not any(r[2] < target_at and r[0] > cutoff_id for r in rows):
+                up_to = [r for r in rows if r[2] <= target_at]
+                # Compare per slot so post-backfill edits on a handful of slots never mask earlier overlap elsewhere.
+                per_slot_cut = {}
+                for r in up_to:
+                    if r[2] == target_at and r[0] > per_slot_cut.get(r[1], 0):
+                        per_slot_cut[r[1]] = r[0]
+                if not any(r[2] < target_at and r[0] > per_slot_cut.get(r[1], 0) for r in up_to):
                     continue
 
-                slot_ids = sorted({r[1] for r in rows if r[2] <= target_at})
-                intended = _replay_slot_events([(r[1], r[3], r[4], r[5]) for r in rows if r[2] <= target_at and r[0] <= cutoff_id])
-                actual = _replay_slot_events([(r[1], r[3], r[4], r[5]) for r in rows if r[2] <= target_at])
-                user_id = next((r[6] for r in reversed(rows) if r[2] == target_at and r[6] is not None), None)
+                slot_ids = sorted({r[1] for r in up_to})
+                intended = _replay_slot_events(
+                    [(r[1], r[3], r[4], r[5]) for r in up_to if r[2] == target_at or r[0] <= per_slot_cut.get(r[1], 0)]
+                )
+                actual = _replay_slot_events([(r[1], r[3], r[4], r[5]) for r in up_to])
+                user_id = next((r[6] for r in reversed(up_to) if r[2] == target_at and r[6] is not None), None)
 
                 fix_rows = []
                 fixed_slots = set()
