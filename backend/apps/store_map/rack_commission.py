@@ -1,0 +1,797 @@
+"""Rack-based store commission engine, daily attendance/rack shifts, (staff x line) rates, and unracked item overrides."""
+
+from collections import defaultdict
+from datetime import datetime, time, timedelta
+from decimal import Decimal
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Q
+from django.db.models.functions import TruncTime
+from django.utils import timezone
+
+from apps.customers.operators import exclude_operator_sales
+from apps.products.categories import tree
+from apps.products.models import Product, ProductCategory
+from apps.sales.models import PosSaleItem
+from apps.sales.semantics import sales_line_label, visible_pos_items
+
+from .codes import display_title, latin_digits, short_code
+from .commission import (
+    MINUTES_PER_DAY,
+    TEHRAN,
+    _fmt_minutes,
+    _parse_clock,
+    _parse_date,
+    _subtree_map,
+    parse_branch,
+    parse_dates,
+    parse_hours,
+    store_lines,
+)
+from .errors import Invalid
+from .models import (
+    PosItemCommissionOverride,
+    Rack,
+    RackSlot,
+    SlotProductHistory,
+    StoreCommissionLine,
+    StoreCommissionRate,
+    StoreCommissionStaff,
+    StoreLayout,
+    StoreStaffShift,
+    StoreStaffShiftLine,
+)
+
+
+# ---------------------------------------------------------------- shifts (daily attendance + racks)
+
+
+def _branch_racks(branch):
+    layout = StoreLayout.objects.filter(branch=branch).first()
+    if layout is None:
+        return []
+    return list(
+        Rack.objects.filter(layout=layout, deleted_at__isnull=True)
+        .select_related("commission_line")
+        .order_by("code", "id")
+    )
+
+
+def _branch_staff(branch):
+    return list(
+        StoreCommissionStaff.objects.filter(deleted_at__isnull=True)
+        .filter(Q(branch="") | Q(branch=branch))
+        .prefetch_related("lines")
+        .order_by("name", "id")
+    )
+
+
+def list_rack_lines(branch):
+    racks = _branch_racks(branch)
+    lines = list(StoreCommissionLine.objects.filter(deleted_at__isnull=True).order_by("name", "id"))
+    return {
+        "branch": branch,
+        "branches": [{"key": line, "label": sales_line_label(line)} for line in store_lines()],
+        "lines": [{"id": l.id, "name": l.name} for l in lines],
+        "racks": [
+            {
+                "id": r.id,
+                "code": r.code,
+                "commission_line_id": r.commission_line_id if r.commission_line and r.commission_line.deleted_at is None else None,
+                "commission_line_name": r.commission_line.name if r.commission_line and r.commission_line.deleted_at is None else None,
+            }
+            for r in racks
+        ],
+    }
+
+
+def save_rack_lines(branch, assignments, user):
+    if not isinstance(assignments, list):
+        raise Invalid("لیست رگال‌ها نامعتبر است.")
+    valid_racks = {r.id: r for r in _branch_racks(branch)}
+    valid_lines = set(StoreCommissionLine.objects.filter(deleted_at__isnull=True).values_list("id", flat=True))
+    updates = []
+    for item in assignments:
+        if not isinstance(item, dict):
+            raise Invalid("ساختار تخصیص رگال نامعتبر است.")
+        rid = item.get("rack_id")
+        lid = item.get("commission_line_id")
+        if isinstance(rid, bool) or not isinstance(rid, int) or rid not in valid_racks:
+            raise Invalid("رگال نامعتبر است.")
+        if lid is not None and (isinstance(lid, bool) or not isinstance(lid, int) or lid not in valid_lines):
+            raise Invalid("لاین نامعتبر است.")
+        updates.append((rid, lid))
+
+    with transaction.atomic():
+        for rid, lid in updates:
+            Rack.objects.filter(id=rid).update(commission_line_id=lid)
+    return list_rack_lines(branch)
+
+
+def _shift_rack_weights(shift, racks_by_line):
+    """Return {rack_id: share_percent} for a shift from line_allocations, staff.lines (if use_staff_lines), and explicit racks."""
+    weights = {}
+    allocs = [a for a in shift.line_allocations.all() if a.line and a.line.deleted_at is None]
+    if allocs:
+        for a in allocs:
+            w = float(a.share_percent)
+            for r in racks_by_line.get(a.line_id, ()):
+                weights[r.id] = max(weights.get(r.id, 0.0), w)
+    else:
+        for l in shift.lines.all():
+            if l.deleted_at is None:
+                for r in racks_by_line.get(l.id, ()):
+                    weights.setdefault(r.id, 100.0)
+        if shift.use_staff_lines:
+            for l in shift.staff.lines.all():
+                if l.deleted_at is None:
+                    for r in racks_by_line.get(l.id, ()):
+                        weights.setdefault(r.id, 100.0)
+    for r in shift.racks.all():
+        if r.deleted_at is None:
+            weights.setdefault(r.id, 100.0)
+    return weights
+
+
+def _serialize_shift(shift, racks_by_line):
+    rack_objs = sorted(shift.racks.all(), key=lambda r: (r.code, r.id))
+    allocs = sorted(
+        [a for a in shift.line_allocations.all() if a.line and a.line.deleted_at is None],
+        key=lambda a: (a.line.name, a.line_id),
+    )
+    if allocs:
+        line_allocations = [{"line_id": a.line_id, "share_percent": float(a.share_percent)} for a in allocs]
+    else:
+        line_objs = sorted([l for l in shift.lines.all() if l.deleted_at is None], key=lambda l: (l.name, l.id))
+        if not line_objs and shift.use_staff_lines:
+            line_objs = sorted([l for l in shift.staff.lines.all() if l.deleted_at is None], key=lambda l: (l.name, l.id))
+        line_allocations = [{"line_id": l.id, "share_percent": 100.0} for l in line_objs]
+    weights = _shift_rack_weights(shift, racks_by_line)
+    return {
+        "id": shift.id,
+        "staff_id": shift.staff_id,
+        "staff_name": shift.staff.name,
+        "minute_from": shift.minute_from,
+        "minute_to": shift.minute_to,
+        "hour_from": _fmt_minutes(shift.minute_from),
+        "hour_to": _fmt_minutes(shift.minute_to),
+        "is_warehouse": shift.is_warehouse,
+        "use_staff_lines": shift.use_staff_lines,
+        "line_ids": [a["line_id"] for a in line_allocations],
+        "line_allocations": line_allocations,
+        "rack_ids": [r.id for r in rack_objs],
+        "racks": [{"id": r.id, "code": r.code} for r in rack_objs],
+        "effective_rack_count": len(weights),
+    }
+
+
+def list_shifts(branch, raw_date=None):
+    target_date = _parse_date(raw_date, timezone.localdate())
+    racks = _branch_racks(branch)
+    racks_by_line = defaultdict(list)
+    for r in racks:
+        if r.commission_line_id and r.commission_line and r.commission_line.deleted_at is None:
+            racks_by_line[r.commission_line_id].append(r)
+
+    shifts = (
+        StoreStaffShift.objects.filter(branch=branch, date=target_date, staff__deleted_at__isnull=True)
+        .select_related("staff")
+        .prefetch_related("racks", "lines", "staff__lines", "line_allocations__line")
+        .order_by("minute_from", "staff__name", "id")
+    )
+    lines = list(StoreCommissionLine.objects.filter(deleted_at__isnull=True).order_by("name", "id"))
+    return {
+        "branch": branch,
+        "date": target_date.isoformat(),
+        "shifts": [_serialize_shift(s, racks_by_line) for s in shifts],
+        "staff": [
+            {
+                "id": s.id,
+                "name": s.name,
+                "branch": s.branch,
+                "default_hour_from": _fmt_minutes(s.default_minute_from),
+                "default_hour_to": _fmt_minutes(s.default_minute_to),
+                "line_ids": [l.id for l in s.lines.all() if l.deleted_at is None],
+            }
+            for s in _branch_staff(branch)
+        ],
+        "lines": [{"id": l.id, "name": l.name} for l in lines],
+        "racks": [
+            {
+                "id": r.id,
+                "code": r.code,
+                "commission_line_id": r.commission_line_id if r.commission_line and r.commission_line.deleted_at is None else None,
+            }
+            for r in racks
+        ],
+    }
+
+
+def save_shifts(branch, raw_date, shifts_data, user):
+    target_date = _parse_date(raw_date, None)
+    if target_date is None:
+        raise Invalid("تاریخ شیفت نامعتبر است.")
+    if not isinstance(shifts_data, list):
+        raise Invalid("لیست شیفت‌ها نامعتبر است.")
+
+    valid_staff = {s.id for s in StoreCommissionStaff.objects.filter(deleted_at__isnull=True)}
+    valid_racks = {r.id for r in _branch_racks(branch)}
+    valid_lines = set(StoreCommissionLine.objects.filter(deleted_at__isnull=True).values_list("id", flat=True))
+
+    cleaned = []
+    for item in shifts_data:
+        if not isinstance(item, dict):
+            raise Invalid("ساختار شیفت نامعتبر است.")
+        sid = item.get("staff_id")
+        if isinstance(sid, bool) or not isinstance(sid, int) or sid not in valid_staff:
+            raise Invalid("کارمند انتخاب‌شده معتبر نیست.")
+
+        if "minute_from" in item and isinstance(item["minute_from"], int):
+            m_from = item["minute_from"]
+        else:
+            m_from = _parse_clock(item.get("hour_from"), -1)
+        if "minute_to" in item and isinstance(item["minute_to"], int):
+            m_to = item["minute_to"]
+        else:
+            m_to = _parse_clock(item.get("hour_to"), -1)
+
+        if not (0 <= m_from < m_to <= MINUTES_PER_DAY):
+            raise Invalid("بازه ساعت حضور باید معتبر و ساعت پایان بزرگ‌تر از شروع باشد.")
+
+        raw_racks = item.get("rack_ids") or []
+        if not isinstance(raw_racks, list) or any(isinstance(r, bool) or not isinstance(r, int) for r in raw_racks):
+            raise Invalid("لیست رگال‌ها نامعتبر است.")
+        rack_ids = list(dict.fromkeys(raw_racks))
+        if any(rid not in valid_racks for rid in rack_ids):
+            raise Invalid("یکی از رگال‌های انتخاب‌شده به این شعبه تعلق ندارد.")
+
+        raw_allocs = item.get("line_allocations")
+        allocs = []
+        if isinstance(raw_allocs, list):
+            seen_lids = set()
+            for a in raw_allocs:
+                if not isinstance(a, dict):
+                    raise Invalid("ساختار تخصیص دسته رگال نامعتبر است.")
+                lid = a.get("line_id")
+                if isinstance(lid, bool) or not isinstance(lid, int) or lid not in valid_lines:
+                    raise Invalid("یکی از دسته‌های رگال انتخاب‌شده معتبر نیست.")
+                if lid in seen_lids:
+                    continue
+                try:
+                    sp = Decimal(str(a.get("share_percent", 100)))
+                except Exception as exc:
+                    raise Invalid("درصد سهم نامعتبر است.") from exc
+                if sp < 0 or sp > 100:
+                    raise Invalid("درصد سهم باید بین ۰ تا ۱۰۰ باشد.")
+                seen_lids.add(lid)
+                allocs.append((lid, sp.quantize(Decimal("0.01"))))
+            line_ids = [lid for lid, _ in allocs]
+        else:
+            raw_lines = item.get("line_ids") or []
+            if not isinstance(raw_lines, list) or any(isinstance(l, bool) or not isinstance(l, int) for l in raw_lines):
+                raise Invalid("لیست دسته‌های رگال نامعتبر است.")
+            line_ids = list(dict.fromkeys(raw_lines))
+            if any(lid not in valid_lines for lid in line_ids):
+                raise Invalid("یکی از دسته‌های رگال انتخاب‌شده معتبر نیست.")
+            allocs = [(lid, Decimal("100.00")) for lid in line_ids]
+
+        is_wh = bool(item.get("is_warehouse"))
+        use_staff_lines = bool(item.get("use_staff_lines", not bool(rack_ids or line_ids)))
+        if not use_staff_lines and not rack_ids and not line_ids and not is_wh:
+            raise Invalid("برای هر کارمند دسته رگال، رگال یا نقش «مسئول انبار» را مشخص کنید.")
+
+        cleaned.append({
+            "staff_id": sid,
+            "minute_from": m_from,
+            "minute_to": m_to,
+            "use_staff_lines": use_staff_lines,
+            "line_ids": line_ids,
+            "allocs": allocs,
+            "rack_ids": rack_ids,
+            "is_warehouse": is_wh,
+        })
+
+    with transaction.atomic():
+        StoreStaffShift.objects.filter(branch=branch, date=target_date).delete()
+        for row in cleaned:
+            shift = StoreStaffShift.objects.create(
+                branch=branch,
+                date=target_date,
+                staff_id=row["staff_id"],
+                minute_from=row["minute_from"],
+                minute_to=row["minute_to"],
+                use_staff_lines=row["use_staff_lines"],
+                is_warehouse=row["is_warehouse"],
+                updated_by=user,
+            )
+            if row["line_ids"]:
+                shift.lines.set(row["line_ids"])
+            if row["allocs"]:
+                StoreStaffShiftLine.objects.bulk_create(
+                    [StoreStaffShiftLine(shift=shift, line_id=lid, share_percent=sp) for lid, sp in row["allocs"]]
+                )
+            if row["rack_ids"]:
+                shift.racks.set(row["rack_ids"])
+
+    return list_shifts(branch, target_date.isoformat())
+
+
+# ---------------------------------------------------------------- rates (staff x line)
+
+
+def list_rates():
+    staff = list(StoreCommissionStaff.objects.filter(deleted_at__isnull=True).order_by("name", "id"))
+    lines = list(StoreCommissionLine.objects.filter(deleted_at__isnull=True).order_by("name", "id"))
+    rates = list(
+        StoreCommissionRate.objects.filter(
+            staff__deleted_at__isnull=True,
+            line__deleted_at__isnull=True,
+        ).values("staff_id", "line_id", "rate_percent")
+    )
+    return {
+        "staff": [{"id": s.id, "name": s.name, "branch": s.branch} for s in staff],
+        "lines": [{"id": l.id, "name": l.name} for l in lines],
+        "rates": [
+            {"staff_id": r["staff_id"], "line_id": r["line_id"], "rate_percent": float(r["rate_percent"])}
+            for r in rates
+        ],
+    }
+
+
+def save_rates(rates_data, user):
+    if not isinstance(rates_data, list):
+        raise Invalid("لیست ضرایب نامعتبر است.")
+    valid_staff = {s.id for s in StoreCommissionStaff.objects.filter(deleted_at__isnull=True)}
+    valid_lines = {l.id for l in StoreCommissionLine.objects.filter(deleted_at__isnull=True)}
+
+    cleaned = []
+    for item in rates_data:
+        if not isinstance(item, dict):
+            raise Invalid("ساختار ضریب نامعتبر است.")
+        sid, lid = item.get("staff_id"), item.get("line_id")
+        if isinstance(sid, bool) or not isinstance(sid, int) or sid not in valid_staff:
+            raise Invalid("کارمند نامعتبر است.")
+        if isinstance(lid, bool) or not isinstance(lid, int) or lid not in valid_lines:
+            raise Invalid("لاین نامعتبر است.")
+        try:
+            rate = Decimal(str(item.get("rate_percent", 0)))
+        except Exception as exc:
+            raise Invalid("درصد پورسانت نامعتبر است.") from exc
+        if rate < 0 or rate > 100:
+            raise Invalid("درصد پورسانت باید بین ۰ تا ۱۰۰ باشد.")
+        cleaned.append((sid, lid, rate.quantize(Decimal("0.01"))))
+
+    with transaction.atomic():
+        for sid, lid, rate in cleaned:
+            StoreCommissionRate.objects.update_or_create(
+                staff_id=sid,
+                line_id=lid,
+                defaults={"rate_percent": rate, "updated_by": user},
+            )
+    return list_rates()
+
+
+# ---------------------------------------------------------------- manual overrides
+
+
+def save_item_override(pos_item_id, data, user):
+    if not PosSaleItem.objects.filter(id=pos_item_id, deleted_at__isnull=True).exists():
+        return None
+    staff_id = (data or {}).get("staff_id")
+    note = str((data or {}).get("note") or "").strip()[:160]
+    if staff_id is None or staff_id == "":
+        PosItemCommissionOverride.objects.filter(pos_item_id=pos_item_id).delete()
+        return {"pos_item_id": pos_item_id, "staff_id": None, "staff_name": None, "note": ""}
+    if isinstance(staff_id, bool) or not isinstance(staff_id, int):
+        raise Invalid("کارمند نامعتبر است.")
+    staff = StoreCommissionStaff.objects.filter(pk=staff_id, deleted_at__isnull=True).first()
+    if staff is None:
+        raise Invalid("کارمند انتخاب‌شده پیدا نشد.")
+    override, _ = PosItemCommissionOverride.objects.update_or_create(
+        pos_item_id=pos_item_id,
+        defaults={"staff": staff, "note": note, "updated_by": user},
+    )
+    return {
+        "pos_item_id": pos_item_id,
+        "staff_id": staff.id,
+        "staff_name": staff.name,
+        "note": override.note,
+    }
+
+
+# ---------------------------------------------------------------- rack commission engine
+
+
+def _apply_history_event(slot_items, product_slots, slot_rack, reason, old_pid, new_pid, slot_id):
+    items = slot_items[slot_id]
+    if reason == "slot_removed":
+        for pid in items:
+            product_slots[pid].discard(slot_id)
+        items.clear()
+    elif reason == "clear":
+        if old_pid in items:
+            items.remove(old_pid)
+            product_slots[old_pid].discard(slot_id)
+    elif reason == "assign":
+        if old_pid is not None and old_pid in items:
+            items.remove(old_pid)
+            product_slots[old_pid].discard(slot_id)
+        if new_pid is not None and new_pid not in items:
+            items.append(new_pid)
+            product_slots[new_pid].add(slot_id)
+
+
+def _active_racks_for_product(pid, product_slots, slot_rack):
+    return {slot_rack[sid] for sid in product_slots.get(pid, ()) if sid in slot_rack}
+
+
+def rack_commission_report(params, today=None):
+    """Compute rack-attributed POS sales & commission over [from, to] and [hour_from, hour_to) in Tehran time."""
+    branch_key, lines = parse_branch(params.get("branch"))
+    if branch_key is None or branch_key == "ALL":
+        # Rack layouts are per physical branch; default to first store branch (SARI) if ALL/empty.
+        stores = store_lines()
+        if not stores:
+            return None
+        branch_key = stores[0]
+        lines = [branch_key]
+
+    date_from, date_to = parse_dates(params, today=today)
+    m_from, m_to, label_from, label_to = parse_hours(params)
+    raw_staff = latin_digits(str(params.get("staff_id") or "").strip())
+    filter_staff_id = int(raw_staff) if raw_staff.isdigit() else None
+
+    start_dt = datetime.combine(date_from, time.min, tzinfo=TEHRAN)
+    end_dt = datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=TEHRAN)
+
+    empty_window = m_from >= m_to or m_from >= MINUTES_PER_DAY
+    pos_items = []
+    if not empty_window:
+        qs = visible_pos_items().filter(
+            product_id__isnull=False,
+            pos_sale__sales_line=branch_key,
+            pos_sale__created_at__gte=start_dt,
+            pos_sale__created_at__lt=end_dt,
+        )
+        if settings.PRODUCTS_EXCLUDE_INTERNAL_SALES:
+            qs = exclude_operator_sales(qs, "pos_sale__customer_id")
+        if not (m_from == 0 and m_to == MINUTES_PER_DAY):
+            qs = qs.annotate(_local_time=TruncTime("pos_sale__created_at", tzinfo=TEHRAN)).filter(
+                _local_time__gte=time(m_from // 60, m_from % 60),
+            )
+            if m_to < MINUTES_PER_DAY:
+                qs = qs.filter(_local_time__lt=time(m_to // 60, m_to % 60))
+        pos_items = list(
+            qs.order_by("pos_sale__created_at", "id").values(
+                "id",
+                "pos_sale_id",
+                "pos_sale__created_at",
+                "product_id",
+                "quantity",
+                "amount",
+            )
+        )
+
+    # 1. Prepare rack slots & SlotProductHistory sweep-line up to end_dt
+    layout = StoreLayout.objects.filter(branch=branch_key).first()
+    racks_by_id = {}
+    slot_rack = {}
+    if layout is not None:
+        for r in Rack.objects.filter(layout=layout).filter(Q(deleted_at__isnull=True) | Q(deleted_at__gt=start_dt)):
+            racks_by_id[r.id] = r
+        for s in RackSlot.objects.filter(rack_id__in=racks_by_id.keys()).filter(
+            Q(deleted_at__isnull=True) | Q(deleted_at__gt=start_dt)
+        ):
+            slot_rack[s.id] = s.rack_id
+
+    slot_items = defaultdict(list)
+    product_slots = defaultdict(set)
+    events = []
+    if slot_rack:
+        events = list(
+            SlotProductHistory.objects.filter(slot_id__in=slot_rack.keys(), at__lt=end_dt)
+            .order_by("at", "id")
+            .values_list("at", "slot_id", "reason", "old_product_id", "new_product_id")
+        )
+    ev_idx = 0
+    ev_len = len(events)
+    while ev_idx < ev_len and events[ev_idx][0] < start_dt:
+        _, sid, reason, old_pid, new_pid = events[ev_idx]
+        _apply_history_event(slot_items, product_slots, slot_rack, reason, old_pid, new_pid, sid)
+        ev_idx += 1
+
+    # 2. Load shifts, rates, lines/categories, overrides, and product titles
+    racks_by_line = defaultdict(list)
+    for r in racks_by_id.values():
+        if r.deleted_at is None and r.commission_line_id:
+            racks_by_line[r.commission_line_id].append(r)
+
+    shifts_by_date = defaultdict(list)
+    for sh in (
+        StoreStaffShift.objects.filter(
+            branch=branch_key,
+            date__gte=date_from,
+            date__lte=date_to,
+            staff__deleted_at__isnull=True,
+        )
+        .select_related("staff")
+        .prefetch_related("racks", "lines", "staff__lines", "line_allocations__line")
+    ):
+        rw = _shift_rack_weights(sh, racks_by_line)
+        shifts_by_date[sh.date].append({
+            "staff_id": sh.staff_id,
+            "staff_name": sh.staff.name,
+            "minute_from": sh.minute_from,
+            "minute_to": sh.minute_to,
+            "is_warehouse": sh.is_warehouse,
+            "rack_ids": set(rw.keys()),
+            "rack_weights": rw,
+        })
+
+    staff_map = {
+        s.id: s.name
+        for s in StoreCommissionStaff.objects.filter(deleted_at__isnull=True)
+    }
+    rate_map = {
+        (r.staff_id, r.line_id): float(r.rate_percent)
+        for r in StoreCommissionRate.objects.filter(staff__deleted_at__isnull=True, line__deleted_at__isnull=True)
+    }
+
+    lines_list = list(StoreCommissionLine.objects.filter(deleted_at__isnull=True).order_by("name", "id"))
+    nodes = tree(include_inactive=True)
+    node_map = {n["id"]: n for n in nodes}
+    all_roots = {cid for line in lines_list for cid in (line.category_ids or []) if cid in node_map}
+    desc_map = _subtree_map(nodes, all_roots) if all_roots else {}
+    line_scopes = {
+        line.id: set().union(*(desc_map[cid] for cid in (line.category_ids or []) if cid in desc_map))
+        for line in lines_list
+    }
+    line_names = {line.id: line.name for line in lines_list}
+
+    pids = {row["product_id"] for row in pos_items}
+    titles = dict(Product.objects.filter(id__in=pids).values_list("id", "title")) if pids else {}
+    pid_cats = defaultdict(set)
+    if pids:
+        for pid, cid in ProductCategory.objects.filter(product_id__in=pids).values_list("product_id", "category_id"):
+            pid_cats[pid].add(cid)
+
+    pid_lines = {}
+    for pid in pids:
+        cats = pid_cats.get(pid, set())
+        pid_lines[pid] = [line.id for line in lines_list if cats & line_scopes[line.id]]
+
+    item_ids = [row["id"] for row in pos_items]
+    overrides = {}
+    if item_ids:
+        for ov in PosItemCommissionOverride.objects.filter(
+            pos_item_id__in=item_ids,
+            staff__deleted_at__isnull=True,
+        ).select_related("staff"):
+            overrides[ov.pos_item_id] = ov
+
+    # 3. Sweep POS items chronologically
+    summary = {
+        "total_revenue": 0.0,
+        "total_commission": 0.0,
+        "total_units": 0,
+        "racked_revenue": 0.0,
+        "warehouse_revenue": 0.0,
+        "override_revenue": 0.0,
+        "unassigned_revenue": 0.0,
+    }
+    staff_acc = {}
+    unracked_items = []
+
+    def _staff_bucket(sid):
+        b = staff_acc.get(sid)
+        if b is None:
+            b = {
+                "staff_id": sid,
+                "name": staff_map.get(sid, f"کارمند #{sid}"),
+                "revenue_share": 0.0,
+                "commission": 0.0,
+                "units": 0.0,
+                "by_line": {},
+                "by_rack": {},
+            }
+            staff_acc[sid] = b
+        return b
+
+    for row in pos_items:
+        sold_at = row["pos_sale__created_at"]
+        while ev_idx < ev_len and events[ev_idx][0] <= sold_at:
+            _, sid, reason, old_pid, new_pid = events[ev_idx]
+            _apply_history_event(slot_items, product_slots, slot_rack, reason, old_pid, new_pid, sid)
+            ev_idx += 1
+
+        pid = row["product_id"]
+        qty = int(row["quantity"] or 0)
+        revenue = float(int(row["amount"] or 0) * qty)
+        if qty <= 0 or revenue == 0:
+            continue
+
+        summary["total_revenue"] += revenue
+        summary["total_units"] += qty
+
+        local_dt = sold_at.astimezone(TEHRAN)
+        local_date = local_dt.date()
+        minute_of_day = local_dt.hour * 60 + local_dt.minute
+        day_shifts = [s for s in shifts_by_date.get(local_date, []) if s["minute_from"] <= minute_of_day < s["minute_to"]]
+
+        active_racks = _active_racks_for_product(pid, product_slots, slot_rack)
+        ov = overrides.get(row["id"])
+
+        attributed_staff = []
+        attribution_kind = None
+        unracked_reason = None
+        default_wh_names = []
+
+        if ov is not None and ov.staff_id in staff_map:
+            attributed_staff = [(ov.staff_id, ["دستی"], 1.0)]
+            summary["override_revenue"] += revenue
+            if not active_racks:
+                unracked_reason = "no_rack"
+        elif active_racks:
+            matching_staff = defaultdict(list)
+            staff_weights = {}
+            for sh in day_shifts:
+                hit_racks = active_racks & sh["rack_ids"]
+                if hit_racks:
+                    w = max(sh["rack_weights"].get(rid, 100.0) for rid in hit_racks)
+                    if w <= 0:
+                        continue
+                    sid = sh["staff_id"]
+                    staff_weights[sid] = max(staff_weights.get(sid, 0.0), w)
+                    for rid in hit_racks:
+                        matching_staff[sid].append(racks_by_id[rid].code)
+            if matching_staff:
+                denom = max(100.0, sum(staff_weights.values()))
+                attributed_staff = [
+                    (sid, sorted(set(codes)), staff_weights[sid] / denom)
+                    for sid, codes in matching_staff.items()
+                ]
+                summary["racked_revenue"] += revenue
+            else:
+                unracked_reason = "no_present_staff"
+                summary["unassigned_revenue"] += revenue
+        else:
+            wh_staff = sorted({sh["staff_id"] for sh in day_shifts if sh["is_warehouse"]})
+            if wh_staff:
+                frac = 1.0 / len(wh_staff)
+                attributed_staff = [(sid, ["انبار"], frac) for sid in wh_staff]
+                default_wh_names = [staff_map.get(sid, "") for sid in wh_staff]
+                summary["warehouse_revenue"] += revenue
+                unracked_reason = "no_rack"
+            else:
+                unracked_reason = "no_rack_no_warehouse"
+                summary["unassigned_revenue"] += revenue
+
+        if unracked_reason is not None:
+            raw_title = titles.get(pid, "")
+            unracked_items.append({
+                "pos_item_id": row["id"],
+                "pos_sale_id": row["pos_sale_id"],
+                "sold_at": local_dt.isoformat(),
+                "tehran_date": local_date.isoformat(),
+                "tehran_time": local_dt.strftime("%H:%M"),
+                "product_id": pid,
+                "short_code": short_code(pid, raw_title),
+                "title": display_title(raw_title) or f"کالا #{pid}",
+                "quantity": qty,
+                "revenue": round(revenue),
+                "reason": unracked_reason,
+                "rack_codes": sorted(racks_by_id[rid].code for rid in active_racks if rid in racks_by_id),
+                "default_staff": default_wh_names,
+                "override_staff_id": ov.staff_id if ov else None,
+                "override_staff_name": ov.staff.name if ov and ov.staff else None,
+                "override_note": ov.note if ov else "",
+            })
+
+        if not attributed_staff:
+            continue
+
+        matched_lines = pid_lines.get(pid, [])
+        if not matched_lines and active_racks:
+            rack_line_ids = []
+            for rid in sorted(active_racks):
+                rack_obj = racks_by_id.get(rid)
+                lid = rack_obj.commission_line_id if rack_obj else None
+                if lid and lid in line_names and lid not in rack_line_ids:
+                    rack_line_ids.append(lid)
+            matched_lines = rack_line_ids
+
+        for sid, rack_codes, share_frac in attributed_staff:
+            if filter_staff_id is not None and sid != filter_staff_id:
+                continue
+            share_rev = revenue * share_frac
+            share_qty = qty * share_frac
+            bucket = _staff_bucket(sid)
+
+            # Pick matching line with configured rate (highest rate if product falls in multiple lines)
+            chosen_lid = None
+            chosen_rate = 0.0
+            for lid in matched_lines:
+                r = rate_map.get((sid, lid), 0.0)
+                if chosen_lid is None or r > chosen_rate:
+                    chosen_lid = lid
+                    chosen_rate = r
+
+            comm = share_rev * (chosen_rate / 100.0)
+            bucket["revenue_share"] += share_rev
+            bucket["commission"] += comm
+            bucket["units"] += share_qty
+            summary["total_commission"] += comm
+
+            line_key = chosen_lid if chosen_lid is not None else 0
+            line_bucket = bucket["by_line"].setdefault(
+                line_key,
+                {
+                    "line_id": chosen_lid,
+                    "line_name": line_names.get(chosen_lid, "سایر / بدون لاین"),
+                    "rate_percent": chosen_rate,
+                    "revenue_share": 0.0,
+                    "commission": 0.0,
+                    "units": 0.0,
+                },
+            )
+            line_bucket["revenue_share"] += share_rev
+            line_bucket["commission"] += comm
+            line_bucket["units"] += share_qty
+
+            per_rack_rev = share_rev / len(rack_codes)
+            per_rack_qty = share_qty / len(rack_codes)
+            for code in rack_codes:
+                rb = bucket["by_rack"].setdefault(code, {"rack_code": code, "revenue_share": 0.0, "units": 0.0})
+                rb["revenue_share"] += per_rack_rev
+                rb["units"] += per_rack_qty
+
+    staff_rows = []
+    for bucket in staff_acc.values():
+        by_line = sorted(
+            [
+                {
+                    **lb,
+                    "revenue_share": round(lb["revenue_share"]),
+                    "commission": round(lb["commission"]),
+                    "units": round(lb["units"], 2),
+                }
+                for lb in bucket["by_line"].values()
+            ],
+            key=lambda x: (-x["commission"], -x["revenue_share"]),
+        )
+        by_rack = sorted(
+            [
+                {
+                    **rb,
+                    "revenue_share": round(rb["revenue_share"]),
+                    "units": round(rb["units"], 2),
+                }
+                for rb in bucket["by_rack"].values()
+            ],
+            key=lambda x: (-x["revenue_share"], x["rack_code"]),
+        )
+        staff_rows.append({
+            "staff_id": bucket["staff_id"],
+            "name": bucket["name"],
+            "revenue_share": round(bucket["revenue_share"]),
+            "commission": round(bucket["commission"]),
+            "units": round(bucket["units"], 2),
+            "by_line": by_line,
+            "by_rack": by_rack,
+        })
+    staff_rows.sort(key=lambda x: (-x["commission"], -x["revenue_share"], x["staff_id"]))
+
+    return {
+        "branch": branch_key,
+        "branches": [{"key": line, "label": sales_line_label(line)} for line in store_lines()],
+        "range": {
+            "from": date_from.isoformat(),
+            "to": date_to.isoformat(),
+            "hour_from": label_from,
+            "hour_to": label_to,
+        },
+        "summary": {k: round(v) if k != "total_units" else v for k, v in summary.items()},
+        "staff_rows": staff_rows,
+        "unracked_items": unracked_items,
+    }

@@ -1,6 +1,9 @@
 """`/api/store-map/`: every endpoint checks the role here; `accounts/middleware.py` also limits store_staff to GET layout."""
 
+from datetime import datetime, time, timedelta
+
 from django.core.paginator import Paginator
+from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -21,8 +24,27 @@ from .commission import (
     save_commission_staff,
 )
 from .errors import Blocked, Conflict, Invalid
-from .layout import layout_payload, product_cards, rack_slots, save_layout, set_slot_products
-from .models import Rack, StoreLayout
+from .layout import (
+    TEHRAN,
+    layout_history,
+    layout_payload,
+    product_cards,
+    rack_slots,
+    save_historical_slots,
+    save_layout,
+    set_slot_products,
+)
+from .models import Rack, StoreCommissionLine, StoreLayout
+from .rack_commission import (
+    list_rack_lines,
+    list_rates,
+    list_shifts,
+    rack_commission_report,
+    save_item_override,
+    save_rack_lines,
+    save_rates,
+    save_shifts,
+)
 from .templates import delete_template, live_parts, save_template, template_payload
 
 DENIED = Response({"detail": "به این بخش دسترسی ندارید."}, status=status.HTTP_403_FORBIDDEN)
@@ -41,6 +63,20 @@ def _branch(request):
     return branch if branch in stores else None
 
 
+def _parse_at(raw, *, default_end_of_day=True):
+    if not raw:
+        return None
+    text = str(raw).strip()
+    dt = parse_datetime(text)
+    if dt is not None:
+        return dt.replace(tzinfo=TEHRAN) if dt.tzinfo is None else dt
+    d = parse_date(text)
+    if d is not None:
+        t = time(23, 59, 59) if default_end_of_day else time(9, 0, 0)
+        return datetime.combine(d, t, tzinfo=TEHRAN)
+    return False
+
+
 @api_view(["GET", "PUT"])
 def layout(request):
     if not _allowed(request, "design" if request.method == "PUT" else "view"):
@@ -49,8 +85,11 @@ def layout(request):
     if branch is None:
         return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
     if request.method == "GET":
+        at_dt = _parse_at(request.query_params.get("at"), default_end_of_day=True)
+        if at_dt is False:
+            return Response({"detail": "تاریخ یا ساعت نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
         found = StoreLayout.objects.select_related("updated_by").filter(branch=branch).first()
-        return Response({"branch": branch, "access": store_map_access(request.user), "layout": layout_payload(found)})
+        return Response({"branch": branch, "access": store_map_access(request.user), "layout": layout_payload(found, at=at_dt)})
     try:
         saved, created = save_layout(branch, request.data, request.user)
     except (Conflict, Blocked, Invalid) as error:
@@ -248,3 +287,166 @@ def commission_staff(request):
 @api_view(["PUT", "DELETE"])
 def commission_staff_detail(request, staff_id):
     return _detail_endpoint(request, staff_id, save_commission_staff, delete_commission_staff, "این کارمند پیدا نشد.")
+
+
+@api_view(["GET"])
+def history(request):
+    if not _allowed(request, "view"):
+        return DENIED
+    branch = _branch(request)
+    if branch is None:
+        return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    date_from = date_to = None
+    raw_date = request.query_params.get("date")
+    if raw_date:
+        parsed = parse_date(str(raw_date).strip())
+        if parsed is None:
+            return Response({"detail": "تاریخ نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+        date_from = datetime.combine(parsed, time.min, tzinfo=TEHRAN)
+        date_to = datetime.combine(parsed + timedelta(days=1), time.min, tzinfo=TEHRAN)
+    return Response({"branch": branch, "results": layout_history(branch, date_from=date_from, date_to=date_to)})
+
+
+@api_view(["PUT"])
+def layout_historical(request):
+    if not _allowed(request, "edit"):
+        return DENIED
+    branch = _branch(request)
+    if branch is None:
+        return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    at_dt = _parse_at(request.data.get("at"), default_end_of_day=False)
+    if not at_dt:
+        return Response({"detail": "تاریخ و ساعت معتبر وارد کنید."}, status=status.HTTP_400_BAD_REQUEST)
+    slots = request.data.get("slots")
+    if not isinstance(slots, list):
+        return Response({"detail": "لیست جایگاه‌ها نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    all_pids = []
+    for item in slots:
+        if not isinstance(item, dict) or not isinstance(item.get("product_ids"), list):
+            return Response({"detail": "ساختار جایگاه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+        if any(not _is_int(pid) for pid in item["product_ids"]):
+            return Response({"detail": "شناسه کالا نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+        all_pids.extend(item["product_ids"])
+    if err := _missing_products(list(dict.fromkeys(all_pids))):
+        return err
+    try:
+        result = save_historical_slots(branch, at_dt, slots, request.user)
+    except Invalid as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(result)
+
+
+@api_view(["GET", "PUT"])
+def commission_shifts(request):
+    if request.method == "GET":
+        if not store_commission_access(request.user):
+            return DENIED
+        branch = _branch(request)
+        if branch is None:
+            return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(list_shifts(branch, request.query_params.get("date")))
+    if not store_commission_manage_access(request.user):
+        return DENIED
+    branch = _branch(request)
+    if branch is None:
+        return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        saved = save_shifts(branch, request.data.get("date"), request.data.get("shifts"), request.user)
+    except Invalid as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(saved)
+
+
+@api_view(["GET", "PUT"])
+def commission_rates(request):
+    if request.method == "GET":
+        if not store_commission_access(request.user):
+            return DENIED
+        return Response(list_rates())
+    if not store_commission_manage_access(request.user):
+        return DENIED
+    try:
+        saved = save_rates(request.data.get("rates"), request.user)
+    except Invalid as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(saved)
+
+
+@api_view(["GET"])
+def commission_rack_report(request):
+    if not store_commission_access(request.user):
+        return DENIED
+    report = rack_commission_report(request.query_params)
+    if report is None:
+        return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(report)
+
+
+@api_view(["PUT"])
+def commission_override(request, pos_item_id):
+    if not store_commission_manage_access(request.user):
+        return DENIED
+    try:
+        saved = save_item_override(pos_item_id, request.data, request.user)
+    except Invalid as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    if saved is None:
+        return Response({"detail": "این ردیف فروش پیدا نشد."}, status=status.HTTP_404_NOT_FOUND)
+    return Response(saved)
+
+
+@api_view(["GET", "PUT"])
+def commission_rack_lines(request):
+    if request.method == "GET":
+        if not store_commission_access(request.user):
+            return DENIED
+        branch = _branch(request)
+        if branch is None:
+            return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(list_rack_lines(branch))
+    if not store_commission_manage_access(request.user):
+        return DENIED
+    branch = _branch(request)
+    if branch is None:
+        return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        saved = save_rack_lines(branch, request.data.get("assignments"), request.user)
+    except Invalid as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(saved)
+
+
+@api_view(["PATCH"])
+def rack_meta(request, rack_id):
+    if not _allowed(request, "edit"):
+        return DENIED
+    rack = Rack.objects.filter(id=rack_id, deleted_at__isnull=True).first()
+    if rack is None:
+        return Response({"detail": "این رگال پیدا نشد."}, status=status.HTTP_404_NOT_FOUND)
+    data = request.data or {}
+    if "code" in data:
+        code = str(data.get("code") or "").strip()[:32]
+        if not code:
+            return Response({"detail": "عنوان/کد رگال نمی‌تواند خالی باشد."}, status=status.HTTP_400_BAD_REQUEST)
+        if Rack.objects.filter(layout=rack.layout, deleted_at__isnull=True, code=code).exclude(id=rack.id).exists():
+            return Response({"detail": f"کد رگال «{code}» تکراری است."}, status=status.HTTP_400_BAD_REQUEST)
+        rack.code = code
+    if "commission_line_id" in data:
+        lid = data.get("commission_line_id")
+        if lid in (None, ""):
+            rack.commission_line = None
+        else:
+            if not _is_int(lid):
+                return Response({"detail": "دسته‌بندی رگال نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+            line = StoreCommissionLine.objects.filter(id=lid, deleted_at__isnull=True).first()
+            if line is None:
+                return Response({"detail": "دسته‌بندی رگال پیدا نشد."}, status=status.HTTP_404_NOT_FOUND)
+            rack.commission_line = line
+    rack.save(update_fields=["code", "commission_line", "updated_at"])
+    line = rack.commission_line if rack.commission_line_id and rack.commission_line and rack.commission_line.deleted_at is None else None
+    return Response({
+        "id": rack.id,
+        "code": rack.code,
+        "commission_line_id": line.id if line else None,
+        "commission_line_name": line.name if line else None,
+    })

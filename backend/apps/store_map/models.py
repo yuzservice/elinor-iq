@@ -8,6 +8,7 @@ Templates, their elements, racks and slots are soft-deleted (`deleted_at`) so th
 from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
+from django.utils import timezone
 
 from apps.sales.models import SalesLine
 
@@ -81,6 +82,7 @@ class Rack(models.Model):
 
     layout = models.ForeignKey(StoreLayout, on_delete=models.PROTECT, related_name="racks")
     template = models.ForeignKey(RackTemplate, null=True, blank=True, on_delete=models.PROTECT, related_name="racks")
+    commission_line = models.ForeignKey("StoreCommissionLine", null=True, blank=True, on_delete=models.SET_NULL, related_name="racks")
     code = models.CharField(max_length=32)
     x_cm = models.IntegerField()
     y_cm = models.IntegerField()
@@ -137,17 +139,22 @@ class SlotProduct(models.Model):
 
 class SlotProductHistory(models.Model):
     REASONS = [("assign", "assign"), ("clear", "clear"), ("slot_removed", "slot_removed")]
+    SOURCES = [("live", "live"), ("backfill", "backfill"), ("sheet_import", "sheet_import")]
 
     slot = models.ForeignKey(RackSlot, on_delete=models.PROTECT, related_name="history")
     old_product = models.ForeignKey("products.Product", null=True, blank=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
     new_product = models.ForeignKey("products.Product", null=True, blank=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
     reason = models.CharField(max_length=16, choices=REASONS)
+    source = models.CharField(max_length=16, choices=SOURCES, default="live")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
-    at = models.DateTimeField(auto_now_add=True)
+    at = models.DateTimeField(default=timezone.now, db_index=True)
 
     class Meta:
         db_table = "store_slot_product_history"
         ordering = ["-at", "-id"]
+        indexes = [
+            models.Index(fields=["slot", "at"], name="store_slot_hist_slot_at_idx"),
+        ]
 
 
 class StoreCommissionLine(models.Model):
@@ -174,6 +181,8 @@ class StoreCommissionStaff(models.Model):
     name = models.CharField(max_length=80)
     branch = models.CharField(max_length=16, blank=True, default="")
     lines = models.ManyToManyField(StoreCommissionLine, related_name="staff_members", blank=True)
+    default_minute_from = models.PositiveSmallIntegerField(default=570)  # 09:30
+    default_minute_to = models.PositiveSmallIntegerField(default=1350)  # 22:30
     deleted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -185,3 +194,70 @@ class StoreCommissionStaff(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["name"], condition=models.Q(deleted_at__isnull=True), name="store_comm_staff_name_uniq_live"),
         ]
+
+
+class StoreStaffShift(models.Model):
+    """Daily shift & rack/warehouse responsibility for a staff member in a branch (Tehran local minutes [from, to))."""
+
+    branch = models.CharField(max_length=16, choices=SalesLine.choices, db_index=True)
+    date = models.DateField(db_index=True)
+    staff = models.ForeignKey(StoreCommissionStaff, on_delete=models.CASCADE, related_name="shifts")
+    minute_from = models.PositiveSmallIntegerField(default=540)  # 09:00
+    minute_to = models.PositiveSmallIntegerField(default=1320)  # 22:00 (max 1440)
+    use_staff_lines = models.BooleanField(default=True)
+    lines = models.ManyToManyField(StoreCommissionLine, blank=True, related_name="staff_shifts")
+    racks = models.ManyToManyField(Rack, blank=True, related_name="staff_shifts")
+    is_warehouse = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        db_table = "store_staff_shifts"
+        ordering = ["date", "minute_from", "staff_id", "id"]
+        indexes = [
+            models.Index(fields=["branch", "date"], name="store_shift_branch_date_idx"),
+        ]
+
+
+class StoreStaffShiftLine(models.Model):
+    """Per-shift rack category allocation with optional share percentage (default 100%)."""
+
+    shift = models.ForeignKey(StoreStaffShift, on_delete=models.CASCADE, related_name="line_allocations")
+    line = models.ForeignKey(StoreCommissionLine, on_delete=models.CASCADE, related_name="shift_allocations")
+    share_percent = models.DecimalField(max_digits=5, decimal_places=2, default=100)
+
+    class Meta:
+        db_table = "store_staff_shift_lines"
+        constraints = [
+            models.UniqueConstraint(fields=["shift", "line"], name="store_shift_line_uniq"),
+        ]
+
+
+class StoreCommissionRate(models.Model):
+    """Commission percentage rate for a (staff, commission line) pair."""
+
+    staff = models.ForeignKey(StoreCommissionStaff, on_delete=models.CASCADE, related_name="rates")
+    line = models.ForeignKey(StoreCommissionLine, on_delete=models.CASCADE, related_name="rates")
+    rate_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        db_table = "store_commission_rates"
+        constraints = [
+            models.UniqueConstraint(fields=["staff", "line"], name="store_comm_rate_staff_line_uniq"),
+        ]
+
+
+class PosItemCommissionOverride(models.Model):
+    """Manual staff assignment for a POS sale item (e.g. items sold while not on any rack)."""
+
+    pos_item_id = models.BigIntegerField(unique=True)
+    staff = models.ForeignKey(StoreCommissionStaff, null=True, blank=True, on_delete=models.SET_NULL, related_name="item_overrides")
+    note = models.CharField(max_length=160, blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        db_table = "store_pos_item_overrides"

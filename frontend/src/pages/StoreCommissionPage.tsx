@@ -7,8 +7,10 @@ import { parseIds } from "../features/categories/categoryTree";
 import { useCategoryTree } from "../features/categories/useCategoryTree";
 import { LINES } from "../features/products/display";
 import { CommissionManagePanel } from "../features/store/CommissionManagePanel";
+import { RackCommissionView } from "../features/store/RackCommissionView";
+import { ShiftsPanel } from "../features/store/ShiftsPanel";
 import { StoreSubNav } from "../features/store/StoreSubNav";
-import type { CommissionLineDef, CommissionResponse, CommissionStaffDef } from "../features/store/types";
+import type { CommissionLineDef, CommissionResponse, CommissionStaffDef, RackCommissionResponse } from "../features/store/types";
 import { useAuth } from "../hooks/useAuth";
 import { formatJalali, toFaDigits } from "../lib/dates";
 import { tehranTodayIso } from "../lib/format";
@@ -198,7 +200,15 @@ export function StoreCommissionPage() {
   const { user } = useAuth();
   const canManage = canManageStoreCommission(user);
   const [params, setParams] = useSearchParams();
-  const viewTab = canManage && params.get("tab") === "manage" ? "manage" : "report";
+  const rawTab = params.get("tab") || "rack";
+  const viewTab =
+    canManage && rawTab === "manage"
+      ? "manage"
+      : canManage && rawTab === "shifts"
+        ? "shifts"
+        : rawTab === "report"
+          ? "report"
+          : "rack";
 
   const nodes = useCategoryTree();
   const today = tehranTodayIso();
@@ -232,7 +242,7 @@ export function StoreCommissionPage() {
     key,
     label: LINES.find((l) => l.key === key)?.label ?? key,
   }));
-  if (storeLines.length > 1) branchOptions.push({ key: "ALL", label: "همه شعب" });
+  if (storeLines.length > 1 && viewTab === "report") branchOptions.push({ key: "ALL", label: "همه شعب" });
 
   const staffIdRaw = params.get("staff_id") || "";
   const activeStaff = staffList.find((s) => String(s.id) === staffIdRaw) ?? null;
@@ -255,6 +265,9 @@ export function StoreCommissionPage() {
   const [data, setData] = useState<CommissionResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [rackData, setRackData] = useState<RackCommissionResponse | null>(null);
+  const [rackLoading, setRackLoading] = useState(true);
+  const [rackError, setRackError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
   const updateParams = (changes: Record<string, string | null>) => {
@@ -262,6 +275,34 @@ export function StoreCommissionPage() {
     Object.entries(changes).forEach(([key, value]) => (value == null ? next.delete(key) : next.set(key, value)));
     setParams(next);
   };
+
+  useEffect(() => {
+    if (viewTab !== "rack") return;
+    let alive = true;
+    setRackLoading(true);
+    setRackError("");
+    storeMapService
+      .rackCommission({
+        branch: branch === "ALL" ? defaultBranch : branch,
+        from,
+        to,
+        hour_from: hourFrom,
+        hour_to: hourTo,
+        staff_id: activeStaff ? String(activeStaff.id) : staffIdRaw || undefined,
+      })
+      .then((res) => {
+        if (alive) setRackData(res);
+      })
+      .catch((err) => {
+        if (alive) setRackError((err as Error).message || "خطا در محاسبه پورسانت رگال");
+      })
+      .finally(() => {
+        if (alive) setRackLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [viewTab, branch, defaultBranch, from, to, hourFrom, hourTo, activeStaff, staffIdRaw, reloadKey]);
 
   useEffect(() => {
     if (viewTab !== "report") return;
@@ -326,30 +367,44 @@ export function StoreCommissionPage() {
     <div className="flex flex-col gap-3.5">
       <StoreSubNav />
 
-      {canManage ? (
-        <nav aria-label="بخش‌های پورسانت" className="flex gap-1 overflow-x-auto rounded-[14px] border border-line bg-surface p-1.5">
-          <button type="button" onClick={() => updateParams({ tab: null })} className={tabClass(viewTab === "report")}>
-            گزارش پورسانت
-          </button>
-          <button type="button" onClick={() => updateParams({ tab: "manage" })} className={tabClass(viewTab === "manage")}>
-            لاین‌ها و کارمندها
-          </button>
-        </nav>
-      ) : null}
+      <nav aria-label="بخش‌های پورسانت" className="flex gap-1 overflow-x-auto rounded-[14px] border border-line bg-surface p-1.5">
+        <button type="button" onClick={() => updateParams({ tab: null })} className={tabClass(viewTab === "rack")}>
+          پورسانت رگال
+        </button>
+        <button type="button" onClick={() => updateParams({ tab: "report" })} className={tabClass(viewTab === "report")}>
+          گزارش لاین و کالا
+        </button>
+        {canManage ? (
+          <>
+            <button type="button" onClick={() => updateParams({ tab: "shifts" })} className={tabClass(viewTab === "shifts")}>
+              ثبت عملکرد روزانه
+            </button>
+            <button type="button" onClick={() => updateParams({ tab: "manage" })} className={tabClass(viewTab === "manage")}>
+              کارمندان و ضرایب
+            </button>
+          </>
+        ) : null}
+      </nav>
 
       <div className="flex flex-wrap items-end justify-between gap-2.5">
         <div>
           <h1 className="m-0 text-2xl font-extrabold text-ink">پورسانت</h1>
           <p className="m-0 mt-1 text-[12.5px] text-muted">
             {viewTab === "manage"
-              ? "تعریف لاین‌ها (دسته‌بندی‌های سایت) و کارمندان هر شعبه"
-              : "تعداد فروش هر کالا و جمع کل بر اساس کارمند، لاین، شعبه، دسته‌بندی و ساعت فاکتور"}
+              ? "تعریف کارمندان و جدول ضریب پورسانت هر کارمند در هر دسته رگال"
+              : viewTab === "shifts"
+                ? "ثبت ساعت ورود و خروج، دسته‌بندی رگال‌های در اختیار و درصد سهم هر کارمند در روز"
+                : viewTab === "rack"
+                  ? "محاسبه سهم فروش و پورسانت بر اساس چیدمان رگال‌ها، حضور کارمند و ضریب دسته رگال"
+                  : "تعداد فروش هر کالا و جمع کل بر اساس کارمند، لاین، شعبه، دسته‌بندی و ساعت فاکتور"}
           </p>
         </div>
       </div>
 
       {viewTab === "manage" ? (
         <CommissionManagePanel nodes={nodes} lines={linesList} staff={staffList} onChanged={loadCatalog} />
+      ) : viewTab === "shifts" ? (
+        <ShiftsPanel />
       ) : (
         <>
           {/* HomePage-style slim filter bar */}
@@ -386,7 +441,7 @@ export function StoreCommissionPage() {
                 </DropdownPill>
               ) : null}
 
-              {linesList.length ? (
+              {viewTab === "report" && linesList.length ? (
                 <DropdownPill
                   label="لاین"
                   valueText={linesValueText}
@@ -478,17 +533,31 @@ export function StoreCommissionPage() {
                 }
               />
 
-              <CategoryTreeSelect
-                overlay
-                label="دسته‌بندی"
-                nodes={nodes}
-                selected={selectedCats}
-                onChange={(ids) => updateParams({ category_ids: ids.length ? ids.join(",") : null })}
-              />
+              {viewTab === "report" ? (
+                <CategoryTreeSelect
+                  overlay
+                  label="دسته‌بندی"
+                  nodes={nodes}
+                  selected={selectedCats}
+                  onChange={(ids) => updateParams({ category_ids: ids.length ? ids.join(",") : null })}
+                />
+              ) : null}
             </div>
 
             <span className="text-[12px] text-muted">{scopeParts.join(" · ")}</span>
           </section>
+
+          {viewTab === "rack" ? (
+            <RackCommissionView
+              data={rackData}
+              loading={rackLoading}
+              error={rackError}
+              staffList={staffList}
+              canManage={canManage}
+              onReload={() => setReloadKey((k) => k + 1)}
+            />
+          ) : (
+            <>
 
           {error ? (
             <div role="alert" className={`${CARD} flex items-center justify-between gap-3 p-4 text-sm text-rose`}>
@@ -665,6 +734,8 @@ export function StoreCommissionPage() {
               </table>
             </div>
           </section>
+            </>
+          )}
         </>
       )}
     </div>

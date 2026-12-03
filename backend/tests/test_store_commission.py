@@ -236,9 +236,11 @@ def test_lines_and_staff_crud_and_report_integration(fixture_data):
     assert r1.status_code == 201 and r2.status_code == 201
     l1, l2 = r1.data["id"], r2.data["id"]
 
-    # Validation: duplicate name and empty categories rejected
+    # Validation: duplicate name rejected; empty categories allowed (rack-only lines)
     assert manager.post(LINES_URL, {"name": "لاین وست", "category_ids": [sub_vest.id]}, format="json").status_code == 400
-    assert manager.post(LINES_URL, {"name": "بدون دسته", "category_ids": []}, format="json").status_code == 400
+    empty_cat = manager.post(LINES_URL, {"name": "بدون دسته", "category_ids": []}, format="json")
+    assert empty_cat.status_code == 201
+    assert manager.delete(f"{LINES_URL}{empty_cat.data['id']}/").status_code == 204
 
     # Create staff member working in SARI on BOTH lines
     s_res = manager.post(STAFF_URL, {"name": "سارا محمدی", "branch": "SARI", "line_ids": [l1, l2]}, format="json")

@@ -141,6 +141,8 @@ def _serialize_staff(staff):
         "name": staff.name,
         "branch": staff.branch,
         "branch_label": sales_line_label(staff.branch) if staff.branch else "همه شعب",
+        "default_hour_from": _fmt_minutes(staff.default_minute_from),
+        "default_hour_to": _fmt_minutes(staff.default_minute_to),
         "line_ids": [line.id for line in live_lines],
         "lines": [{"id": line.id, "name": line.name} for line in live_lines],
     }
@@ -162,8 +164,6 @@ def save_commission_line(line_id, data, user):
         raise Invalid("نام لاین باید بین ۱ تا ۸۰ کاراکتر باشد.")
     node_map = _category_node_map()
     category_ids = [cid for cid in parse_ids((data or {}).get("category_ids")) if cid in node_map]
-    if not category_ids:
-        raise Invalid("حداقل یک دسته‌بندی برای لاین انتخاب کنید.")
 
     dup_qs = StoreCommissionLine.objects.filter(deleted_at__isnull=True, name=name)
     if line_id is not None:
@@ -220,7 +220,12 @@ def save_commission_staff(staff_id, data, user):
     line_ids = parse_ids((data or {}).get("line_ids"))
     live_lines = list(StoreCommissionLine.objects.filter(id__in=line_ids, deleted_at__isnull=True))
     if not live_lines or len(live_lines) != len(line_ids):
-        raise Invalid("حداقل یک لاین معتبر برای کارمند انتخاب کنید.")
+        raise Invalid("حداقل یک دسته‌بندی رگال معتبر برای کارمند انتخاب کنید.")
+
+    default_m_from = _parse_clock((data or {}).get("default_hour_from"), 570)
+    default_m_to = _parse_clock((data or {}).get("default_hour_to"), 1350)
+    if not (0 <= default_m_from < default_m_to <= MINUTES_PER_DAY):
+        raise Invalid("ساعت ورود و خروج پیش‌فرض نامعتبر است.")
 
     dup_qs = StoreCommissionStaff.objects.filter(deleted_at__isnull=True, name=name)
     if staff_id is not None:
@@ -231,15 +236,23 @@ def save_commission_staff(staff_id, data, user):
     try:
         with transaction.atomic():
             if staff_id is None:
-                staff = StoreCommissionStaff.objects.create(name=name, branch=branch, updated_by=user)
+                staff = StoreCommissionStaff.objects.create(
+                    name=name,
+                    branch=branch,
+                    default_minute_from=default_m_from,
+                    default_minute_to=default_m_to,
+                    updated_by=user,
+                )
             else:
                 staff = StoreCommissionStaff.objects.filter(pk=staff_id, deleted_at__isnull=True).first()
                 if staff is None:
                     return None
                 staff.name = name
                 staff.branch = branch
+                staff.default_minute_from = default_m_from
+                staff.default_minute_to = default_m_to
                 staff.updated_by = user
-                staff.save(update_fields=["name", "branch", "updated_by", "updated_at"])
+                staff.save(update_fields=["name", "branch", "default_minute_from", "default_minute_to", "updated_by", "updated_at"])
             staff.lines.set(live_lines)
     except IntegrityError as exc:
         raise Invalid("کارمندی با این نام قبلاً ثبت شده است.") from exc

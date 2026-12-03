@@ -3,18 +3,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
-import { toEnDigits, toFaDigits } from "../lib/dates";
+import { JalaliDateField } from "../components/JalaliDatePicker";
+import { formatJalali, toEnDigits, toFaDigits, todayIso } from "../lib/dates";
 import { StoreSubNav } from "../features/store/StoreSubNav";
 import { storeMapService, type SlotUpdate } from "../services/storeMap";
 import { Autosave, SAVE_TEXT, createSerial, type SaveStatus, type VersionRef } from "../features/store/autosave";
 import { Board, doorEdge, type RackTool } from "../features/store/Board";
+import { HistoryPanel } from "../features/store/HistoryPanel";
+import { RackCategoriesPanel } from "../features/store/RackCategoriesPanel";
 import { RackDialog } from "../features/store/RackDialog";
 import { TemplateMini, TemplatesPanel, templateMeta } from "../features/store/TemplatesPanel";
 import {
   STORE_MAX, STORE_MIN, ZOOM, applyCreated, applyTemplateResult, byId, clampRack, copyRack, findRacks, fitZoom, fromServer, newRack, nextRotation, overlapping,
   placed, placedProducts, slotProducts, templateFromServer, toDoc, toTemplateDoc,
 } from "../features/store/geometry";
-import type { Access, DoorSide, Layout, MapProduct, Slot, Template } from "../features/store/types";
+import type { Access, DoorSide, HistoryRevision, Layout, MapProduct, Slot, Template } from "../features/store/types";
 
 const BRANCH = "SARI";
 const BRANCH_LABEL = "ساری";
@@ -29,13 +32,14 @@ const isMobileDevice = () => typeof window !== "undefined" && (window.innerWidth
 const isPortraitView = () => typeof window !== "undefined" && window.innerHeight > window.innerWidth;
 const meters = (cm: number) => toFaDigits(String(cm / 100).replace(".", "٫"));
 
-function Tabs({ design }: { design: boolean }) {
+function Tabs({ design, edit }: { design: boolean; edit: boolean }) {
   const tab = ({ isActive }: { isActive: boolean }) =>
     `inline-flex min-h-[34px] items-center whitespace-nowrap rounded-[10px] px-3.5 text-[13px] no-underline ${isActive ? "bg-accent/15 font-semibold text-ink" : "text-muted hover:text-ink"}`;
   const badge = <span className="ms-1.5 rounded-full bg-warning/15 px-[7px] py-px text-[10.5px] text-warning">فقط مدیر</span>;
   return (
     <nav aria-label="فروشگاه" className="flex gap-1 overflow-x-auto rounded-[14px] border border-line bg-surface p-1.5">
       <NavLink to="/store" end className={tab}>نقشه فروشگاه</NavLink>
+      {edit ? <NavLink to="/store/categories" className={tab}>دسته‌بندی رگال‌ها</NavLink> : null}
       {design ? <NavLink to="/store/design" className={tab}>طراحی نقشه{badge}</NavLink> : null}
       {design ? <NavLink to="/store/templates" className={tab}>قالب رگال‌ها{badge}</NavLink> : null}
     </nav>
@@ -63,7 +67,14 @@ export function StorePage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const access = (user?.store_map ?? null) as Access | null;
-  const view = access === "design" && pathname.startsWith("/store/design") ? "design" : access === "design" && pathname.startsWith("/store/templates") ? "templates" : "map";
+  const view =
+    access !== "view" && pathname.startsWith("/store/categories")
+      ? "categories"
+      : access === "design" && pathname.startsWith("/store/design")
+        ? "design"
+        : access === "design" && pathname.startsWith("/store/templates")
+          ? "templates"
+          : "map";
   const [layout, setLayout] = useState<Layout | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -81,6 +92,15 @@ export function StorePage() {
   const [layoutStatus, setLayoutStatus] = useState<{ status: SaveStatus; message?: string }>({ status: "idle" });
   const [templateStatus, setTemplateStatus] = useState<{ status: SaveStatus; message?: string }>({ status: "idle" });
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyDate, setHistoryDate] = useState("");
+  const [historyTime, setHistoryTime] = useState("09:00");
+  const [previewAt, setPreviewAt] = useState<string | null>(null);
+  const [revisions, setRevisions] = useState<HistoryRevision[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [dirtyHistorical, setDirtyHistorical] = useState<Record<number, number[]>>({});
+  const [savingHistorical, setSavingHistorical] = useState(false);
+  const [commissionLines, setCommissionLines] = useState<{ id: number; name: string }[]>([]);
   const layoutRef = useRef<Layout | null>(null);
   const boardViewportRef = useRef<HTMLDivElement>(null);
   const didAutoFitRef = useRef(false);
@@ -168,13 +188,81 @@ export function StorePage() {
     setLayout(next);
   }, []);
 
-  const load = useCallback(async () => {
-    const data = await storeMapService.layout(BRANCH);
+  const load = useCallback(async (at?: string) => {
+    const data = await storeMapService.layout(BRANCH, at);
     const loaded = fromServer(data.layout);
     version.current = loaded?.version ?? null;
     apply(loaded);
     return loaded;
   }, [apply, version]);
+
+  const loadHistory = useCallback(async (date?: string) => {
+    setHistoryLoading(true);
+    try {
+      const res = await storeMapService.history(BRANCH, date || undefined);
+      setRevisions(res.results);
+    } catch {
+      setRevisions([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
+  const openHistoryPanel = useCallback(() => {
+    const next = !historyOpen;
+    setHistoryOpen(next);
+    if (next) void loadHistory(historyDate);
+  }, [historyDate, historyOpen, loadHistory]);
+
+  const selectHistoricalDate = useCallback(async (nextDate: string, nextTime = historyTime) => {
+    setHistoryDate(nextDate);
+    setPreviewAt(null);
+    setDirtyHistorical({});
+    setMessage(null);
+    if (!nextDate) {
+      await load();
+      if (historyOpen) void loadHistory();
+      return;
+    }
+    const atIso = `${nextDate}T${nextTime || "09:00"}:00+03:30`;
+    await load(atIso);
+    if (historyOpen) void loadHistory(nextDate);
+  }, [historyOpen, historyTime, load, loadHistory]);
+
+  const selectRevision = useCallback(async (at: string) => {
+    setPreviewAt(at);
+    setDirtyHistorical({});
+    await load(at);
+  }, [load]);
+
+  const exitHistorical = useCallback(async () => {
+    setHistoryDate("");
+    setPreviewAt(null);
+    setDirtyHistorical({});
+    setMessage(null);
+    await load();
+    if (historyOpen) void loadHistory();
+  }, [historyOpen, load, loadHistory]);
+
+  const saveHistorical = useCallback(async () => {
+    if (!historyDate) return;
+    const slots = Object.entries(dirtyHistorical).map(([sid, product_ids]) => ({ slot_id: Number(sid), product_ids }));
+    if (!slots.length) return;
+    setSavingHistorical(true);
+    setMessage(null);
+    try {
+      const atIso = `${historyDate}T${historyTime || "09:00"}:00+03:30`;
+      const res = await storeMapService.saveHistorical(BRANCH, atIso, slots);
+      apply(fromServer(res.layout));
+      setDirtyHistorical({});
+      setMessage({ text: `چیدمان تاریخ ${formatJalali(historyDate)} (${toFaDigits(historyTime)}) ذخیره شد.`, bad: false });
+      if (historyOpen) void loadHistory(historyDate);
+    } catch (err) {
+      setMessage({ text: (err as Error).message, bad: true });
+    } finally {
+      setSavingHistorical(false);
+    }
+  }, [apply, dirtyHistorical, historyDate, historyOpen, historyTime, loadHistory]);
 
   useEffect(() => {
     let alive = true;
@@ -182,10 +270,38 @@ export function StorePage() {
       .then((loaded) => alive && setSelected(loaded?.racks[0]?.key ?? null))
       .catch((err) => alive && setLoadError((err as Error).message))
       .finally(() => alive && setLoading(false));
+    if (access && access !== "view") {
+      storeMapService
+        .commissionLines()
+        .then((res) => alive && setCommissionLines(res.results.map((l) => ({ id: l.id, name: l.name }))))
+        .catch(() => undefined);
+    }
     return () => {
       alive = false;
     };
-  }, [load]);
+  }, [access, load, view]);
+
+  const updateRackMeta = useCallback(
+    async (rackId: number, patch: { code: string; commission_line_id: number | null }) => {
+      const saved = await storeMapService.updateRackMeta(rackId, patch);
+      const cur = layoutRef.current;
+      if (!cur) return;
+      apply({
+        ...cur,
+        racks: cur.racks.map((r) =>
+          r.id !== rackId
+            ? r
+            : {
+                ...r,
+                code: saved.code,
+                commission_line_id: saved.commission_line_id,
+                commission_line_name: saved.commission_line_name,
+              },
+        ),
+      });
+    },
+    [apply],
+  );
 
   if (!saversRef.current && access === "design") {
     saversRef.current = {
@@ -317,6 +433,10 @@ export function StorePage() {
       }
 
       putSlot({ products: nextItems, product: nextItems[0] ?? null });
+      if (historyDate && !previewAt) {
+        setDirtyHistorical((prevDirty) => ({ ...prevDirty, [slotId]: nextItems.map((p) => p.id) }));
+        return;
+      }
       try {
         const saved = await storeMapService.updateSlot(slotId, update);
         putSlot(saved);
@@ -327,7 +447,7 @@ export function StorePage() {
     });
     slotQueueRef.current.set(slotId, run);
     return run;
-  }, [apply]);
+  }, [apply, historyDate, previewAt]);
 
   const templates = useMemo(() => byId(layout?.templates ?? []), [layout?.templates]);
   const hits = useMemo(() => (layout && view === "map" ? findRacks(layout.racks, find) : null), [layout, find, view]);
@@ -400,6 +520,7 @@ export function StorePage() {
 
   const titles = {
     map: [`نقشه فروشگاه ${BRANCH_LABEL}`, access === "view" ? "روی هر رگال بزنید تا کالاهایش را ببینید." : "روی هر رگال بزنید تا کالاهایش را ببینید یا کالا اضافه کنید."],
+    categories: ["دسته‌بندی رگال‌ها", "تعریف دسته‌های رگال برای نظم‌دهی نقشه و محاسبه پورسانت."],
     design: [`طراحی نقشه فروشگاه ${BRANCH_LABEL}`, "رگال‌ها را از قالب‌ها روی نقشه بچینید. شکل هر رگال در «قالب رگال‌ها» ساخته می‌شود."],
     templates: ["قالب رگال‌ها", "هر قالب یک بار ساخته می‌شود و هر چند بار روی نقشه می‌نشیند؛ تغییر قالب روی همه‌ی رگال‌های آن اعمال می‌شود."],
   }[view];
@@ -463,7 +584,7 @@ export function StorePage() {
       ) : null}
 
       <StoreSubNav />
-      <Tabs design={access === "design"} />
+      <Tabs design={access === "design"} edit={access !== "view"} />
       <div className="flex flex-wrap items-end justify-between gap-2.5">
         <div className="flex flex-col gap-1">
           <h1 className="m-0 text-2xl font-extrabold text-ink">{titles[0]}</h1>
@@ -491,13 +612,17 @@ export function StorePage() {
         )
       ) : null}
 
+      {view === "categories" ? (
+        <RackCategoriesPanel />
+      ) : null}
+
       {layout && view === "templates" ? (
         <TemplatesPanel templates={layout.templates} racks={layout.racks} selectedId={selectedTemplate}
           onSelect={(id) => (setParams({ t: String(id) }), setMessage(null))} onCreate={createTemplate} onChange={changeTemplate} onDelete={deleteTemplate}
           message={message} onMessage={(text, bad) => setMessage({ text, bad })} />
       ) : null}
 
-      {layout && view !== "templates" && !isImmersive ? (
+      {layout && view !== "templates" && view !== "categories" && !isImmersive ? (
         <section aria-label="نقشه کف" className="flex flex-col gap-2.5 rounded-[18px] border border-line bg-surface px-4 py-3.5 max-sm:px-2.5">
           <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-elevated px-2.5 py-2">
             {view === "design" ? (
@@ -539,7 +664,43 @@ export function StorePage() {
             )}
             <span className="flex-1" />
             {view === "map" ? (
-              <button type="button" onClick={enterLandscapeFullscreen} className={`${GHOST} !border-accent/40 !text-ink`}>تمام‌صفحه افقی</button>
+              <>
+                <JalaliDateField
+                  value={historyDate}
+                  compact
+                  allowEmpty
+                  emptyLabel="نمای زنده (امروز)"
+                  onChange={(nextDate) => {
+                    if (nextDate && nextDate > todayIso()) {
+                      setMessage({ text: "تاریخ آینده قابل انتخاب نیست.", bad: true });
+                      return;
+                    }
+                    void selectHistoricalDate(nextDate);
+                  }}
+                />
+                {historyDate ? (
+                  <input
+                    type="time"
+                    value={historyTime}
+                    aria-label="ساعت چیدمان تاریخی"
+                    onChange={(e) => {
+                      const nextTime = e.target.value || "09:00";
+                      setHistoryTime(nextTime);
+                      void selectHistoricalDate(historyDate, nextTime);
+                    }}
+                    className="min-h-8 rounded-lg border border-line bg-surface px-2 text-xs text-ink"
+                  />
+                ) : null}
+                <button
+                  type="button"
+                  aria-pressed={historyOpen}
+                  onClick={openHistoryPanel}
+                  className={`${GHOST} ${historyOpen ? "!border-accent/50 bg-accent/15 !text-ink" : ""}`}
+                >
+                  تاریخچه نسخه‌ها
+                </button>
+                <button type="button" onClick={enterLandscapeFullscreen} className={`${GHOST} !border-accent/40 !text-ink`}>تمام‌صفحه افقی</button>
+              </>
             ) : null}
             <button type="button" aria-pressed={codesOn} onClick={() => setCodesOn(!codesOn)} className={`${GHOST} ${codesOn ? "!border-accent/50 bg-accent/15 !text-ink" : ""}`}>کد کالا روی رگال</button>
             <button type="button" onClick={fitToScreen} className={GHOST}>کل نقشه</button>
@@ -547,9 +708,51 @@ export function StorePage() {
             <button type="button" aria-label="کوچک‌نمایی" onClick={() => setZoom(Math.max(ZOOM.min, zoom - ZOOM.step))} className="h-[30px] w-[30px] cursor-pointer rounded-lg border border-line bg-transparent p-0 text-sm text-muted hover:text-ink">−</button>
             <button type="button" aria-label="بزرگ‌نمایی" onClick={() => setZoom(Math.min(ZOOM.max, zoom + ZOOM.step))} className="h-[30px] w-[30px] cursor-pointer rounded-lg border border-line bg-transparent p-0 text-sm text-muted hover:text-ink">+</button>
           </div>
-          <Board layout={layout} templates={templates} zoom={zoom} codesOn={codesOn} hits={hits} focusKey={focusKey}
-            viewportRef={boardViewportRef} onZoomChange={setZoom} onOpen={(key, elKey) => setOpen({ key, elKey })}
-            design={view === "design" ? { selected, overlap, onSelect: setSelected, onChange: change, onTool: tool } : undefined} />
+          {view === "map" && (historyDate || previewAt) ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-ink">
+              <span>
+                {previewAt
+                  ? `پیش‌نمایش نسخه تاریخی (${toFaDigits(new Date(previewAt).toLocaleString("fa-IR", { timeZone: "Asia/Tehran", hour: "2-digit", minute: "2-digit", year: "numeric", month: "2-digit", day: "2-digit" }))}) — فقط مشاهده`
+                  : `حالت چیدمان روز گذشته: ${formatJalali(historyDate)} ساعت ${toFaDigits(historyTime)} (نقشه زنده امروز تغییر نمی‌کند)`}
+              </span>
+              <div className="flex items-center gap-2">
+                {!previewAt && access !== "view" ? (
+                  <button
+                    type="button"
+                    disabled={savingHistorical || !Object.keys(dirtyHistorical).length}
+                    onClick={() => void saveHistorical()}
+                    className="min-h-8 cursor-pointer rounded-[10px] border-0 bg-accent px-3 text-xs font-semibold text-on-accent disabled:opacity-40"
+                  >
+                    {savingHistorical ? "در حال ذخیره..." : `ذخیره برای این تاریخ${Object.keys(dirtyHistorical).length ? ` (${toFaDigits(Object.keys(dirtyHistorical).length)})` : ""}`}
+                  </button>
+                ) : null}
+                <button type="button" onClick={() => void exitHistorical()} className={GHOST}>
+                  بازگشت به الان
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {message && view === "map" ? (
+            <div className={`rounded-xl border px-3 py-2 text-xs ${message.bad ? "border-rose/40 bg-rose/10 text-rose" : "border-sage/40 bg-sage/10 text-sage"}`}>
+              {message.text}
+            </div>
+          ) : null}
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+            <div className="min-w-0 flex-1">
+              <Board layout={layout} templates={templates} zoom={zoom} codesOn={codesOn} hits={hits} focusKey={focusKey}
+                viewportRef={boardViewportRef} onZoomChange={setZoom} onOpen={(key, elKey) => setOpen({ key, elKey })}
+                design={view === "design" ? { selected, overlap, onSelect: setSelected, onChange: change, onTool: tool } : undefined} />
+            </div>
+            {view === "map" && historyOpen ? (
+              <HistoryPanel
+                revisions={revisions}
+                loading={historyLoading}
+                activeAt={previewAt}
+                onSelect={(at) => void selectRevision(at)}
+                onClose={() => setHistoryOpen(false)}
+              />
+            ) : null}
+          </div>
           <span className="text-[11.5px] text-muted">
             {view === "design"
               ? "روی رگال بزنید تا ابزارهایش بیاید: کالاها، قالب، کپی، چرخش، حذف."
@@ -563,8 +766,10 @@ export function StorePage() {
         <RackDialog
           rack={openRack}
           template={openTemplate}
-          readOnly={access === "view"}
+          readOnly={access === "view" || Boolean(previewAt)}
           initialElementKey={open?.elKey}
+          commissionLines={commissionLines}
+          onUpdateRackMeta={updateRackMeta}
           onClose={() => setOpen(null)}
           onUpdateSlot={(slotId, update, optimistic) => updateSlot(openRack.key, slotId, update, optimistic)}
         />

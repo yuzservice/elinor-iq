@@ -12,6 +12,8 @@ type Props = {
   template: Template;
   readOnly: boolean;
   initialElementKey?: string | null;
+  commissionLines?: { id: number; name: string }[];
+  onUpdateRackMeta?: (rackId: number, patch: { code: string; commission_line_id: number | null }) => Promise<void>;
   onUpdateSlot: (slotId: number, update: SlotUpdate, optimisticProduct?: MapProduct | null) => Promise<void>;
   onClose: () => void;
 };
@@ -139,11 +141,24 @@ function HubDrawing({ rack, t, selected, setSelected }: { rack: Rack; t: Templat
   );
 }
 
-export function RackDialog({ rack, template: t, readOnly, initialElementKey, onUpdateSlot, onClose }: Props) {
+export function RackDialog({
+  rack,
+  template: t,
+  readOnly,
+  initialElementKey,
+  commissionLines = [],
+  onUpdateRackMeta,
+  onUpdateSlot,
+  onClose,
+}: Props) {
   const [selected, setSelected] = useState<string | null>(() => initialElementKey ?? firstEmpty(rack, t));
   const [q, setQ] = useState("");
   const [results, setResults] = useState<{ items: MapProduct[]; page: number; pages: number } | null>(null);
   const [error, setError] = useState("");
+  const [draftCode, setDraftCode] = useState(rack.code);
+  const [draftLineId, setDraftLineId] = useState<number | null>(rack.commission_line_id ?? null);
+  const [savingMeta, setSavingMeta] = useState(false);
+  const [metaSaved, setMetaSaved] = useState(false);
   const els = elements(t);
   const el = els.find((e) => e.key === selected) ?? null;
   const slot = el ? slotFor(rack, el) : undefined;
@@ -154,6 +169,12 @@ export function RackDialog({ rack, template: t, readOnly, initialElementKey, onU
   useEffect(() => {
     setSelected(initialElementKey ?? firstEmpty(rack, t));
   }, [rack.key, initialElementKey]);
+
+  useEffect(() => {
+    setDraftCode(rack.code);
+    setDraftLineId(rack.commission_line_id ?? null);
+    setMetaSaved(false);
+  }, [rack.id, rack.code, rack.commission_line_id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -192,6 +213,27 @@ export function RackDialog({ rack, template: t, readOnly, initialElementKey, onU
     }
   };
 
+  const metaDirty =
+    draftCode.trim() !== rack.code || draftLineId !== (rack.commission_line_id ?? null);
+
+  const saveMeta = async () => {
+    if (!onUpdateRackMeta || rack.id == null || !draftCode.trim()) return;
+    setSavingMeta(true);
+    setError("");
+    setMetaSaved(false);
+    try {
+      await onUpdateRackMeta(rack.id, {
+        code: draftCode.trim(),
+        commission_line_id: draftLineId,
+      });
+      setMetaSaved(true);
+    } catch (err) {
+      setError((err as Error).message || "ذخیره مشخصات رگال انجام نشد.");
+    } finally {
+      setSavingMeta(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-5 backdrop-blur-[3px] max-sm:items-end max-sm:p-0" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={`کالاهای رگال ${rack.code}`} onClick={(e) => e.stopPropagation()}
@@ -200,11 +242,59 @@ export function RackDialog({ rack, template: t, readOnly, initialElementKey, onU
           <div className="flex flex-col gap-[3px]">
             <h2 className="m-0 text-lg font-extrabold text-ink">کالاهای رگال {rack.code}</h2>
             <span className="text-[12.5px] text-muted">
-              {t.name} · {toFaDigits(filled)} از {toFaDigits(total)} جایگاه{totalItems > 0 ? ` (${toFaDigits(totalItems)} کالا)` : ""}
+              {t.name}
+              {rack.commission_line_name ? ` · دسته: ${rack.commission_line_name}` : ""}
+              {` · ${toFaDigits(filled)} از ${toFaDigits(total)} جایگاه`}
+              {totalItems > 0 ? ` (${toFaDigits(totalItems)} کالا)` : ""}
             </span>
           </div>
           <button type="button" aria-label="بستن" onClick={onClose} className="h-[34px] w-[34px] flex-none cursor-pointer rounded-lg border border-line bg-transparent text-[15px] text-muted hover:text-ink">✕</button>
         </div>
+
+        {!readOnly && rack.id != null && onUpdateRackMeta ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-elevated/60 px-3 py-2">
+            <label className="flex items-center gap-1.5 text-xs text-muted">
+              عنوان رگال
+              <input
+                type="text"
+                maxLength={32}
+                value={draftCode}
+                onChange={(e) => {
+                  setDraftCode(e.target.value);
+                  setMetaSaved(false);
+                }}
+                className="min-h-8 w-28 rounded-lg border border-line bg-surface px-2 text-xs font-semibold text-ink outline-none focus:border-accent"
+              />
+            </label>
+            <label className="flex items-center gap-1.5 text-xs text-muted">
+              دسته رگال
+              <select
+                value={draftLineId ?? ""}
+                onChange={(e) => {
+                  setDraftLineId(e.target.value ? Number(e.target.value) : null);
+                  setMetaSaved(false);
+                }}
+                className="min-h-8 rounded-lg border border-line bg-surface px-2 text-xs text-ink outline-none focus:border-accent"
+              >
+                <option value="">بدون دسته</option>
+                {commissionLines.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              disabled={!metaDirty || savingMeta || !draftCode.trim()}
+              onClick={() => void saveMeta()}
+              className="min-h-8 cursor-pointer rounded-lg border-0 bg-accent px-3 text-xs font-semibold text-on-accent disabled:opacity-40"
+            >
+              {savingMeta ? "در حال ذخیره..." : "ذخیره عنوان/دسته"}
+            </button>
+            {metaSaved ? <span className="text-[11.5px] text-sage">ذخیره شد</span> : null}
+          </div>
+        ) : null}
 
         {/* flex: none — the drawing never shrinks when the sheet is short */}
         <div className={`relative flex-none overflow-hidden rounded-[14px] border border-line ${t.kind === "hub" ? "h-[260px] max-sm:h-[250px]" : "h-[190px] max-sm:h-[150px]"}`} style={{ background: "var(--map-floor)" }}>

@@ -1,7 +1,10 @@
 """Read and save a store layout. A designer save replaces the store, door and racks (position, rotation, template) in one
 transaction, guarded by `version`; slots follow the rack's template (`templates.py`)."""
 
+from zoneinfo import ZoneInfo
+
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.products.models import Color, Product, ProductMetrics, Variant
@@ -12,6 +15,7 @@ from .models import Rack, RackSlot, RackTemplate, SlotProduct, SlotProductHistor
 from .templates import ROTATIONS, create_slots, live_parts, remove_slots, template_footprint, template_payload
 
 STORE_LIMITS = {"width_cm": (400, 6000), "height_cm": (400, 6000)}
+TEHRAN = ZoneInfo("Asia/Tehran")
 
 
 # ---------------------------------------------------------------- read
@@ -87,10 +91,60 @@ def rack_slots(racks):
     return by_rack
 
 
+def slot_products_at(slot_ids, target_dt):
+    """Reconstruct {slot_id: [product_id, ...]} at `target_dt` by replaying SlotProductHistory."""
+    ids = list(slot_ids)
+    state = {sid: [] for sid in ids}
+    if not ids:
+        return state
+    events = (
+        SlotProductHistory.objects.filter(slot_id__in=ids, at__lte=target_dt)
+        .order_by("at", "id")
+        .values_list("slot_id", "reason", "old_product_id", "new_product_id")
+    )
+    for sid, reason, old_pid, new_pid in events:
+        items = state[sid]
+        if reason == "slot_removed":
+            items.clear()
+        elif reason == "clear":
+            if old_pid in items:
+                items.remove(old_pid)
+        elif reason == "assign":
+            if old_pid is not None and old_pid in items:
+                idx = items.index(old_pid)
+                if new_pid is not None and new_pid not in items:
+                    items[idx] = new_pid
+                else:
+                    items.pop(idx)
+            elif new_pid is not None and new_pid not in items:
+                items.append(new_pid)
+    return state
+
+
+def rack_slots_at(racks, target_dt):
+    """{rack_id: [slot payloads]} reconstructed at `target_dt`."""
+    slots = list(
+        RackSlot.objects.filter(rack__in=racks)
+        .filter(Q(deleted_at__isnull=True) | Q(deleted_at__gt=target_dt))
+        .order_by("rack_id", "id")
+    )
+    by_slot_ids = slot_products_at([s.id for s in slots], target_dt)
+    all_pids = {pid for pids in by_slot_ids.values() for pid in pids}
+    cards = product_cards(all_pids)
+    by_rack = {}
+    for slot in slots:
+        items = [cards[pid] for pid in by_slot_ids.get(slot.id, []) if pid in cards]
+        by_rack.setdefault(slot.rack_id, []).append(slot_payload(slot, items))
+    return by_rack
+
+
 def rack_payload(rack, slots, template, pieces, arms):
+    line = rack.commission_line if rack.commission_line_id and rack.commission_line and rack.commission_line.deleted_at is None else None
     return {
         "id": rack.id,
         "code": rack.code,
+        "commission_line_id": line.id if line else None,
+        "commission_line_name": line.name if line else None,
         "x_cm": rack.x_cm,
         "y_cm": rack.y_cm,
         "rotation": rack.rotation,
@@ -100,18 +154,27 @@ def rack_payload(rack, slots, template, pieces, arms):
     }
 
 
-def layout_payload(layout):
+def layout_payload(layout, *, at=None):
     if layout is None:
         return None
     templates = list(RackTemplate.objects.filter(layout=layout, deleted_at__isnull=True).order_by("id"))
     pieces, arms = live_parts(templates)
-    racks = list(Rack.objects.filter(layout=layout, deleted_at__isnull=True).order_by("id"))
-    by_rack = rack_slots(racks)
+    if at is None:
+        racks = list(Rack.objects.filter(layout=layout, deleted_at__isnull=True).select_related("commission_line").order_by("id"))
+        by_rack = rack_slots(racks)
+    else:
+        racks = list(
+            Rack.objects.filter(layout=layout)
+            .filter(Q(deleted_at__isnull=True) | Q(deleted_at__gt=at))
+            .select_related("commission_line")
+            .order_by("id")
+        )
+        by_rack = rack_slots_at(racks, at)
     by_template = {t.id: t for t in templates}
     uses = {}
     for rack in racks:
         uses[rack.template_id] = uses.get(rack.template_id, 0) + 1
-    return {
+    payload = {
         "id": layout.id,
         "branch": layout.branch,
         "width_cm": layout.width_cm,
@@ -129,6 +192,9 @@ def layout_payload(layout):
             for rack in racks
         ],
     }
+    if at is not None:
+        payload["at"] = at.isoformat()
+    return payload
 
 
 # ---------------------------------------------------------------- save
@@ -292,3 +358,139 @@ def set_slot_products(slot_id, user, *, action=None, product_id=None, product_id
 
 def set_slot_product(slot_id, product_id, user):
     return set_slot_products(slot_id, user, product_id=product_id)
+
+
+def layout_history(branch, *, date_from=None, date_to=None, limit=80):
+    """Grouped revision timeline (minute + user + source) for a branch, newest first."""
+    qs = (
+        SlotProductHistory.objects.filter(slot__rack__layout__branch=branch)
+        .select_related("slot__rack", "user")
+        .order_by("-at", "-id")
+    )
+    if date_from is not None:
+        qs = qs.filter(at__gte=date_from)
+    if date_to is not None:
+        qs = qs.filter(at__lt=date_to)
+    rows = list(qs[: max(limit * 10, 400)])
+    pids = {pid for row in rows for pid in (row.old_product_id, row.new_product_id) if pid}
+    cards = product_cards(pids)
+
+    groups = []
+    index = {}
+    for row in rows:
+        local_at = row.at.astimezone(TEHRAN)
+        minute_key = (local_at.strftime("%Y-%m-%d %H:%M"), row.user_id, row.source)
+        group = index.get(minute_key)
+        if group is None:
+            if len(groups) >= limit:
+                break
+            group = {
+                "at": row.at.isoformat(),
+                "tehran_date": local_at.strftime("%Y-%m-%d"),
+                "tehran_time": local_at.strftime("%H:%M"),
+                "user": row.user.username if row.user else None,
+                "source": row.source,
+                "edits": 0,
+                "changes": [],
+            }
+            index[minute_key] = group
+            groups.append(group)
+        group["edits"] += 1
+        if len(group["changes"]) < 6:
+            old_card = cards.get(row.old_product_id)
+            new_card = cards.get(row.new_product_id)
+            group["changes"].append({
+                "rack_code": row.slot.rack.code,
+                "slot_id": row.slot_id,
+                "reason": row.reason,
+                "old_code": old_card["short_code"] if old_card else None,
+                "new_code": new_card["short_code"] if new_card else None,
+            })
+    return groups
+
+
+def save_historical_slots(branch, target_dt, slots_items, user, *, source="backfill"):
+    """Save a past-date slot assignment snapshot into SlotProductHistory without altering live SlotProduct."""
+    if target_dt > timezone.now():
+        raise Invalid("برای ویرایش تاریخ آینده از نمای زنده استفاده کنید.")
+    layout = StoreLayout.objects.filter(branch=branch).first()
+    if layout is None:
+        raise Invalid("نقشه‌ای برای این شعبه ثبت نشده است.")
+
+    cleaned = {}
+    for item in slots_items:
+        sid = item.get("slot_id")
+        pids = item.get("product_ids")
+        if isinstance(sid, bool) or not isinstance(sid, int):
+            raise Invalid("جایگاه نامعتبر است.")
+        if not isinstance(pids, list) or any(isinstance(p, bool) or not isinstance(p, int) for p in pids):
+            raise Invalid("لیست کالا نامعتبر است.")
+        unique_pids = list(dict.fromkeys(pids))
+        if len(unique_pids) > MAX_SLOT_PRODUCTS:
+            raise Invalid(f"در هر جایگاه حداکثر {MAX_SLOT_PRODUCTS} کالا قرار می‌گیرد.")
+        cleaned[sid] = unique_pids
+
+    if not cleaned:
+        return {"written": 0, "layout": layout_payload(layout, at=target_dt)}
+
+    with transaction.atomic():
+        valid_slots = set(
+            RackSlot.objects.select_for_update()
+            .filter(id__in=cleaned.keys(), rack__layout=layout)
+            .filter(Q(deleted_at__isnull=True) | Q(deleted_at__gt=target_dt))
+            .values_list("id", flat=True)
+        )
+        if len(valid_slots) != len(cleaned):
+            raise Invalid("یکی از جایگاه‌های انتخاب‌شده در این شعبه معتبر نیست.")
+
+        before = slot_products_at(valid_slots, target_dt)
+        history_rows = []
+        for sid, target_ids in cleaned.items():
+            old_ids = before.get(sid, [])
+            if target_ids == old_ids:
+                continue
+            if len(old_ids) == 1 and len(target_ids) == 1:
+                history_rows.append(
+                    SlotProductHistory(
+                        slot_id=sid,
+                        old_product_id=old_ids[0],
+                        new_product_id=target_ids[0],
+                        reason="assign",
+                        source=source,
+                        user=user,
+                        at=target_dt,
+                    )
+                )
+            else:
+                target_set = set(target_ids)
+                old_set = set(old_ids)
+                for pid in old_ids:
+                    if pid not in target_set:
+                        history_rows.append(
+                            SlotProductHistory(
+                                slot_id=sid,
+                                old_product_id=pid,
+                                new_product_id=None,
+                                reason="clear",
+                                source=source,
+                                user=user,
+                                at=target_dt,
+                            )
+                        )
+                for pid in target_ids:
+                    if pid not in old_set:
+                        history_rows.append(
+                            SlotProductHistory(
+                                slot_id=sid,
+                                old_product_id=None,
+                                new_product_id=pid,
+                                reason="assign",
+                                source=source,
+                                user=user,
+                                at=target_dt,
+                            )
+                        )
+        if history_rows:
+            SlotProductHistory.objects.bulk_create(history_rows)
+
+    return {"written": len(history_rows), "layout": layout_payload(layout, at=target_dt)}

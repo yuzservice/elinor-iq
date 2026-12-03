@@ -1,0 +1,404 @@
+import { useCallback, useEffect, useState } from "react";
+import { JalaliDateField } from "../../components/JalaliDatePicker";
+import { formatJalali, toEnDigits, toFaDigits } from "../../lib/dates";
+import { tehranTodayIso } from "../../lib/format";
+import { visibleStoreLines } from "../../lib/salesLines";
+import { storeMapService } from "../../services/storeMap";
+import { LINES } from "../products/display";
+import type { ShiftsResponse } from "./types";
+
+const CARD = "rounded-[18px] border border-line bg-surface p-4 sm:p-5";
+const INP = "min-h-[36px] rounded-[10px] border border-line bg-elevated px-2.5 text-[12.5px] text-ink outline-none focus:border-accent";
+const BTN = "min-h-[36px] cursor-pointer rounded-[10px] border-0 bg-accent px-4 text-[12.5px] font-bold text-on-accent disabled:opacity-45";
+const GHOST = "min-h-[32px] cursor-pointer rounded-[9px] border border-line bg-transparent px-2.5 text-[11.5px] text-muted hover:bg-hover hover:text-ink disabled:opacity-40";
+
+type DraftAlloc = { line_id: number; share_percent: string };
+
+type DraftShift = {
+  key: string;
+  staff_id: number;
+  hour_from: string;
+  hour_to: string;
+  is_warehouse: boolean;
+  allocations: DraftAlloc[];
+  rack_ids: number[];
+  showExtraRacks?: boolean;
+};
+
+function isoShift(iso: string, deltaDays: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + deltaDays)).toISOString().slice(0, 10);
+}
+
+let seq = 0;
+const nextKey = () => `sh-${Date.now()}-${seq++}`;
+
+export function ShiftsPanel() {
+  const storeBranches = visibleStoreLines();
+  const [branch, setBranch] = useState<string>(storeBranches[0] || "SARI");
+  const [date, setDate] = useState(tehranTodayIso);
+  const [catalog, setCatalog] = useState<Pick<ShiftsResponse, "staff" | "lines" | "racks">>({
+    staff: [],
+    lines: [],
+    racks: [],
+  });
+  const [drafts, setDrafts] = useState<DraftShift[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
+
+  const toDraft = (s: ShiftsResponse["shifts"][number]): DraftShift => {
+    const allocs = (s.line_allocations && s.line_allocations.length
+      ? s.line_allocations
+      : s.line_ids.map((id) => ({ line_id: id, share_percent: 100 }))
+    ).map((a) => ({ line_id: a.line_id, share_percent: String(a.share_percent) }));
+    return {
+      key: nextKey(),
+      staff_id: s.staff_id,
+      hour_from: s.hour_from,
+      hour_to: s.hour_to,
+      is_warehouse: s.is_warehouse,
+      allocations: allocs,
+      rack_ids: s.rack_ids,
+      showExtraRacks: s.rack_ids.length > 0,
+    };
+  };
+
+  const load = useCallback(async (b: string, d: string) => {
+    setLoading(true);
+    setMessage(null);
+    try {
+      const res = await storeMapService.commissionShifts(b, d);
+      setCatalog({ staff: res.staff, lines: res.lines, racks: res.racks });
+      setDrafts(res.shifts.map(toDraft));
+    } catch (err) {
+      setMessage({ text: (err as Error).message || "خطا در دریافت عملکرد روزانه", bad: true });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load(branch, date);
+  }, [branch, date, load]);
+
+  const effectiveRackCount = (sh: DraftShift) => {
+    const lineSet = new Set(sh.allocations.map((a) => a.line_id));
+    const rackSet = new Set(sh.rack_ids);
+    for (const r of catalog.racks) {
+      if (r.commission_line_id && lineSet.has(r.commission_line_id)) rackSet.add(r.id);
+    }
+    return rackSet.size;
+  };
+
+  const addShift = () => {
+    const usedIds = new Set(drafts.map((d) => d.staff_id));
+    const fallbackStaff = catalog.staff.find((s) => !usedIds.has(s.id)) ?? catalog.staff[0];
+    if (!fallbackStaff) return;
+    setDrafts((cur) => [
+      ...cur,
+      {
+        key: nextKey(),
+        staff_id: fallbackStaff.id,
+        hour_from: fallbackStaff.default_hour_from || "09:30",
+        hour_to: fallbackStaff.default_hour_to || "22:30",
+        is_warehouse: false,
+        allocations: fallbackStaff.line_ids.map((id) => ({ line_id: id, share_percent: "100" })),
+        rack_ids: [],
+        showExtraRacks: false,
+      },
+    ]);
+  };
+
+  const copyYesterday = async () => {
+    setMessage(null);
+    try {
+      const prevDate = isoShift(date, -1);
+      const res = await storeMapService.commissionShifts(branch, prevDate);
+      if (!res.shifts.length) {
+        setMessage({ text: `در تاریخ ${formatJalali(prevDate)} عملکردی ثبت نشده است.`, bad: true });
+        return;
+      }
+      setDrafts(res.shifts.map(toDraft));
+      setMessage({ text: `عملکرد ${formatJalali(prevDate)} کپی شد. برای ثبت نهایی «ذخیره» را بزنید.`, bad: false });
+    } catch (err) {
+      setMessage({ text: (err as Error).message, bad: true });
+    }
+  };
+
+  const updateDraft = (key: string, patch: Partial<DraftShift>) => {
+    setDrafts((cur) => cur.map((d) => (d.key === key ? { ...d, ...patch } : d)));
+  };
+
+  const changeStaff = (key: string, newStaffId: number) => {
+    const st = catalog.staff.find((s) => s.id === newStaffId);
+    updateDraft(key, {
+      staff_id: newStaffId,
+      hour_from: st?.default_hour_from || "09:30",
+      hour_to: st?.default_hour_to || "22:30",
+      allocations: st ? st.line_ids.map((id) => ({ line_id: id, share_percent: "100" })) : [],
+    });
+  };
+
+  const toggleCategory = (key: string, lineId: number) => {
+    setDrafts((cur) =>
+      cur.map((d) => {
+        if (d.key !== key) return d;
+        const exists = d.allocations.some((a) => a.line_id === lineId);
+        return {
+          ...d,
+          allocations: exists
+            ? d.allocations.filter((a) => a.line_id !== lineId)
+            : [...d.allocations, { line_id: lineId, share_percent: "100" }],
+        };
+      }),
+    );
+  };
+
+  const setCategoryShare = (key: string, lineId: number, share: string) => {
+    setDrafts((cur) =>
+      cur.map((d) =>
+        d.key !== key
+          ? d
+          : {
+              ...d,
+              allocations: d.allocations.map((a) => (a.line_id === lineId ? { ...a, share_percent: share } : a)),
+            },
+      ),
+    );
+  };
+
+  const toggleRack = (key: string, rackId: number) => {
+    setDrafts((cur) =>
+      cur.map((d) => {
+        if (d.key !== key) return d;
+        const has = d.rack_ids.includes(rackId);
+        return { ...d, rack_ids: has ? d.rack_ids.filter((id) => id !== rackId) : [...d.rack_ids, rackId] };
+      }),
+    );
+  };
+
+  const saveAll = async () => {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const payload = drafts.map((d) => ({
+        staff_id: d.staff_id,
+        hour_from: d.hour_from,
+        hour_to: d.hour_to,
+        is_warehouse: d.is_warehouse,
+        use_staff_lines: false,
+        line_allocations: d.allocations.map((a) => {
+          const num = Number(toEnDigits((a.share_percent || "100").trim()));
+          if (Number.isNaN(num) || num < 0 || num > 100) {
+            throw new Error("درصد سهم هر دسته‌بندی رگال باید بین ۰ تا ۱۰۰ باشد.");
+          }
+          return { line_id: a.line_id, share_percent: num };
+        }),
+        rack_ids: d.rack_ids,
+      }));
+      const res = await storeMapService.saveCommissionShifts(branch, date, payload);
+      setDrafts(res.shifts.map(toDraft));
+      setMessage({ text: `عملکرد روزانه ${formatJalali(date)} ذخیره شد.`, bad: false });
+    } catch (err) {
+      setMessage({ text: (err as Error).message || "خطا در ذخیره عملکرد روزانه", bad: true });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <section className={CARD}>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={branch}
+              aria-label="شعبه"
+              onChange={(e) => setBranch(e.target.value)}
+              className={INP}
+            >
+              {storeBranches.map((b) => (
+                <option key={b} value={b}>
+                  {LINES.find((l) => l.key === b)?.label || b}
+                </option>
+              ))}
+            </select>
+
+            <JalaliDateField value={date} compact onChange={(iso) => iso && setDate(iso)} />
+
+            <button type="button" onClick={() => void copyYesterday()} className={GHOST}>
+              کپی از دیروز
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={addShift} disabled={!catalog.staff.length} className={GHOST}>
+              + افزودن کارمند
+            </button>
+            <button type="button" onClick={() => void saveAll()} disabled={saving || loading} className={BTN}>
+              {saving ? "در حال ذخیره..." : "ذخیره عملکرد این روز"}
+            </button>
+          </div>
+        </div>
+
+        {message ? (
+          <div
+            className={`mt-3 rounded-xl border px-3 py-2 text-xs ${
+              message.bad ? "border-rose/40 bg-rose/10 text-rose" : "border-sage/40 bg-sage/10 text-sage"
+            }`}
+          >
+            {message.text}
+          </div>
+        ) : null}
+
+        {loading ? (
+          <div className="py-8 text-center text-xs text-muted">در حال دریافت عملکرد روزانه...</div>
+        ) : !drafts.length ? (
+          <div className="mt-4 rounded-xl border border-dashed border-line p-6 text-center text-xs text-muted">
+            برای {formatJalali(date)} هنوز عملکردی ثبت نشده است. با «+ افزودن کارمند» یا «کپی از دیروز» شروع کنید.
+          </div>
+        ) : (
+          <div className="mt-4 flex flex-col gap-3">
+            {drafts.map((sh) => {
+              const effCount = effectiveRackCount(sh);
+              return (
+                <div key={sh.key} className="rounded-[14px] border border-line bg-elevated/60 p-3.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={sh.staff_id}
+                      aria-label="کارمند"
+                      onChange={(e) => changeStaff(sh.key, Number(e.target.value))}
+                      className={`${INP} min-w-[160px] font-semibold`}
+                    >
+                      {catalog.staff.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <label className="flex items-center gap-1.5 text-xs text-muted">
+                      ورود
+                      <input
+                        type="time"
+                        value={sh.hour_from}
+                        onChange={(e) => updateDraft(sh.key, { hour_from: e.target.value })}
+                        className={INP}
+                      />
+                    </label>
+
+                    <label className="flex items-center gap-1.5 text-xs text-muted">
+                      خروج
+                      <input
+                        type="time"
+                        value={sh.hour_to}
+                        onChange={(e) => updateDraft(sh.key, { hour_to: e.target.value })}
+                        className={INP}
+                      />
+                    </label>
+
+                    <span className="rounded-full border border-line bg-surface px-2.5 py-1 text-[11.5px] text-muted">
+                      {toFaDigits(effCount)} رگال تحت پوشش
+                    </span>
+
+                    <span className="flex-1" />
+
+                    <button
+                      type="button"
+                      onClick={() => updateDraft(sh.key, { showExtraRacks: !sh.showExtraRacks })}
+                      className={GHOST}
+                    >
+                      {sh.showExtraRacks ? "بستن رگال استثنا" : "رگال استثنا"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDrafts((cur) => cur.filter((x) => x.key !== sh.key))}
+                      className={`${GHOST} !text-rose`}
+                    >
+                      حذف
+                    </button>
+                  </div>
+
+                  <div className="mt-3 border-t border-line/70 pt-2.5">
+                    <div className="mb-1.5 text-[11.5px] font-semibold text-muted">
+                      دسته‌بندی رگال‌های در اختیار و درصد سهم فروش (پیش‌فرض ۱۰۰٪):
+                    </div>
+                    {catalog.lines.length ? (
+                      <div className="flex flex-wrap gap-2">
+                        {catalog.lines.map((l) => {
+                          const alloc = sh.allocations.find((a) => a.line_id === l.id);
+                          const active = Boolean(alloc);
+                          return (
+                            <div
+                              key={l.id}
+                              className={`flex items-center gap-1.5 rounded-xl border px-2 py-1 ${
+                                active ? "border-accent bg-accent/10" : "border-line bg-surface"
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => toggleCategory(sh.key, l.id)}
+                                className={`cursor-pointer border-0 bg-transparent px-1 text-[12px] font-semibold ${
+                                  active ? "text-ink" : "text-muted hover:text-ink"
+                                }`}
+                              >
+                                {active ? "✓ " : "+ "}
+                                {l.name}
+                              </button>
+                              {active && alloc ? (
+                                <label className="flex items-center gap-1 text-[11px] text-muted">
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    dir="ltr"
+                                    aria-label={`درصد سهم ${l.name}`}
+                                    value={alloc.share_percent}
+                                    onChange={(e) => setCategoryShare(sh.key, l.id, e.target.value)}
+                                    className="min-h-[26px] w-14 rounded-md border border-line bg-surface px-1.5 text-center text-[11.5px] font-semibold text-ink outline-none focus:border-accent"
+                                  />
+                                  <span>٪</span>
+                                </label>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-muted">هنوز دسته‌بندی رگالی در «رگال‌ها ← دسته‌بندی رگال‌ها» تعریف نشده است.</div>
+                    )}
+                  </div>
+
+                  {sh.showExtraRacks ? (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-2.5">
+                      <span className="text-[11.5px] text-muted">رگال‌های اضافه (استثنا):</span>
+                      {catalog.racks.map((r) => {
+                        const active = sh.rack_ids.includes(r.id);
+                        return (
+                          <button
+                            key={r.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => toggleRack(sh.key, r.id)}
+                            className={`min-h-[26px] cursor-pointer rounded-lg border px-2 text-[11px] font-medium ${
+                              active
+                                ? "border-accent bg-accent text-on-accent"
+                                : "border-line bg-surface text-muted hover:border-accent/40 hover:text-ink"
+                            }`}
+                          >
+                            {toFaDigits(r.code)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
