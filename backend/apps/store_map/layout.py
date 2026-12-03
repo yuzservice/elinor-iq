@@ -91,19 +91,10 @@ def rack_slots(racks):
     return by_rack
 
 
-def slot_products_at(slot_ids, target_dt):
-    """Reconstruct {slot_id: [product_id, ...]} at `target_dt` by replaying SlotProductHistory."""
-    ids = list(slot_ids)
-    state = {sid: [] for sid in ids}
-    if not ids:
-        return state
-    events = (
-        SlotProductHistory.objects.filter(slot_id__in=ids, at__lte=target_dt)
-        .order_by("at", "id")
-        .values_list("slot_id", "reason", "old_product_id", "new_product_id")
-    )
+def _replay_slot_events(events):
+    state = {}
     for sid, reason, old_pid, new_pid in events:
-        items = state[sid]
+        items = state.setdefault(sid, [])
         if reason == "slot_removed":
             items.clear()
         elif reason == "clear":
@@ -118,6 +109,22 @@ def slot_products_at(slot_ids, target_dt):
                     items.pop(idx)
             elif new_pid is not None and new_pid not in items:
                 items.append(new_pid)
+    return state
+
+
+def slot_products_at(slot_ids, target_dt, *, max_id=None):
+    """Reconstruct {slot_id: [product_id, ...]} at `target_dt` by replaying SlotProductHistory."""
+    ids = list(slot_ids)
+    state = {sid: [] for sid in ids}
+    if not ids:
+        return state
+    qs = SlotProductHistory.objects.filter(slot_id__in=ids, at__lte=target_dt)
+    if max_id is not None:
+        qs = qs.filter(id__lte=max_id)
+    events = qs.order_by("at", "id").values_list("slot_id", "reason", "old_product_id", "new_product_id")
+    replayed = _replay_slot_events(events)
+    for sid, items in replayed.items():
+        state[sid] = items
     return state
 
 
@@ -491,8 +498,84 @@ def layout_history(branch, *, date_from=None, date_to=None, limit=80):
     return groups
 
 
+def _slot_diff_events(slot_id, old_ids, target_ids, user, *, source, at_dt):
+    if target_ids == old_ids:
+        return []
+    if len(old_ids) == 1 and len(target_ids) == 1:
+        return [
+            SlotProductHistory(
+                slot_id=slot_id,
+                old_product_id=old_ids[0],
+                new_product_id=target_ids[0],
+                reason="assign",
+                source=source,
+                user=user,
+                at=at_dt,
+            )
+        ]
+
+    target_set = set(target_ids)
+    old_set = set(old_ids)
+    after_set_diff = [pid for pid in old_ids if pid in target_set] + [pid for pid in target_ids if pid not in old_set]
+    rows = []
+    if after_set_diff == target_ids:
+        for pid in old_ids:
+            if pid not in target_set:
+                rows.append(
+                    SlotProductHistory(
+                        slot_id=slot_id,
+                        old_product_id=pid,
+                        new_product_id=None,
+                        reason="clear",
+                        source=source,
+                        user=user,
+                        at=at_dt,
+                    )
+                )
+        for pid in target_ids:
+            if pid not in old_set:
+                rows.append(
+                    SlotProductHistory(
+                        slot_id=slot_id,
+                        old_product_id=None,
+                        new_product_id=pid,
+                        reason="assign",
+                        source=source,
+                        user=user,
+                        at=at_dt,
+                    )
+                )
+        return rows
+
+    for pid in old_ids:
+        rows.append(
+            SlotProductHistory(
+                slot_id=slot_id,
+                old_product_id=pid,
+                new_product_id=None,
+                reason="clear",
+                source=source,
+                user=user,
+                at=at_dt,
+            )
+        )
+    for pid in target_ids:
+        rows.append(
+            SlotProductHistory(
+                slot_id=slot_id,
+                old_product_id=None,
+                new_product_id=pid,
+                reason="assign",
+                source=source,
+                user=user,
+                at=at_dt,
+            )
+        )
+    return rows
+
+
 def save_historical_slots(branch, target_dt, slots_items, user, *, source="backfill"):
-    """Save a past-date slot assignment snapshot into SlotProductHistory without altering live SlotProduct."""
+    """Save a past-date slot assignment snapshot into SlotProductHistory without altering live SlotProduct or later snapshots."""
     if target_dt > timezone.now():
         raise Invalid("برای ویرایش تاریخ آینده از نمای زنده استفاده کنید.")
     layout = StoreLayout.objects.filter(branch=branch).first()
@@ -524,54 +607,103 @@ def save_historical_slots(branch, target_dt, slots_items, user, *, source="backf
         if len(valid_slots) != len(cleaned):
             raise Invalid("یکی از جایگاه‌های انتخاب‌شده در این شعبه معتبر نیست.")
 
+        # Capture the earliest future state before modifying `target_dt` so out-of-order backfills never bleed forward.
+        t_next = (
+            SlotProductHistory.objects.filter(slot__rack__layout=layout, at__gt=target_dt)
+            .order_by("at", "id")
+            .values_list("at", flat=True)
+            .first()
+        )
+        expected_next = slot_products_at(valid_slots, t_next) if t_next is not None else None
+
         before = slot_products_at(valid_slots, target_dt)
         history_rows = []
         for sid, target_ids in cleaned.items():
-            old_ids = before.get(sid, [])
-            if target_ids == old_ids:
-                continue
-            if len(old_ids) == 1 and len(target_ids) == 1:
-                history_rows.append(
-                    SlotProductHistory(
-                        slot_id=sid,
-                        old_product_id=old_ids[0],
-                        new_product_id=target_ids[0],
-                        reason="assign",
-                        source=source,
-                        user=user,
-                        at=target_dt,
-                    )
-                )
-            else:
-                target_set = set(target_ids)
-                old_set = set(old_ids)
-                for pid in old_ids:
-                    if pid not in target_set:
-                        history_rows.append(
-                            SlotProductHistory(
-                                slot_id=sid,
-                                old_product_id=pid,
-                                new_product_id=None,
-                                reason="clear",
-                                source=source,
-                                user=user,
-                                at=target_dt,
-                            )
-                        )
-                for pid in target_ids:
-                    if pid not in old_set:
-                        history_rows.append(
-                            SlotProductHistory(
-                                slot_id=sid,
-                                old_product_id=None,
-                                new_product_id=pid,
-                                reason="assign",
-                                source=source,
-                                user=user,
-                                at=target_dt,
-                            )
-                        )
+            history_rows.extend(
+                _slot_diff_events(sid, before.get(sid, []), target_ids, user, source=source, at_dt=target_dt)
+            )
         if history_rows:
             SlotProductHistory.objects.bulk_create(history_rows)
+            if t_next is not None and expected_next is not None:
+                actual_next = slot_products_at(valid_slots, t_next)
+                restore_rows = []
+                for sid in valid_slots:
+                    restore_rows.extend(
+                        _slot_diff_events(
+                            sid,
+                            actual_next.get(sid, []),
+                            expected_next.get(sid, []),
+                            user,
+                            source=source,
+                            at_dt=t_next,
+                        )
+                    )
+                if restore_rows:
+                    SlotProductHistory.objects.bulk_create(restore_rows)
 
     return {"written": len(history_rows), "layout": layout_payload(layout, at=target_dt)}
+
+
+def repair_historical_backfill_overlap(branch=None, *, apply=False):
+    """Repair existing later snapshots polluted when an earlier historical date was entered after a later date."""
+    layouts = StoreLayout.objects.order_by("branch")
+    if branch:
+        layouts = layouts.filter(branch=branch)
+
+    report = {"applied": apply, "branches": [], "total_slots": 0, "total_events": 0}
+    with transaction.atomic():
+        for layout in layouts:
+            rows = list(
+                SlotProductHistory.objects.filter(slot__rack__layout=layout)
+                .order_by("at", "id")
+                .values_list("id", "slot_id", "at", "reason", "old_product_id", "new_product_id", "user_id")
+            )
+            if not rows:
+                continue
+
+            distinct_ats = sorted({r[2] for r in rows})
+            branch_summary = {"branch": layout.branch, "snapshots": []}
+            for target_at in distinct_ats:
+                cutoff_id = max(r[0] for r in rows if r[2] == target_at)
+                if not any(r[2] < target_at and r[0] > cutoff_id for r in rows):
+                    continue
+
+                slot_ids = sorted({r[1] for r in rows if r[2] <= target_at})
+                intended = _replay_slot_events([(r[1], r[3], r[4], r[5]) for r in rows if r[2] <= target_at and r[0] <= cutoff_id])
+                actual = _replay_slot_events([(r[1], r[3], r[4], r[5]) for r in rows if r[2] <= target_at])
+                user_id = next((r[6] for r in reversed(rows) if r[2] == target_at and r[6] is not None), None)
+
+                fix_rows = []
+                fixed_slots = set()
+                for sid in slot_ids:
+                    exp_ids = intended.get(sid, [])
+                    act_ids = actual.get(sid, [])
+                    if exp_ids != act_ids:
+                        fixed_slots.add(sid)
+                        fix_rows.extend(
+                            _slot_diff_events(sid, act_ids, exp_ids, None, source="backfill", at_dt=target_at)
+                        )
+                if fix_rows:
+                    for row in fix_rows:
+                        row.user_id = user_id
+                    if apply:
+                        created = SlotProductHistory.objects.bulk_create(fix_rows)
+                        for obj in created:
+                            rows.append((obj.id, obj.slot_id, obj.at, obj.reason, obj.old_product_id, obj.new_product_id, obj.user_id))
+                        rows.sort(key=lambda r: (r[2], r[0]))
+                    else:
+                        # Simulate in-memory for dry-run accuracy across multiple chronological snapshots.
+                        max_sim_id = max(r[0] for r in rows)
+                        for idx, obj in enumerate(fix_rows, start=1):
+                            rows.append((max_sim_id + idx, obj.slot_id, obj.at, obj.reason, obj.old_product_id, obj.new_product_id, obj.user_id))
+                        rows.sort(key=lambda r: (r[2], r[0]))
+                    branch_summary["snapshots"].append({
+                        "at": target_at.astimezone(TEHRAN).strftime("%Y-%m-%d %H:%M"),
+                        "slots": len(fixed_slots),
+                        "events": len(fix_rows),
+                    })
+                    report["total_slots"] += len(fixed_slots)
+                    report["total_events"] += len(fix_rows)
+            if branch_summary["snapshots"]:
+                report["branches"].append(branch_summary)
+    return report
