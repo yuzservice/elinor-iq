@@ -1,11 +1,16 @@
 import type {
   CommissionLineDef,
+  CommissionRatesResponse,
   CommissionResponse,
   CommissionStaffDef,
+  HistoryRevision,
   LayoutResponse,
   MapProduct,
   ProductPage,
+  RackCommissionResponse,
+  RackLinesResponse,
   ServerRack,
+  ShiftsResponse,
   Slot,
   TemplateResult,
 } from "../features/store/types";
@@ -17,7 +22,7 @@ export type SlotUpdate =
   | { product_ids: number[] };
 
 export type LayoutDoc = Record<string, unknown>;
-export type LayoutSaved = { version: number; created: Record<string, ServerRack> };
+export type LayoutSaved = { version: number; created: Record<string, ServerRack>; updated?: Record<string, ServerRack> };
 
 /** `leaving`: the page is closing, so the request must outlive it (keepalive caps the body at 64 KB). */
 const send = (path: string, method: string, doc: LayoutDoc, leaving = false) => {
@@ -26,7 +31,14 @@ const send = (path: string, method: string, doc: LayoutDoc, leaving = false) => 
 };
 
 export const storeMapService = {
-  layout: (branch: string) => api<LayoutResponse>(queryPath("/store-map/layout/", { branch })),
+  layout: (branch: string, at?: string) => api<LayoutResponse>(queryPath("/store-map/layout/", { branch, at })),
+  history: (branch: string, date?: string) =>
+    api<{ branch: string; results: HistoryRevision[] }>(queryPath("/store-map/history/", { branch, date })),
+  saveHistorical: (branch: string, at: string, slots: { slot_id: number; product_ids: number[] }[]) =>
+    api<{ written: number; layout: LayoutResponse["layout"] }>(queryPath("/store-map/layout/historical/", { branch }), {
+      method: "PUT",
+      body: JSON.stringify({ branch, at, slots }),
+    }),
   save: (branch: string, doc: LayoutDoc, leaving = false) => {
     const { path, ...init } = send(queryPath("/store-map/layout/", { branch }), "PUT", doc, leaving);
     return api<LayoutSaved>(path, init);
@@ -43,6 +55,11 @@ export const storeMapService = {
     api<{ version: number }>(queryPath(`/store-map/templates/${id}/`, { branch, version: version ?? undefined }), { method: "DELETE" }),
   updateSlot: (slotId: number, body: SlotUpdate) =>
     api<Slot>(`/store-map/slots/${slotId}/`, { method: "PATCH", body: JSON.stringify(body) }),
+  updateRackMeta: (rackId: number, body: { code?: string; commission_line_id?: number | null }) =>
+    api<{ id: number; code: string; commission_line_id: number | null; commission_line_name: string | null }>(
+      `/store-map/racks/${rackId}/`,
+      { method: "PATCH", body: JSON.stringify(body) },
+    ),
   setSlot: (slotId: number, productId: number | null) =>
     api<Slot>(`/store-map/slots/${slotId}/`, { method: "PATCH", body: JSON.stringify({ product_id: productId }) }),
   products: (q: string, page = 1) => api<ProductPage>(queryPath("/store-map/products/", { q, page })),
@@ -56,12 +73,66 @@ export const storeMapService = {
   deleteCommissionLine: (id: number) =>
     api<void>(`/store-map/commission/lines/${id}/`, { method: "DELETE" }),
   commissionStaff: () => api<{ results: CommissionStaffDef[] }>("/store-map/commission/staff/"),
-  createCommissionStaff: (body: { name: string; branch: string; line_ids: number[] }) =>
+  createCommissionStaff: (body: {
+    name: string;
+    branch: string;
+    line_ids: number[];
+    default_hour_from?: string;
+    default_hour_to?: string;
+  }) =>
     api<CommissionStaffDef>("/store-map/commission/staff/", { method: "POST", body: JSON.stringify(body) }),
-  updateCommissionStaff: (id: number, body: { name: string; branch: string; line_ids: number[] }) =>
+  updateCommissionStaff: (
+    id: number,
+    body: {
+      name: string;
+      branch: string;
+      line_ids: number[];
+      default_hour_from?: string;
+      default_hour_to?: string;
+    },
+  ) =>
     api<CommissionStaffDef>(`/store-map/commission/staff/${id}/`, { method: "PUT", body: JSON.stringify(body) }),
   deleteCommissionStaff: (id: number) =>
     api<void>(`/store-map/commission/staff/${id}/`, { method: "DELETE" }),
+  rackCommission: (params: Record<string, string | undefined>) =>
+    api<RackCommissionResponse>(queryPath("/store-map/commission/rack-report/", params)),
+  commissionRackLines: (branch: string) =>
+    api<RackLinesResponse>(queryPath("/store-map/commission/rack-lines/", { branch })),
+  saveCommissionRackLines: (branch: string, assignments: { rack_id: number; commission_line_id: number | null }[]) =>
+    api<RackLinesResponse>(queryPath("/store-map/commission/rack-lines/", { branch }), {
+      method: "PUT",
+      body: JSON.stringify({ branch, assignments }),
+    }),
+  commissionShifts: (branch: string, date: string) =>
+    api<ShiftsResponse>(queryPath("/store-map/commission/shifts/", { branch, date })),
+  saveCommissionShifts: (
+    branch: string,
+    date: string,
+    shifts: {
+      staff_id: number;
+      hour_from: string;
+      hour_to: string;
+      is_warehouse: boolean;
+      use_staff_lines: boolean;
+      line_allocations: { line_id: number; share_percent: number }[];
+      rack_ids: number[];
+    }[],
+  ) =>
+    api<ShiftsResponse>(queryPath("/store-map/commission/shifts/", { branch }), {
+      method: "PUT",
+      body: JSON.stringify({ branch, date, shifts }),
+    }),
+  commissionRates: () => api<CommissionRatesResponse>("/store-map/commission/rates/"),
+  saveCommissionRates: (rates: { staff_id: number; line_id: number; rate_percent: number }[]) =>
+    api<CommissionRatesResponse>("/store-map/commission/rates/", {
+      method: "PUT",
+      body: JSON.stringify({ rates }),
+    }),
+  saveCommissionOverride: (posItemId: number, staffId: number | null, note = "") =>
+    api<{ pos_item_id: number; staff_id: number | null; staff_name: string | null; note: string }>(
+      `/store-map/commission/overrides/${posItemId}/`,
+      { method: "PUT", body: JSON.stringify({ staff_id: staffId, note }) },
+    ),
 };
 
 export type { MapProduct };

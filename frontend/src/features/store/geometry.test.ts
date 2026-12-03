@@ -59,9 +59,9 @@ describe("footprint", () => {
     expect(nextCode([{ ...rack("x", 1), code: "R-01" }, { ...rack("y", 1), code: "R-03" }])).toBe("R-02");
   });
 
-  it("turns hub racks a quarter at a time and line racks 0/90", () => {
+  it("turns both hub and line racks a quarter at a time (360° in 4 clicks)", () => {
     expect([0, 90, 180, 270].map((r) => nextRotation(CROSS, r as Rack["rotation"]))).toEqual([90, 180, 270, 0]);
-    expect([nextRotation(LINE, 0), nextRotation(LINE, 90)]).toEqual([90, 0]);
+    expect([0, 90, 180, 270].map((r) => nextRotation(LINE, r as Rack["rotation"]))).toEqual([90, 180, 270, 0]);
   });
 });
 

@@ -84,7 +84,8 @@ Prototype: `docs/design/store-map-prototype.html`. Decision: [[0011-store-map]].
   product colours use dark or white text by the colour's luminance.
 
 ## Pages
-- «نقشه فروشگاه» (every allowed role), «طراحی نقشه» and «قالب رگال‌ها» (super admin, badge «فقط مدیر»).
+- «چیدمان فروشگاه» (every allowed role), «طراحی نقشه» and «قالب رگال‌ها» (super admin, badge «فقط مدیر»).
+- Edit a rack's title and assigned category in «طراحی نقشه» via the rack's «کالاها» dialog.
 - Designer: «+ رگال» opens a template picker; rack tools کالاها، قالب (opens its template)، کپی، چرخش، حذف; racks are dragged,
   their size comes from the template; the store's right and bottom edges and the door are dragged.
 - «قالب رگال‌ها»: library with mini drawings and the number of racks using each template; «+ قالب جدید» with starters

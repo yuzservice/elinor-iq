@@ -58,9 +58,22 @@ export function toDoc(layout: Layout) {
   };
 }
 
-/** New racks from a designer save get their id and slots (matched by client key). */
-export function applyCreated(layout: Layout, created: Record<string, ServerRack>, version: number): Layout {
-  return { ...layout, version, racks: layout.racks.map((r) => (r.id === null && created[r.key] ? { ...r, id: created[r.key].id, slots: created[r.key].slots } : r)) };
+/** New racks from a designer save get their id and slots; rebound racks get their updated slots. */
+export function applyCreated(
+  layout: Layout,
+  created: Record<string, ServerRack>,
+  version: number,
+  updated?: Record<string, ServerRack>,
+): Layout {
+  return {
+    ...layout,
+    version,
+    racks: layout.racks.map((r) => {
+      if (r.id === null && created[r.key]) return { ...r, id: created[r.key].id, slots: created[r.key].slots };
+      if (updated?.[r.key]) return { ...r, slots: updated[r.key].slots };
+      return r;
+    }),
+  };
 }
 
 export function toTemplateDoc(t: Template, version: number | null) {
@@ -175,8 +188,8 @@ export function copyRack(source: Rack, racks: Rack[], templates: Templates, layo
   return { ...copy, x_cm: x, y_cm: y };
 }
 
-/** Line racks turn 0/90; hub racks a quarter turn at a time. */
-export const nextRotation = (t: Template, rotation: Rotation): Rotation => (t.kind === "hub" ? (((rotation + 90) % 360) as Rotation) : rotation ? 0 : 90);
+/** Every rack turns a quarter turn at a time (0 → 90 → 180 → 270 → 0). */
+export const nextRotation = (_t: Template, rotation: Rotation): Rotation => (((rotation + 90) % 360) as Rotation);
 
 // ---------------------------------------------------------------- elements and slots
 

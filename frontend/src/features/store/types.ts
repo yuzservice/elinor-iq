@@ -39,6 +39,8 @@ export type Rack = {
   id: number | null;
   key: string;
   code: string;
+  commission_line_id?: number | null;
+  commission_line_name?: string | null;
   x_cm: number;
   y_cm: number;
   rotation: Rotation;
@@ -71,7 +73,25 @@ export type ServerRack = Omit<Rack, "key" | "id"> & { id: number; footprint_cm: 
 export type LayoutResponse = {
   branch: string;
   access: Access | null;
-  layout: (Omit<Layout, "racks" | "version" | "templates"> & { version: number; templates: ServerTemplate[]; racks: ServerRack[] }) | null;
+  layout: (Omit<Layout, "racks" | "version" | "templates"> & { version: number; at?: string; templates: ServerTemplate[]; racks: ServerRack[] }) | null;
+};
+
+export type HistoryChange = {
+  rack_code: string;
+  slot_id: number;
+  reason: "assign" | "clear" | "slot_removed";
+  old_code: string | null;
+  new_code: string | null;
+};
+
+export type HistoryRevision = {
+  at: string;
+  tehran_date: string;
+  tehran_time: string;
+  user: string | null;
+  source: "live" | "backfill" | "sheet_import";
+  edits: number;
+  changes: HistoryChange[];
 };
 
 export type TemplateResult = { version: number; ids: Record<string, number>; template: ServerTemplate; racks: { id: number; slots: Slot[] }[] };
@@ -91,6 +111,8 @@ export type CommissionStaffDef = {
   name: string;
   branch: string;
   branch_label: string;
+  default_hour_from?: string;
+  default_hour_to?: string;
   line_ids: number[];
   lines: { id: number; name: string }[];
 };
@@ -115,4 +137,100 @@ export type CommissionResponse = {
   lines: CommissionLineStat[];
   categories: CommissionCategory[];
   results: CommissionProduct[];
+};
+
+export type ShiftLineAllocation = { line_id: number; share_percent: number };
+
+export type StaffShiftItem = {
+  id?: number;
+  staff_id: number;
+  staff_name?: string;
+  minute_from: number;
+  minute_to: number;
+  hour_from: string;
+  hour_to: string;
+  is_warehouse: boolean;
+  use_staff_lines: boolean;
+  line_ids: number[];
+  line_allocations?: ShiftLineAllocation[];
+  rack_ids: number[];
+  racks?: { id: number; code: string }[];
+  effective_rack_count?: number;
+};
+
+export type ShiftsResponse = {
+  branch: string;
+  date: string;
+  shifts: StaffShiftItem[];
+  staff: { id: number; name: string; branch: string; default_hour_from: string; default_hour_to: string; line_ids: number[] }[];
+  lines: { id: number; name: string }[];
+  racks: { id: number; code: string; commission_line_id: number | null }[];
+};
+
+export type RackLinesResponse = {
+  branch: string;
+  branches: CommissionBranch[];
+  lines: { id: number; name: string }[];
+  racks: { id: number; code: string; commission_line_id: number | null; commission_line_name: string | null }[];
+};
+
+export type CommissionRatesResponse = {
+  staff: { id: number; name: string; branch: string }[];
+  lines: { id: number; name: string }[];
+  rates: { staff_id: number; line_id: number; rate_percent: number }[];
+};
+
+export type RackCommissionStaffLine = {
+  line_id: number | null;
+  line_name: string;
+  rate_percent: number;
+  revenue_share: number;
+  commission: number;
+  units: number;
+};
+
+export type RackCommissionStaffRow = {
+  staff_id: number;
+  name: string;
+  revenue_share: number;
+  commission: number;
+  units: number;
+  by_line: RackCommissionStaffLine[];
+  by_rack: { rack_code: string; revenue_share: number; units: number }[];
+};
+
+export type UnrackedSaleItem = {
+  pos_item_id: number;
+  pos_sale_id: number;
+  sold_at: string;
+  tehran_date: string;
+  tehran_time: string;
+  product_id: number;
+  short_code: string;
+  title: string;
+  quantity: number;
+  revenue: number;
+  reason: "no_rack" | "no_present_staff" | "no_rack_no_warehouse";
+  rack_codes: string[];
+  default_staff: string[];
+  override_staff_id: number | null;
+  override_staff_name: string | null;
+  override_note: string;
+};
+
+export type RackCommissionResponse = {
+  branch: string;
+  branches: CommissionBranch[];
+  range: { from: string; to: string; hour_from: string; hour_to: string };
+  summary: {
+    total_revenue: number;
+    total_commission: number;
+    total_units: number;
+    racked_revenue: number;
+    warehouse_revenue: number;
+    override_revenue: number;
+    unassigned_revenue: number;
+  };
+  staff_rows: RackCommissionStaffRow[];
+  unracked_items: UnrackedSaleItem[];
 };
