@@ -124,8 +124,7 @@ def slot_products_at(slot_ids, target_dt):
 def rack_slots_at(racks, target_dt):
     """{rack_id: [slot payloads]} reconstructed at `target_dt`."""
     slots = list(
-        RackSlot.objects.filter(rack__in=racks)
-        .filter(Q(deleted_at__isnull=True) | Q(deleted_at__gt=target_dt))
+        RackSlot.objects.filter(rack__in=racks, deleted_at__isnull=True)
         .order_by("rack_id", "id")
     )
     by_slot_ids = slot_products_at([s.id for s in slots], target_dt)
@@ -159,17 +158,12 @@ def layout_payload(layout, *, at=None):
         return None
     templates = list(RackTemplate.objects.filter(layout=layout, deleted_at__isnull=True).order_by("id"))
     pieces, arms = live_parts(templates)
-    if at is None:
-        racks = list(Rack.objects.filter(layout=layout, deleted_at__isnull=True).select_related("commission_line").order_by("id"))
-        by_rack = rack_slots(racks)
-    else:
-        racks = list(
-            Rack.objects.filter(layout=layout)
-            .filter(Q(deleted_at__isnull=True) | Q(deleted_at__gt=at))
-            .select_related("commission_line")
-            .order_by("id")
-        )
-        by_rack = rack_slots_at(racks, at)
+    racks = list(
+        Rack.objects.filter(layout=layout, deleted_at__isnull=True)
+        .select_related("commission_line")
+        .order_by("id")
+    )
+    by_rack = rack_slots(racks) if at is None else rack_slots_at(racks, at)
     by_template = {t.id: t for t in templates}
     uses = {}
     for rack in racks:
@@ -436,8 +430,7 @@ def save_historical_slots(branch, target_dt, slots_items, user, *, source="backf
     with transaction.atomic():
         valid_slots = set(
             RackSlot.objects.select_for_update()
-            .filter(id__in=cleaned.keys(), rack__layout=layout)
-            .filter(Q(deleted_at__isnull=True) | Q(deleted_at__gt=target_dt))
+            .filter(id__in=cleaned.keys(), rack__layout=layout, deleted_at__isnull=True, rack__deleted_at__isnull=True)
             .values_list("id", flat=True)
         )
         if len(valid_slots) != len(cleaned):
