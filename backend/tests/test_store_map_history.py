@@ -214,3 +214,49 @@ def test_repair_historical_backfill_overlap_fixes_mixed_snapshots_idempotently(s
     second = repair_historical_backfill_overlap("SARI", apply=True)
     assert second["total_slots"] == 0
     assert second["total_events"] == 0
+
+
+@pytest.mark.django_db
+def test_repair_uses_per_slot_cutoff_when_later_edits_follow_backfill(store_setup):
+    layout, rack, slot1, p1, p2 = store_setup
+    tpl = rack.template
+    rack2 = Rack.objects.create(layout=layout, template=tpl, code="R2", x_cm=300, y_cm=100, rotation=0)
+    slot2 = RackSlot.objects.create(rack=rack, side="b", kind="full", offset_cm=0, length_cm=150)
+    slot3 = RackSlot.objects.create(rack=rack2, side="a", kind="full", offset_cm=0, length_cm=150)
+    p3 = Product.objects.create(id=103, source_id=103, title="شلوار سوم 103")
+    p4 = Product.objects.create(id=104, source_id=104, title="کت چهارم 104")
+    user = User.objects.create_user(username="hist_repair_interleaved", password="secret-pass", role=User.ROLE_SUPER_ADMIN)
+
+    azar11_dt = datetime(2026, 12, 2, 9, 0, tzinfo=TEHRAN)
+    azar1_dt = datetime(2026, 11, 22, 9, 0, tzinfo=TEHRAN)
+
+    # 1. 11 Azar initial snapshot on slot1.
+    SlotProductHistory.objects.create(slot=slot1, old_product=None, new_product=p1, reason="assign", source="backfill", user=user, at=azar11_dt)
+    # 2. Backward 1 Azar backfill polluting slot1, empty slot2, and slot3.
+    SlotProductHistory.objects.create(slot=slot1, old_product=None, new_product=p2, reason="assign", source="backfill", user=user, at=azar1_dt)
+    SlotProductHistory.objects.create(slot=slot2, old_product=None, new_product=p3, reason="assign", source="backfill", user=user, at=azar1_dt)
+    SlotProductHistory.objects.create(slot=slot3, old_product=None, new_product=p4, reason="assign", source="backfill", user=user, at=azar1_dt)
+    # 3. Post-backfill edit on slot3 at 11 Azar (previously raised global cutoff_id above all 1 Azar rows).
+    SlotProductHistory.objects.create(slot=slot3, old_product=p4, new_product=p1, reason="assign", source="backfill", user=user, at=azar11_dt)
+
+    dry = repair_historical_backfill_overlap("SARI", apply=False)
+    assert dry["total_slots"] == 2
+    assert dry["total_events"] == 2
+
+    applied = repair_historical_backfill_overlap("SARI", apply=True)
+    assert applied["total_slots"] == 2
+    assert applied["total_events"] == 2
+
+    client = APIClient()
+    client.force_login(user)
+    at_11 = client.get("/api/store-map/layout/", {"branch": "SARI", "at": azar11_dt.isoformat()}).json()["layout"]["racks"]
+    assert [p["id"] for p in at_11[0]["slots"][0]["products"]] == [p1.id]
+    assert at_11[0]["slots"][1]["products"] == []
+    assert [p["id"] for p in at_11[1]["slots"][0]["products"]] == [p1.id]
+
+    at_1 = client.get("/api/store-map/layout/", {"branch": "SARI", "at": azar1_dt.isoformat()}).json()["layout"]["racks"]
+    assert [p["id"] for p in at_1[0]["slots"][0]["products"]] == [p2.id]
+    assert [p["id"] for p in at_1[0]["slots"][1]["products"]] == [p3.id]
+    assert [p["id"] for p in at_1[1]["slots"][0]["products"]] == [p4.id]
+
+    assert repair_historical_backfill_overlap("SARI", apply=True)["total_slots"] == 0
