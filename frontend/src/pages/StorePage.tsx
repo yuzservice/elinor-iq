@@ -1,4 +1,4 @@
-/** «فروشگاه»: «نقشه فروشگاه» (every allowed role; products for edit roles), «طراحی نقشه» and «قالب رگال‌ها» (super admin).
+/** «فروشگاه»: «چیدمان فروشگاه» (every allowed role; products for edit roles), «طراحی نقشه» and «قالب رگال‌ها» (super admin).
  * The designer and the template editor autosave through one queue and share the layout version (one 409 flow). */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -38,7 +38,7 @@ function Tabs({ design, edit }: { design: boolean; edit: boolean }) {
   const badge = <span className="ms-1.5 rounded-full bg-warning/15 px-[7px] py-px text-[10.5px] text-warning">فقط مدیر</span>;
   return (
     <nav aria-label="فروشگاه" className="flex gap-1 overflow-x-auto rounded-[14px] border border-line bg-surface p-1.5">
-      <NavLink to="/store" end className={tab}>نقشه فروشگاه</NavLink>
+      <NavLink to="/store" end className={tab}>چیدمان فروشگاه</NavLink>
       {edit ? <NavLink to="/store/categories" className={tab}>دسته‌بندی رگال‌ها</NavLink> : null}
       {design ? <NavLink to="/store/design" className={tab}>طراحی نقشه{badge}</NavLink> : null}
       {design ? <NavLink to="/store/templates" className={tab}>قالب رگال‌ها{badge}</NavLink> : null}
@@ -525,7 +525,7 @@ export function StorePage() {
   };
 
   const titles = {
-    map: [`نقشه فروشگاه ${BRANCH_LABEL}`, access === "view" ? "روی هر رگال بزنید تا کالاهایش را ببینید." : "روی هر رگال بزنید تا کالاهایش را ببینید یا کالا اضافه کنید."],
+    map: [`چیدمان فروشگاه ${BRANCH_LABEL}`, access === "view" ? "روی هر رگال بزنید تا کالاهایش را ببینید." : "روی هر رگال بزنید تا کالاهایش را ببینید یا کالا اضافه کنید."],
     categories: ["دسته‌بندی رگال‌ها", "تعریف دسته‌های رگال برای نظم‌دهی نقشه و محاسبه پورسانت."],
     design: [`طراحی نقشه فروشگاه ${BRANCH_LABEL}`, "رگال‌ها را از قالب‌ها روی نقشه بچینید. شکل هر رگال در «قالب رگال‌ها» ساخته می‌شود."],
     templates: ["قالب رگال‌ها", "هر قالب یک بار ساخته می‌شود و هر چند بار روی نقشه می‌نشیند؛ تغییر قالب روی همه‌ی رگال‌های آن اعمال می‌شود."],
@@ -775,7 +775,7 @@ export function StorePage() {
           readOnly={access === "view" || Boolean(previewAt)}
           initialElementKey={open?.elKey}
           commissionLines={commissionLines}
-          onUpdateRackMeta={updateRackMeta}
+          onUpdateRackMeta={view === "design" ? updateRackMeta : undefined}
           onClose={() => setOpen(null)}
           onUpdateSlot={(slotId, update, optimistic) => updateSlot(openRack.key, slotId, update, optimistic)}
         />

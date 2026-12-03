@@ -168,6 +168,9 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-03 — Store layout tab and rack metadata
+- Renamed the `/store` tab and heading to «چیدمان فروشگاه». The shared rack dialog offers title and category editing in «طراحی نقشه» only. See decision 0012.
+
 ### 2026-12-02 (part 4) — Dump Import UTC Fix & Idempotent Timestamp Repair (`fix_dump_timestamps`)
 - **Root cause:** MariaDB SQL dumps store naive datetimes in **UTC**, whereas REST API responses return naive datetimes in **Asia/Tehran**. `dump_import/mapping.py` (`as_dt` / `as_date`) previously attached `Asia/Tehran` and converted to UTC (`-03:30` after Sept 2022, `-04:30` summer 2022 DST, `-1` day on `birth_date`). As a result, Sari POS sales ingested from `/source/elinor_new28nov2026.sql` appeared starting around `06:21–07:00` Tehran instead of `10:00+`, causing commission `hour_from` changes before `10:00` to change unit totals. API-synced rows (`parsers.py:parse_datetime`) were already accurate.
 - **Importer fix (`backend/apps/integrations/elinor/dump_import/mapping.py`):** Updated `as_dt` to interpret MariaDB dump datetimes directly as UTC, `as_date` to keep literal `YYYY-MM-DD`, and added `legacy_tehran_dt` / `legacy_tehran_date` / `dt_repair_pair` / `date_repair_pair` strictly for idempotent repair matching (`docs/CORE_HISTORICAL_IMPORT.md`, `MODULE_REGISTRY.md` `## 7.`, `FEATURE_MATRIX.md` updated).
