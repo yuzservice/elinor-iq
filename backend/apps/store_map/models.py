@@ -235,11 +235,11 @@ class StoreStaffShiftLine(models.Model):
 
 
 class StoreCommissionRate(models.Model):
-    """Commission percentage rate for a (staff, commission line) pair."""
+    """Per-unit commission rate (Toman per unit) for a (staff, commission line) pair."""
 
     staff = models.ForeignKey(StoreCommissionStaff, on_delete=models.CASCADE, related_name="rates")
     line = models.ForeignKey(StoreCommissionLine, on_delete=models.CASCADE, related_name="rates")
-    rate_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    rate_percent = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 

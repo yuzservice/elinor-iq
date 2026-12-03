@@ -1,9 +1,10 @@
 /** Rack popup: the rack drawn from its template (line: spine and pieces; hub: top view with a button per step), its slots
  * (each holding 0..N side-by-side products), and (for edit roles) product search. A bottom sheet on phones. */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toFaDigits } from "../../lib/dates";
 import { storeMapService, type SlotUpdate } from "../../services/storeMap";
 import { STATUS } from "../products/display";
+import { SAVE_TEXT, type SaveStatus } from "./autosave";
 import { conicColors, elementLabel, elements, firstEmpty, inkOn, placed, placedProducts, slotFor, slotProducts, type Element } from "./geometry";
 import type { MapProduct, Rack, Template } from "./types";
 
@@ -13,6 +14,8 @@ type Props = {
   readOnly: boolean;
   initialElementKey?: string | null;
   commissionLines?: { id: number; name: string }[];
+  slotSaveStatus?: { status: SaveStatus; message?: string };
+  onRetrySave?: () => void;
   onUpdateRackMeta?: (rackId: number, patch: { code: string; commission_line_id: number | null }) => Promise<void>;
   onUpdateSlot: (slotId: number, update: SlotUpdate, optimisticProduct?: MapProduct | null) => Promise<void>;
   onClose: () => void;
@@ -147,6 +150,8 @@ export function RackDialog({
   readOnly,
   initialElementKey,
   commissionLines = [],
+  slotSaveStatus,
+  onRetrySave,
   onUpdateRackMeta,
   onUpdateSlot,
   onClose,
@@ -159,6 +164,10 @@ export function RackDialog({
   const [draftLineId, setDraftLineId] = useState<number | null>(rack.commission_line_id ?? null);
   const [savingMeta, setSavingMeta] = useState(false);
   const [metaSaved, setMetaSaved] = useState(false);
+  const metaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draftCodeRef = useRef(rack.code);
+  const draftLineIdRef = useRef<number | null>(rack.commission_line_id ?? null);
+  const savedRackRef = useRef({ id: rack.id, code: rack.code, lineId: rack.commission_line_id ?? null });
   const els = elements(t);
   const el = els.find((e) => e.key === selected) ?? null;
   const slot = el ? slotFor(rack, el) : undefined;
@@ -171,16 +180,72 @@ export function RackDialog({
   }, [rack.key, initialElementKey]);
 
   useEffect(() => {
-    setDraftCode(rack.code);
-    setDraftLineId(rack.commission_line_id ?? null);
-    setMetaSaved(false);
+    const prev = savedRackRef.current;
+    const nextLine = rack.commission_line_id ?? null;
+    if (prev.id !== rack.id) {
+      setDraftCode(rack.code);
+      setDraftLineId(nextLine);
+      draftCodeRef.current = rack.code;
+      draftLineIdRef.current = nextLine;
+      setMetaSaved(false);
+    } else {
+      if (rack.code !== prev.code && draftCodeRef.current === prev.code) {
+        setDraftCode(rack.code);
+        draftCodeRef.current = rack.code;
+      }
+      if (nextLine !== prev.lineId && draftLineIdRef.current === prev.lineId) {
+        setDraftLineId(nextLine);
+        draftLineIdRef.current = nextLine;
+      }
+    }
+    savedRackRef.current = { id: rack.id, code: rack.code, lineId: nextLine };
   }, [rack.id, rack.code, rack.commission_line_id]);
 
+  useEffect(() => () => {
+    if (metaTimerRef.current) clearTimeout(metaTimerRef.current);
+  }, []);
+
+  const saveMeta = useCallback(async (nextCode = draftCodeRef.current, nextLineId = draftLineIdRef.current) => {
+    if (metaTimerRef.current) {
+      clearTimeout(metaTimerRef.current);
+      metaTimerRef.current = null;
+    }
+    const trimmed = nextCode.trim();
+    const curLine = rack.commission_line_id ?? null;
+    if (!onUpdateRackMeta || rack.id == null || !trimmed) return;
+    if (trimmed === rack.code && nextLineId === curLine) return;
+    setSavingMeta(true);
+    setError("");
+    setMetaSaved(false);
+    try {
+      await onUpdateRackMeta(rack.id, {
+        code: trimmed,
+        commission_line_id: nextLineId,
+      });
+      setMetaSaved(true);
+    } catch (err) {
+      setError((err as Error).message || "ذخیره مشخصات رگال انجام نشد.");
+    } finally {
+      setSavingMeta(false);
+    }
+  }, [onUpdateRackMeta, rack.id, rack.code, rack.commission_line_id]);
+
+  const handleClose = useCallback(() => {
+    if (!readOnly && onUpdateRackMeta && rack.id != null) {
+      const trimmed = draftCodeRef.current.trim();
+      const curLine = rack.commission_line_id ?? null;
+      if (trimmed && (trimmed !== rack.code || draftLineIdRef.current !== curLine)) {
+        void saveMeta(draftCodeRef.current, draftLineIdRef.current);
+      }
+    }
+    onClose();
+  }, [onClose, onUpdateRackMeta, rack.commission_line_id, rack.code, rack.id, readOnly, saveMeta]);
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && handleClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [handleClose]);
 
   useEffect(() => {
     if (readOnly) return;
@@ -216,26 +281,8 @@ export function RackDialog({
   const metaDirty =
     draftCode.trim() !== rack.code || draftLineId !== (rack.commission_line_id ?? null);
 
-  const saveMeta = async () => {
-    if (!onUpdateRackMeta || rack.id == null || !draftCode.trim()) return;
-    setSavingMeta(true);
-    setError("");
-    setMetaSaved(false);
-    try {
-      await onUpdateRackMeta(rack.id, {
-        code: draftCode.trim(),
-        commission_line_id: draftLineId,
-      });
-      setMetaSaved(true);
-    } catch (err) {
-      setError((err as Error).message || "ذخیره مشخصات رگال انجام نشد.");
-    } finally {
-      setSavingMeta(false);
-    }
-  };
-
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-5 backdrop-blur-[3px] max-sm:items-end max-sm:p-0" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-5 backdrop-blur-[3px] max-sm:items-end max-sm:p-0" onClick={handleClose}>
       <div role="dialog" aria-modal="true" aria-label={`کالاهای رگال ${rack.code}`} onClick={(e) => e.stopPropagation()}
         className="flex max-h-[calc(100vh-40px)] w-[min(860px,100%)] flex-col gap-3.5 overflow-auto rounded-[20px] border border-line bg-surface px-5 py-[18px] shadow-soft max-sm:max-h-[88vh] max-sm:rounded-b-none max-sm:px-3.5 max-sm:pb-5 max-sm:pt-3.5">
         <div className="flex items-center justify-between gap-3">
@@ -248,7 +295,7 @@ export function RackDialog({
               {totalItems > 0 ? ` (${toFaDigits(totalItems)} کالا)` : ""}
             </span>
           </div>
-          <button type="button" aria-label="بستن" onClick={onClose} className="h-[34px] w-[34px] flex-none cursor-pointer rounded-lg border border-line bg-transparent text-[15px] text-muted hover:text-ink">✕</button>
+          <button type="button" aria-label="بستن" onClick={handleClose} className="h-[34px] w-[34px] flex-none cursor-pointer rounded-lg border border-line bg-transparent text-[15px] text-muted hover:text-ink">✕</button>
         </div>
 
         {!readOnly && rack.id != null && onUpdateRackMeta ? (
@@ -260,8 +307,21 @@ export function RackDialog({
                 maxLength={32}
                 value={draftCode}
                 onChange={(e) => {
-                  setDraftCode(e.target.value);
+                  const val = e.target.value;
+                  setDraftCode(val);
+                  draftCodeRef.current = val;
                   setMetaSaved(false);
+                  if (metaTimerRef.current) clearTimeout(metaTimerRef.current);
+                  if (val.trim()) {
+                    metaTimerRef.current = setTimeout(() => {
+                      void saveMeta(draftCodeRef.current, draftLineIdRef.current);
+                    }, 500);
+                  }
+                }}
+                onBlur={() => {
+                  if (metaDirty && draftCodeRef.current.trim()) {
+                    void saveMeta(draftCodeRef.current, draftLineIdRef.current);
+                  }
                 }}
                 className="min-h-8 w-28 rounded-lg border border-line bg-surface px-2 text-xs font-semibold text-ink outline-none focus:border-accent"
               />
@@ -271,8 +331,11 @@ export function RackDialog({
               <select
                 value={draftLineId ?? ""}
                 onChange={(e) => {
-                  setDraftLineId(e.target.value ? Number(e.target.value) : null);
+                  const nextLine = e.target.value ? Number(e.target.value) : null;
+                  setDraftLineId(nextLine);
+                  draftLineIdRef.current = nextLine;
                   setMetaSaved(false);
+                  void saveMeta(draftCodeRef.current, nextLine);
                 }}
                 className="min-h-8 rounded-lg border border-line bg-surface px-2 text-xs text-ink outline-none focus:border-accent"
               >
@@ -284,15 +347,9 @@ export function RackDialog({
                 ))}
               </select>
             </label>
-            <button
-              type="button"
-              disabled={!metaDirty || savingMeta || !draftCode.trim()}
-              onClick={() => void saveMeta()}
-              className="min-h-8 cursor-pointer rounded-lg border-0 bg-accent px-3 text-xs font-semibold text-on-accent disabled:opacity-40"
-            >
-              {savingMeta ? "در حال ذخیره..." : "ذخیره عنوان/دسته"}
-            </button>
-            {metaSaved ? <span className="text-[11.5px] text-sage">ذخیره شد</span> : null}
+            <span className="text-[11.5px] text-muted">
+              {savingMeta ? "در حال ذخیره…" : metaSaved ? <span className="text-sage">ذخیره خودکار انجام شد ✓</span> : "ذخیره خودکار"}
+            </span>
           </div>
         ) : null}
 
@@ -422,10 +479,22 @@ export function RackDialog({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11.5px] text-muted">
-            {readOnly ? "روی هر جایگاه یا کالا بزنید تا جزئیاتش دیده شود." : "تغییرها همان لحظه ذخیره می‌شوند. می‌توانید چند کالا کنار هم در یک جایگاه اضافه کنید."}
-          </span>
-          <button type="button" onClick={onClose} className="min-h-[34px] cursor-pointer rounded-[10px] border-0 bg-accent px-3.5 text-[13px] font-semibold text-on-accent">تمام</button>
+          <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-muted">
+            <span>
+              {readOnly ? "روی هر جایگاه یا کالا بزنید تا جزئیاتش دیده شود." : "تغییرها همان لحظه خودکار ذخیره می‌شوند. می‌توانید چند کالا کنار هم در یک جایگاه اضافه کنید."}
+            </span>
+            {!readOnly && slotSaveStatus && slotSaveStatus.status !== "idle" ? (
+              <span role="status" className={slotSaveStatus.status === "saved" ? "text-sage" : slotSaveStatus.status === "error" ? "text-warning" : "text-muted"}>
+                · {SAVE_TEXT[slotSaveStatus.status]}
+              </span>
+            ) : null}
+            {!readOnly && slotSaveStatus?.status === "error" && onRetrySave ? (
+              <button type="button" onClick={onRetrySave} className="cursor-pointer rounded-lg border border-line bg-elevated px-2 py-0.5 text-[11px] text-ink hover:bg-hover">
+                تلاش دوباره
+              </button>
+            ) : null}
+          </div>
+          <button type="button" onClick={handleClose} className="min-h-[34px] cursor-pointer rounded-[10px] border-0 bg-accent px-3.5 text-[13px] font-semibold text-on-accent">تمام</button>
         </div>
       </div>
     </div>

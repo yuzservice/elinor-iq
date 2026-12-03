@@ -92,19 +92,25 @@ def test_rack_commission_rules_midday_move_overlap_absence_warehouse_and_overrid
     manager, user = _client(User.ROLE_SUPER_ADMIN)
     day = "2026-12-02"  # 11 Azar
 
-    # 1. Configure rates: A=2%, B=4%, Warehouse=1%
+    # 1. Configure per-unit rates (arbitrary numbers > 100 supported): A=1200, B=2000, Warehouse=500
     rate_resp = manager.put(
         "/api/store-map/commission/rates/",
         {
             "rates": [
-                {"staff_id": env["staff_a"].id, "line_id": env["line"].id, "rate_percent": 2.0},
-                {"staff_id": env["staff_b"].id, "line_id": env["line"].id, "rate_percent": 4.0},
-                {"staff_id": env["staff_wh"].id, "line_id": env["line"].id, "rate_percent": 1.0},
+                {"staff_id": env["staff_a"].id, "line_id": env["line"].id, "rate_percent": 1200},
+                {"staff_id": env["staff_b"].id, "line_id": env["line"].id, "rate_percent": 2000},
+                {"staff_id": env["staff_wh"].id, "line_id": env["line"].id, "rate_percent": 500},
             ]
         },
         format="json",
     )
     assert rate_resp.status_code == 200
+    bad_rate = manager.put(
+        "/api/store-map/commission/rates/",
+        {"rates": [{"staff_id": env["staff_a"].id, "line_id": env["line"].id, "rate_percent": -10}]},
+        format="json",
+    )
+    assert bad_rate.status_code == 400
 
     # 2. Configure shifts for Dec 2:
     # A: 09:00-22:00 on R-01
@@ -157,14 +163,17 @@ def test_rack_commission_rules_midday_move_overlap_absence_warehouse_and_overrid
     assert body["unracked_items"][0]["pos_item_id"] == item_wh.id
 
     by_id = {r["staff_id"]: r for r in body["staff_rows"]}
+    assert by_id[env["staff_a"].id]["units"] == 2.5
     assert by_id[env["staff_a"].id]["revenue_share"] == 2_500_000
-    assert by_id[env["staff_a"].id]["commission"] == 50_000
+    assert by_id[env["staff_a"].id]["commission"] == 3_000
+    assert by_id[env["staff_b"].id]["units"] == 1.5
     assert by_id[env["staff_b"].id]["revenue_share"] == 1_500_000
-    assert by_id[env["staff_b"].id]["commission"] == 60_000
+    assert by_id[env["staff_b"].id]["commission"] == 3_000
+    assert by_id[env["staff_wh"].id]["units"] == 1.0
     assert by_id[env["staff_wh"].id]["revenue_share"] == 1_000_000
-    assert by_id[env["staff_wh"].id]["commission"] == 10_000
+    assert by_id[env["staff_wh"].id]["commission"] == 500
 
-    # 5. Manual override of unracked item 8005 to Staff A -> moves 1M from Warehouse to A!
+    # 5. Manual override of unracked item 8005 to Staff A -> moves 1 unit (1M) from Warehouse to A!
     ov = manager.put(f"/api/store-map/commission/overrides/{item_wh.id}/", {"staff_id": env["staff_a"].id}, format="json")
     assert ov.status_code == 200
 
@@ -172,8 +181,9 @@ def test_rack_commission_rules_midday_move_overlap_absence_warehouse_and_overrid
     by_id2 = {r["staff_id"]: r for r in rep2["staff_rows"]}
     assert rep2["summary"]["override_revenue"] == 1_000_000
     assert rep2["summary"]["warehouse_revenue"] == 0
+    assert by_id2[env["staff_a"].id]["units"] == 3.5
     assert by_id2[env["staff_a"].id]["revenue_share"] == 3_500_000
-    assert by_id2[env["staff_a"].id]["commission"] == 70_000
+    assert by_id2[env["staff_a"].id]["commission"] == 4_200
     assert env["staff_wh"].id not in by_id2
 
 
@@ -193,7 +203,7 @@ def test_rack_lines_auto_resolve_in_daily_shifts(env):
 
     manager.put(
         "/api/store-map/commission/rates/",
-        {"rates": [{"staff_id": env["staff_a"].id, "line_id": env["line"].id, "rate_percent": 3.0}]},
+        {"rates": [{"staff_id": env["staff_a"].id, "line_id": env["line"].id, "rate_percent": 1200}]},
         format="json",
     )
 
@@ -213,12 +223,13 @@ def test_rack_lines_auto_resolve_in_daily_shifts(env):
     assert sh_resp.json()["shifts"][0]["effective_rack_count"] == 1
 
     SlotProductHistory.objects.create(slot=env["s1"], new_product=env["p1"], reason="assign", source="backfill", user=user, at=datetime(2026, 12, 2, 9, 0, tzinfo=TEHRAN))
-    _make_pos_sale(9101, 8101, env["p1"], datetime(2026, 12, 2, 11, 0, tzinfo=TEHRAN), 2_000_000)
+    _make_pos_sale(9101, 8101, env["p1"], datetime(2026, 12, 2, 11, 0, tzinfo=TEHRAN), 20_000, qty=100)
 
     rep = manager.get("/api/store-map/commission/rack-report/", {"branch": SalesLine.SARI, "from": day, "to": day}).json()
-    assert rep["summary"]["racked_revenue"] == 2_000_000
+    assert rep["summary"]["total_units"] == 100
     assert rep["staff_rows"][0]["staff_id"] == env["staff_a"].id
-    assert rep["staff_rows"][0]["commission"] == 60_000
+    assert rep["staff_rows"][0]["units"] == 100
+    assert rep["staff_rows"][0]["commission"] == 120_000
 
 
 @pytest.mark.django_db
@@ -239,7 +250,7 @@ def test_categoryless_rack_line_rate_fallback(env):
     )
     manager.put(
         "/api/store-map/commission/rates/",
-        {"rates": [{"staff_id": env["staff_a"].id, "line_id": rack_only_line_id, "rate_percent": 5.0}]},
+        {"rates": [{"staff_id": env["staff_a"].id, "line_id": rack_only_line_id, "rate_percent": 1500}]},
         format="json",
     )
     manager.put(
@@ -255,10 +266,10 @@ def test_categoryless_rack_line_rate_fallback(env):
     )
     p_uncat = Product.objects.create(id=1099, source_id=1099, title="کالای بدون دسته 1099")
     SlotProductHistory.objects.create(slot=env["s1"], new_product=p_uncat, reason="assign", source="backfill", user=user, at=datetime(2026, 12, 2, 9, 0, tzinfo=TEHRAN))
-    _make_pos_sale(9201, 8201, p_uncat, datetime(2026, 12, 2, 11, 0, tzinfo=TEHRAN), 1_000_000)
+    _make_pos_sale(9201, 8201, p_uncat, datetime(2026, 12, 2, 11, 0, tzinfo=TEHRAN), 500_000, qty=2)
 
     rep = manager.get("/api/store-map/commission/rack-report/", {"branch": SalesLine.SARI, "from": day, "to": day}).json()
-    assert rep["staff_rows"][0]["commission"] == 50_000
+    assert rep["staff_rows"][0]["commission"] == 3_000
     assert rep["staff_rows"][0]["by_line"][0]["line_name"] == "لاین ویترین"
 
 
@@ -292,8 +303,8 @@ def test_shift_line_share_percent_split(env):
         "/api/store-map/commission/rates/",
         {
             "rates": [
-                {"staff_id": env["staff_a"].id, "line_id": env["line"].id, "rate_percent": 10.0},
-                {"staff_id": env["staff_b"].id, "line_id": env["line"].id, "rate_percent": 10.0},
+                {"staff_id": env["staff_a"].id, "line_id": env["line"].id, "rate_percent": 1000},
+                {"staff_id": env["staff_b"].id, "line_id": env["line"].id, "rate_percent": 1000},
             ]
         },
         format="json",
@@ -333,14 +344,14 @@ def test_shift_line_share_percent_split(env):
     assert by_staff[env["staff_b"].id]["line_allocations"] == [{"line_id": env["line"].id, "share_percent": 30.0}]
 
     SlotProductHistory.objects.create(slot=env["s1"], new_product=env["p1"], reason="assign", source="backfill", user=user, at=datetime(2026, 12, 2, 9, 0, tzinfo=TEHRAN))
-    _make_pos_sale(9301, 8301, env["p1"], datetime(2026, 12, 2, 11, 0, tzinfo=TEHRAN), 1_000_000)
+    _make_pos_sale(9301, 8301, env["p1"], datetime(2026, 12, 2, 11, 0, tzinfo=TEHRAN), 100_000, qty=10)
 
     rep = manager.get("/api/store-map/commission/rack-report/", {"branch": SalesLine.SARI, "from": day, "to": day}).json()
     by_id = {r["staff_id"]: r for r in rep["staff_rows"]}
-    assert by_id[env["staff_a"].id]["revenue_share"] == 700_000
-    assert by_id[env["staff_a"].id]["commission"] == 70_000
-    assert by_id[env["staff_b"].id]["revenue_share"] == 300_000
-    assert by_id[env["staff_b"].id]["commission"] == 30_000
+    assert by_id[env["staff_a"].id]["units"] == 7
+    assert by_id[env["staff_a"].id]["commission"] == 7_000
+    assert by_id[env["staff_b"].id]["units"] == 3
+    assert by_id[env["staff_b"].id]["commission"] == 3_000
 
 
 @pytest.mark.django_db
