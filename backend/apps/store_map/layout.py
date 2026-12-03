@@ -238,6 +238,84 @@ def _clean(data):
     return store, racks
 
 
+def _rebind_rack_template(rack, new_template, new_pieces, new_arms, user):
+    """Migrate a rack's live slots to `new_template` in-place so SlotProduct & SlotProductHistory stay intact."""
+    old_slots = list(
+        RackSlot.objects.filter(rack=rack, deleted_at__isnull=True)
+        .select_related("template_piece", "template_arm")
+        .order_by("id")
+    )
+    if new_template.kind == "line":
+        targets = [
+            {"piece": p, "arm": None, "step": None, "key": (p.side, p.kind), "side": p.side}
+            for p in sorted(new_pieces, key=lambda x: (x.side, x.offset_cm, x.id))
+        ]
+    else:
+        targets = [
+            {"piece": None, "arm": a, "step": step, "key": (a.angle_deg, step), "side": a.angle_deg}
+            for a in sorted(new_arms, key=lambda x: (x.angle_deg, x.id))
+            for step in range(a.steps)
+        ]
+
+    def _old_key(slot):
+        if slot.template_piece_id:
+            return (slot.template_piece.side, slot.template_piece.kind)
+        if slot.template_arm_id:
+            return (slot.template_arm.angle_deg, slot.step_index)
+        return None
+
+    def _old_side(slot):
+        if slot.template_piece_id:
+            return slot.template_piece.side
+        if slot.template_arm_id:
+            return slot.template_arm.angle_deg
+        return None
+
+    used_old = set()
+    used_tgt = set()
+    pairs = []
+
+    for matcher in (
+        lambda s, t: _old_key(s) is not None and _old_key(s) == t["key"],
+        lambda s, t: _old_side(s) is not None and _old_side(s) == t["side"],
+        lambda s, t: True,
+    ):
+        for i, s in enumerate(old_slots):
+            if i in used_old:
+                continue
+            for j, t in enumerate(targets):
+                if j in used_tgt:
+                    continue
+                if matcher(s, t):
+                    used_old.add(i)
+                    used_tgt.add(j)
+                    pairs.append((s, t))
+                    break
+
+    extra_old = [s for i, s in enumerate(old_slots) if i not in used_old]
+    if extra_old:
+        if SlotProduct.objects.filter(slot__in=extra_old).exists():
+            raise Blocked(f"در رگال «{rack.code}» جایگاهی که در قالب جدید نیست کالا دارد؛ اول آن را خالی کنید.")
+        remove_slots(extra_old, user)
+
+    now = timezone.now()
+    for s, t in pairs:
+        s.template_piece = t["piece"]
+        s.template_arm = t["arm"]
+        s.step_index = t["step"]
+        s.updated_at = now
+        s.save(update_fields=["template_piece", "template_arm", "step_index", "updated_at"])
+
+    for j, t in enumerate(targets):
+        if j not in used_tgt:
+            RackSlot.objects.create(
+                rack=rack,
+                template_piece=t["piece"],
+                template_arm=t["arm"],
+                step_index=t["step"],
+            )
+
+
 def save_layout(branch, data, user):
     """Replace the branch layout with `data` atomically; returns (layout, {client key: rack payload} for new racks)."""
     store, racks = _clean(data)
@@ -268,8 +346,6 @@ def save_layout(branch, data, user):
             if rack["id"] is not None:
                 if rack["id"] not in live:
                     raise Invalid("یکی از رگال‌ها دیگر وجود ندارد؛ صفحه را دوباره بارگیری کنید.")
-                if live[rack["id"]].template_id != template.id:
-                    raise Invalid(f"قالب رگال «{rack['code']}» عوض نمی‌شود؛ رگال تازه بگذارید.")
         kept = {r["id"] for r in racks if r["id"] is not None}
         gone = [rack for rid, rack in live.items() if rid not in kept]
         remove_slots(list(RackSlot.objects.filter(rack__in=gone, deleted_at__isnull=True)), user)
@@ -279,6 +355,7 @@ def save_layout(branch, data, user):
             Rack.objects.filter(id=rid).update(code=f"~{rid}")
 
         created = {}
+        rebound = {}
         for rack in racks:
             fields = {k: rack[k] for k in ("code", "x_cm", "y_cm", "rotation", "template_id")}
             if rack["id"] is None:
@@ -287,13 +364,24 @@ def save_layout(branch, data, user):
                 create_slots(obj, template, pieces.get(template.id, []), arms.get(template.id, []))
                 created[rack["key"] or str(obj.id)] = obj
             else:
+                existing = live[rack["id"]]
+                if existing.template_id != rack["template_id"]:
+                    new_tpl = templates[rack["template_id"]]
+                    _rebind_rack_template(existing, new_tpl, pieces.get(new_tpl.id, []), arms.get(new_tpl.id, []), user)
+                    rebound[rack["key"] or str(existing.id)] = existing
                 Rack.objects.filter(id=rack["id"]).update(**fields, updated_at=timezone.now())
-        slots = rack_slots(created.values())
+        changed_racks = list(created.values()) + list(rebound.values())
+        slots = rack_slots(changed_racks) if changed_racks else {}
         payload = {
             key: rack_payload(obj, slots.get(obj.id, []), templates[obj.template_id], pieces.get(obj.template_id, []), arms.get(obj.template_id, []))
             for key, obj in created.items()
         }
-    return layout, payload
+        updated_payload = {
+            key: rack_payload(obj, slots.get(obj.id, []), templates[rack_tpl_id], pieces.get(rack_tpl_id, []), arms.get(rack_tpl_id, []))
+            for key, obj in rebound.items()
+            for rack_tpl_id in [next(r["template_id"] for r in racks if r["id"] == obj.id)]
+        }
+    return layout, payload, updated_payload
 
 
 MAX_SLOT_PRODUCTS = 15

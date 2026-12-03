@@ -89,6 +89,7 @@ export function StorePage() {
   const slotQueueRef = useRef(new Map<number, Promise<void>>());
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [retemplateKey, setRetemplateKey] = useState<string | null>(null);
   const [layoutStatus, setLayoutStatus] = useState<{ status: SaveStatus; message?: string }>({ status: "idle" });
   const [templateStatus, setTemplateStatus] = useState<{ status: SaveStatus; message?: string }>({ status: "idle" });
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
@@ -308,7 +309,11 @@ export function StorePage() {
       layout: new Autosave({
         build: () => toDoc(layoutRef.current!),
         save: (doc, v, leaving) => storeMapService.save(BRANCH, { ...doc, version: v }, leaving),
-        onSaved: (result) => apply(applyCreated(layoutRef.current!, result.created, result.version)),
+        onSaved: (result) => apply(applyCreated(layoutRef.current!, result.created, result.version, result.updated)),
+        onBlocked: (text) => {
+          setMessage({ text, bad: true });
+          void load();
+        },
         onStatus: (status, text) => setLayoutStatus({ status, message: text }),
         version, serial,
       }),
@@ -470,6 +475,7 @@ export function StorePage() {
     const t = templates.get(rack.template_id);
     if (action === "goods") setOpen({ key });
     if (action === "template") navigate(`/store/templates?t=${rack.template_id}`);
+    if (action === "retemplate") setRetemplateKey(key);
     if (action === "rotate" && t) change({ ...cur, racks: cur.racks.map((r) => (r.key === key ? clampRack({ ...r, rotation: nextRotation(t, r.rotation) }, templates, cur) : r)) });
     if (action === "copy") {
       const copy = copyRack(rack, cur.racks, templates, cur);
@@ -774,6 +780,52 @@ export function StorePage() {
           onUpdateSlot={(slotId, update, optimistic) => updateSlot(openRack.key, slotId, update, optimistic)}
         />
       ) : null}
+
+      {retemplateKey && layout ? (() => {
+        const targetRack = layout.racks.find((r) => r.key === retemplateKey);
+        if (!targetRack) return null;
+        return (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[3px]" onClick={() => setRetemplateKey(null)}>
+            <div role="dialog" aria-modal="true" aria-label={`تغییر قالب رگال ${targetRack.code}`} onClick={(e) => e.stopPropagation()}
+              className="flex max-h-[80vh] w-[min(420px,100%)] flex-col gap-2.5 overflow-auto rounded-[18px] border border-line bg-surface p-4 shadow-soft">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="m-0 text-[15px] font-bold text-ink">تغییر قالب رگال {targetRack.code}</h2>
+                <button type="button" aria-label="بستن" onClick={() => setRetemplateKey(null)} className="h-8 w-8 cursor-pointer rounded-lg border border-line bg-transparent text-sm text-muted hover:text-ink">✕</button>
+              </div>
+              <p className="m-0 text-xs text-muted">کالاها و تاریخچه جایگاه‌های هم‌نوع با قالب جدید حفظ می‌شوند.</p>
+              <div className="flex flex-col gap-1.5">
+                {layout.templates.map((tpl) => {
+                  const active = tpl.id === targetRack.template_id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      disabled={active}
+                      onClick={() => {
+                        const cur = layoutRef.current!;
+                        change({
+                          ...cur,
+                          racks: cur.racks.map((r) => (r.key === retemplateKey ? clampRack({ ...r, template_id: tpl.id }, templates, cur) : r)),
+                        });
+                        setRetemplateKey(null);
+                      }}
+                      className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-start font-[inherit] text-[12.5px] ${
+                        active ? "border-accent bg-accent/15 text-ink opacity-70" : "border-line bg-elevated text-ink hover:border-accent/50"
+                      }`}
+                    >
+                      <TemplateMini t={tpl} size={40} />
+                      <span className="flex flex-col gap-px">
+                        <b className="font-semibold">{tpl.name}{active ? " (فعلی)" : ""}</b>
+                        <span className="text-[11px] text-muted">{templateMeta(tpl)}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })() : null}
     </div>
   );
 }

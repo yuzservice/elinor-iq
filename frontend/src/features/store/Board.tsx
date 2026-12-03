@@ -11,7 +11,7 @@ import type { Layout, Rack, Template, TemplatePiece } from "./types";
 
 const WALL = 6;
 
-export type RackTool = "goods" | "template" | "copy" | "rotate" | "delete";
+export type RackTool = "goods" | "template" | "retemplate" | "copy" | "rotate" | "delete";
 
 type Design = {
   selected: string | null;
@@ -199,7 +199,14 @@ function HubArms({
   );
 }
 
-const TOOLS: [RackTool, string, string][] = [["goods", "کالاها", ""], ["template", "قالب", "ویرایش قالب این رگال"], ["copy", "⧉", "کپی این رگال"], ["rotate", "⟳", "چرخش ۹۰ درجه"], ["delete", "✕", "حذف رگال"]];
+const TOOLS: [RackTool, string, string][] = [
+  ["goods", "کالاها", ""],
+  ["template", "قالب", "ویرایش قالب مشترک"],
+  ["retemplate", "تغییر قالب", "عوض کردن قالب این رگال"],
+  ["copy", "⧉", "کپی این رگال"],
+  ["rotate", "⟳", "چرخش ۹۰ درجه"],
+  ["delete", "✕", "حذف رگال"],
+];
 
 export function Board({ layout, templates, zoom: Z, codesOn, hits, focusKey, fullHeight, viewportRef, onZoomChange, onOpen, design }: Props) {
   const internalViewportRef = useRef<HTMLDivElement>(null);

@@ -91,10 +91,10 @@ def layout(request):
         found = StoreLayout.objects.select_related("updated_by").filter(branch=branch).first()
         return Response({"branch": branch, "access": store_map_access(request.user), "layout": layout_payload(found, at=at_dt)})
     try:
-        saved, created = save_layout(branch, request.data, request.user)
+        saved, created, updated = save_layout(branch, request.data, request.user)
     except (Conflict, Blocked, Invalid) as error:
         return _error(branch, error)
-    return Response({"version": saved.version, "updated_at": saved.updated_at, "created": created})
+    return Response({"version": saved.version, "updated_at": saved.updated_at, "created": created, "updated": updated})
 
 
 def _error(branch, error):

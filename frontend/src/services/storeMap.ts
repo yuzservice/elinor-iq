@@ -22,7 +22,7 @@ export type SlotUpdate =
   | { product_ids: number[] };
 
 export type LayoutDoc = Record<string, unknown>;
-export type LayoutSaved = { version: number; created: Record<string, ServerRack> };
+export type LayoutSaved = { version: number; created: Record<string, ServerRack>; updated?: Record<string, ServerRack> };
 
 /** `leaving`: the page is closing, so the request must outlive it (keepalive caps the body at 64 KB). */
 const send = (path: string, method: string, doc: LayoutDoc, leaving = false) => {
