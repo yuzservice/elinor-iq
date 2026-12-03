@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { formatJalali, toFaDigits } from "../../lib/dates";
-import { formatToman } from "../../lib/format";
+import { formatNumber, formatToman } from "../../lib/format";
 import { storeMapService } from "../../services/storeMap";
 import type { CommissionStaffDef, RackCommissionResponse, UnrackedSaleItem } from "./types";
 
@@ -111,9 +111,8 @@ export function RackCommissionView({
                 {staff_rows.map((row) => {
                   const isOpen = expandedStaff === row.staff_id;
                   return (
-                    <>
+                    <Fragment key={row.staff_id}>
                       <tr
-                        key={row.staff_id}
                         onClick={() => setExpandedStaff(isOpen ? null : row.staff_id)}
                         className="cursor-pointer border-b border-line/60 hover:bg-hover/50"
                       >
@@ -121,7 +120,7 @@ export function RackCommissionView({
                           {isOpen ? "▾ " : "▸ "}
                           {row.name}
                         </td>
-                        <td className="px-3 py-2.5 text-ink">{toFaDigits(row.units)}</td>
+                        <td className="px-3 py-2.5 text-ink">{formatNumber(row.units)} عدد</td>
                         <td className="px-3 py-2.5 font-semibold text-ink">{formatToman(row.revenue_share)}</td>
                         <td className="px-3 py-2.5 font-extrabold text-sage">{formatToman(row.commission)}</td>
                         <td className="px-3 py-2.5 text-[11.5px] text-muted">
@@ -130,21 +129,19 @@ export function RackCommissionView({
                         </td>
                       </tr>
                       {isOpen ? (
-                        <tr key={`${row.staff_id}-detail`} className="border-b border-line bg-elevated/40">
+                        <tr className="border-b border-line bg-elevated/40">
                           <td colSpan={5} className="p-3">
                             <div className="grid gap-3 md:grid-cols-2">
                               <div>
-                                <div className="mb-1.5 text-[11.5px] font-semibold text-muted">تفکیک بر اساس دسته‌بندی رگال و ضریب</div>
+                                <div className="mb-1.5 text-[11.5px] font-semibold text-muted">تفکیک بر اساس دسته‌بندی رگال (تعداد × ضریب)</div>
                                 <div className="space-y-1">
                                   {row.by_line.map((l, idx) => (
-                                    <div key={idx} className="flex items-center justify-between rounded-lg bg-surface px-2.5 py-1.5 text-xs">
+                                    <div key={idx} className="flex items-center justify-between gap-2 rounded-lg bg-surface px-2.5 py-1.5 text-xs">
                                       <span>
                                         {l.line_name}{" "}
-                                        <span className="text-muted">({toFaDigits(l.rate_percent)}٪)</span>
+                                        <span className="text-muted">({formatNumber(l.units)} عدد × {formatNumber(l.rate_percent)} تومان)</span>
                                       </span>
-                                      <span className="font-semibold text-ink">
-                                        {formatToman(l.revenue_share)} ← <span className="text-sage">{formatToman(l.commission)}</span>
-                                      </span>
+                                      <span className="font-bold text-sage">{formatToman(l.commission)}</span>
                                     </div>
                                   ))}
                                 </div>
@@ -154,7 +151,7 @@ export function RackCommissionView({
                                 <div className="flex flex-wrap gap-1.5">
                                   {row.by_rack.map((r) => (
                                     <span key={r.rack_code} className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs text-ink">
-                                      {toFaDigits(r.rack_code)}: {formatToman(r.revenue_share)} ({toFaDigits(r.units)})
+                                      {toFaDigits(r.rack_code)}: {formatNumber(r.units)} عدد ({formatToman(r.revenue_share)})
                                     </span>
                                   ))}
                                 </div>
@@ -163,7 +160,7 @@ export function RackCommissionView({
                           </td>
                         </tr>
                       ) : null}
-                    </>
+                    </Fragment>
                   );
                 })}
               </tbody>

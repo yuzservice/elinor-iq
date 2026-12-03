@@ -168,8 +168,28 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-04 — Arbitrary Per-Unit Commission Multipliers (`units × rate`) & Store Layout Auto-Save
+- **Per-unit commission multiplier (`store_map.0011`):**
+  - Widened `StoreCommissionRate.rate_percent` in `backend/apps/store_map/models.py` via additive migration `0011_commission_rate_unit_scale` (`max_digits=5` -> `max_digits=18, decimal_places=2`) and removed the `0..100` cap in `rack_commission.py:save_rates` and `RatesMatrixCard.tsx` (now accepts any non-negative finite number including `1200`, `۱٬۲۰۰`, decimals).
+  - Changed rack commission calculation in `rack_commission.py:rack_commission_report` from `share_rev * (chosen_rate / 100)` to **`share_qty * chosen_rate`** (staff unit share from attendance hours, assigned rack categories, and line share %, multiplied by configured `(staff, line)` rate; e.g. `100 × 1200 = 120,000` Toman), and scoped `staff_rack_lines` cleanly per staff's matching racks before cross-rack fallback.
+  - Updated UI text & formatting in `RatesMatrixCard.tsx`, `RackCommissionView.tsx`, and `StoreCommissionPage.tsx` to display `(تومان / عدد)` and `units × rate = commission` cleanly.
+- **Store layout & rack metadata auto-save (`storeMap.ts`, `StorePage.tsx`, `RackDialog.tsx`):**
+  - Added `keepalive` (`body < 60KB`) to `updateSlot`, `updateRackMeta`, and `saveHistorical` so edits survive immediate tab closes.
+  - Removed the manual «ذخیره برای این تاریخ» bottleneck in historical layout mode (`StorePage.tsx`): slot product edits on past dates now auto-save immediately through a serialized queue (`slotSerial`), updating the saved slot in place, keeping failed items for one-click retry (`SaveState`), flushing when switching dates/revisions, and guarding `beforeunload` / navigation while saves are in flight.
+  - Added debounced (`500ms`) + `onBlur` + close-flush auto-save for `RackDialog` rack code & immediate auto-save on rack category select changes (alongside live `slotSaveStatus` feedback).
+- **Verification (local uncommitted working tree on `feature/store-layout-rack-metadata` `b55f7ab`, also carrying the earlier `pos_refund_items` fix):**
+  - Frontend: `npx tsc -b`, `npx vitest run src/features/store` (`3 files / 30 passed`, including new `commissionAndAutosave.test.tsx`), and `npm run build` (`924ms`) all passed after final edit. (`npx vitest run` full earlier run: 22/23 passed; pre-existing Node `localStorage` failure in `src/lib/theme.test.ts`).
+  - Backend: `python3 -m py_compile` passed on all modified Python files; `pytest tests/test_store_rack_commission.py` & `tests/test_product_daily.py` require container PostgreSQL (Docker Desktop was not running on the Mac during this step — run once Docker is up or before pushing).
+
 ### 2026-12-03 — Store layout tab and rack metadata
 - Renamed the `/store` tab and heading to «چیدمان فروشگاه». The shared rack dialog offers title and category editing in «طراحی نقشه» only. See decision 0012.
+
+### 2026-12-02 (part 5) — Guard `pos_refund_items` against orphan `PosSaleItem`s (`pos_sale=None`)
+- **Production verification & uncovered bug:** On `/opt/elinor-iq` (commit `54b0d89`), `fix_dump_timestamps --apply` repaired and committed **2,306,303** rows (`customers` `287,573`, `customer_addresses` `235,077`, `products` `7,894`, `variants` `80,729`, `orders` `323,095`, `pos_sales` `192,294`, `pos_sale_items` `394,574`, `online_invoices` `569,269`, `online_payments` `215,798`); SARI `lt10` dropped from `17,940` (`06:21..23:51`) to **`0`** across all Nov–Dec days (`10:01..23:02`, Fridays `16:06..21:54`). However, `_refresh_downstream_views()` halted in `products.daily.refresh_daily_sales` with `NotNullViolation: null value in column "day" of relation "product_daily_sales"`.
+- **Root cause (`apps/sales/semantics.py`):** `pos_refund_items()` filtered only `pos_sale__deleted_at__isnull=True` on nullable FK `pos_sale`, producing a `LEFT OUTER JOIN pos_sales` that admitted orphan `PosSaleItem(pos_sale=None, type="refund")` rows with `day=NULL` and `sales_line=NULL` (e.g. items whose header belonged to filtered/missing `mini_orders`).
+- **Fix & tests:** Added `pos_sale__isnull=False` to `pos_refund_items()` in `apps/sales/semantics.py` and added `test_orphan_refund_item_without_pos_sale_is_ignored_in_daily_sales` in `tests/test_product_daily.py`.
+- **Verification:** `tests/test_product_daily.py` (`6 passed`), `tests/test_product_mix_returns.py` (`4 passed`), `tests/test_sales_kpis.py` (`2 passed`), `tests/test_store_commission.py` (`22 passed`), `tests/test_dump_timezone_fix.py` (`3 passed`), and `git diff --check` all passed locally (uncommitted on `main`).
+- **Next for server (after commit & push to `main`/`production`):** Run `update.sh`, then finish the interrupted post-repair refreshes (`products_daily`, `refresh_customer_metrics`, `home_cache.clear()`).
 
 ### 2026-12-02 (part 4) — Dump Import UTC Fix & Idempotent Timestamp Repair (`fix_dump_timestamps`)
 - **Root cause:** MariaDB SQL dumps store naive datetimes in **UTC**, whereas REST API responses return naive datetimes in **Asia/Tehran**. `dump_import/mapping.py` (`as_dt` / `as_date`) previously attached `Asia/Tehran` and converted to UTC (`-03:30` after Sept 2022, `-04:30` summer 2022 DST, `-1` day on `birth_date`). As a result, Sari POS sales ingested from `/source/elinor_new28nov2026.sql` appeared starting around `06:21–07:00` Tehran instead of `10:00+`, causing commission `hour_from` changes before `10:00` to change unit totals. API-synced rows (`parsers.py:parse_datetime`) were already accurate.

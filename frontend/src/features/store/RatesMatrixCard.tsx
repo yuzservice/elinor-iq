@@ -38,10 +38,10 @@ export function RatesMatrixCard({ refreshKey }: { refreshKey?: unknown }) {
       const payload: { staff_id: number; line_id: number; rate_percent: number }[] = [];
       for (const s of data.staff) {
         for (const l of data.lines) {
-          const raw = toEnDigits((values[`${s.id}:${l.id}`] ?? "0").trim());
+          const raw = toEnDigits((values[`${s.id}:${l.id}`] ?? "0").trim()).replace(/[,٬\s]/g, "");
           const num = Number(raw || "0");
-          if (Number.isNaN(num) || num < 0 || num > 100) {
-            throw new Error(`درصد پورسانت برای «${s.name} / ${l.name}» باید بین ۰ تا ۱۰۰ باشد.`);
+          if (Number.isNaN(num) || !Number.isFinite(num) || num < 0) {
+            throw new Error(`ضریب پورسانت برای «${s.name} / ${l.name}» باید عددی نامنفی و معتبر باشد.`);
           }
           payload.push({ staff_id: s.id, line_id: l.id, rate_percent: num });
         }
@@ -66,7 +66,7 @@ export function RatesMatrixCard({ refreshKey }: { refreshKey?: unknown }) {
         <div>
           <h2 className="m-0 text-[15px] font-bold text-ink">ضریب پورسانت (کارمند × دسته‌بندی رگال)</h2>
           <p className="m-0 mt-0.5 text-[12px] text-muted">
-            درصد پورسانت هر کارمند روی فروش هر دسته‌بندی رگال (مثلاً ۲٫۵ یعنی ۲٫۵٪ از سهم فروش)
+            مبلغ پورسانت به ازای هر عدد فروش در هر دسته‌بندی رگال (مثلاً ۱٬۲۰۰ تومان؛ برای ۱۰۰ عدد فروش: ۱۰۰ × ۱٬۲۰۰ = ۱۲۰٬۰۰۰ تومان)
           </p>
         </div>
         <button type="button" onClick={() => void save()} disabled={saving} className={BTN}>
@@ -91,7 +91,7 @@ export function RatesMatrixCard({ refreshKey }: { refreshKey?: unknown }) {
               <th className="px-3 py-2 font-semibold">کارمند</th>
               {data.lines.map((l) => (
                 <th key={l.id} className="px-3 py-2 text-center font-semibold">
-                  {l.name} (٪)
+                  {l.name} <span className="text-[11px] font-normal text-faint">(تومان / عدد)</span>
                 </th>
               ))}
             </tr>
@@ -112,7 +112,7 @@ export function RatesMatrixCard({ refreshKey }: { refreshKey?: unknown }) {
                         value={values[key] ?? "0"}
                         onChange={(e) => setValues((cur) => ({ ...cur, [key]: e.target.value }))}
                         placeholder={toFaDigits("0")}
-                        className="min-h-[34px] w-20 rounded-lg border border-line bg-elevated px-2 text-center text-[12.5px] text-ink outline-none focus:border-accent"
+                        className="min-h-[34px] w-24 rounded-lg border border-line bg-elevated px-2 text-center text-[12.5px] text-ink outline-none focus:border-accent"
                       />
                     </td>
                   );

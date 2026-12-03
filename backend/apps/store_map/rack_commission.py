@@ -355,11 +355,11 @@ def save_rates(rates_data, user):
         if isinstance(lid, bool) or not isinstance(lid, int) or lid not in valid_lines:
             raise Invalid("لاین نامعتبر است.")
         try:
-            rate = Decimal(str(item.get("rate_percent", 0)))
+            rate = Decimal(str(item.get("rate", item.get("rate_percent", 0))))
         except Exception as exc:
-            raise Invalid("درصد پورسانت نامعتبر است.") from exc
-        if rate < 0 or rate > 100:
-            raise Invalid("درصد پورسانت باید بین ۰ تا ۱۰۰ باشد.")
+            raise Invalid("ضریب پورسانت نامعتبر است.") from exc
+        if not rate.is_finite() or rate < 0:
+            raise Invalid("ضریب پورسانت باید عددی نامنفی و معتبر باشد.")
         cleaned.append((sid, lid, rate.quantize(Decimal("0.01"))))
 
     with transaction.atomic():
@@ -628,12 +628,13 @@ def rack_commission_report(params, today=None):
         default_wh_names = []
 
         if ov is not None and ov.staff_id in staff_map:
-            attributed_staff = [(ov.staff_id, ["دستی"], 1.0)]
+            attributed_staff = [(ov.staff_id, ["دستی"], 1.0, [])]
             summary["override_revenue"] += revenue
             if not active_racks:
                 unracked_reason = "no_rack"
         elif active_racks:
             matching_staff = defaultdict(list)
+            matching_rack_lines = defaultdict(list)
             staff_weights = {}
             for sh in day_shifts:
                 hit_racks = active_racks & sh["rack_ids"]
@@ -643,12 +644,16 @@ def rack_commission_report(params, today=None):
                         continue
                     sid = sh["staff_id"]
                     staff_weights[sid] = max(staff_weights.get(sid, 0.0), w)
-                    for rid in hit_racks:
-                        matching_staff[sid].append(racks_by_id[rid].code)
+                    for rid in sorted(hit_racks):
+                        rack_obj = racks_by_id[rid]
+                        matching_staff[sid].append(rack_obj.code)
+                        if rack_obj.commission_line_id and rack_obj.commission_line_id in line_names:
+                            if rack_obj.commission_line_id not in matching_rack_lines[sid]:
+                                matching_rack_lines[sid].append(rack_obj.commission_line_id)
             if matching_staff:
                 denom = max(100.0, sum(staff_weights.values()))
                 attributed_staff = [
-                    (sid, sorted(set(codes)), staff_weights[sid] / denom)
+                    (sid, sorted(set(codes)), staff_weights[sid] / denom, matching_rack_lines[sid])
                     for sid, codes in matching_staff.items()
                 ]
                 summary["racked_revenue"] += revenue
@@ -659,7 +664,7 @@ def rack_commission_report(params, today=None):
             wh_staff = sorted({sh["staff_id"] for sh in day_shifts if sh["is_warehouse"]})
             if wh_staff:
                 frac = 1.0 / len(wh_staff)
-                attributed_staff = [(sid, ["انبار"], frac) for sid in wh_staff]
+                attributed_staff = [(sid, ["انبار"], frac, []) for sid in wh_staff]
                 default_wh_names = [staff_map.get(sid, "") for sid in wh_staff]
                 summary["warehouse_revenue"] += revenue
                 unracked_reason = "no_rack"
@@ -691,22 +696,23 @@ def rack_commission_report(params, today=None):
         if not attributed_staff:
             continue
 
-        matched_lines = pid_lines.get(pid, [])
-        if not matched_lines and active_racks:
-            rack_line_ids = []
+        cat_matched_lines = pid_lines.get(pid, [])
+        all_rack_line_ids = []
+        if not cat_matched_lines and active_racks:
             for rid in sorted(active_racks):
                 rack_obj = racks_by_id.get(rid)
                 lid = rack_obj.commission_line_id if rack_obj else None
-                if lid and lid in line_names and lid not in rack_line_ids:
-                    rack_line_ids.append(lid)
-            matched_lines = rack_line_ids
+                if lid and lid in line_names and lid not in all_rack_line_ids:
+                    all_rack_line_ids.append(lid)
 
-        for sid, rack_codes, share_frac in attributed_staff:
+        for sid, rack_codes, share_frac, staff_rack_lines in attributed_staff:
             if filter_staff_id is not None and sid != filter_staff_id:
                 continue
             share_rev = revenue * share_frac
             share_qty = qty * share_frac
             bucket = _staff_bucket(sid)
+
+            matched_lines = cat_matched_lines or staff_rack_lines or all_rack_line_ids
 
             # Pick matching line with configured rate (highest rate if product falls in multiple lines)
             chosen_lid = None
@@ -717,7 +723,7 @@ def rack_commission_report(params, today=None):
                     chosen_lid = lid
                     chosen_rate = r
 
-            comm = share_rev * (chosen_rate / 100.0)
+            comm = share_qty * chosen_rate
             bucket["revenue_share"] += share_rev
             bucket["commission"] += comm
             bucket["units"] += share_qty
