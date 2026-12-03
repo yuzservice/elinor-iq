@@ -151,3 +151,24 @@ def test_stock_off_no_refresh_no_api_calls_no_flags(cat, settings):
     m = ProductMetrics.objects.get(product_id=p.pk)
     assert m.stock_flag == "" and m.central_stock is None  # would be «out» with stock on
     assert CentralStock.objects.get(variant_id=v.pk).balance == 0  # table and rows kept
+
+
+@pytest.mark.django_db
+def test_orphan_refund_item_without_pos_sale_is_ignored_in_daily_sales(cat):
+    p, v = _product(cat, 1)
+    _pos([(p, v, 2, "sell")], days_ago=1)
+    PosSaleItem.objects.create(
+        source_id=next(_ids),
+        pos_sale=None,
+        product=p,
+        variant=v,
+        quantity=1,
+        amount=1_459_000,
+        type="refund",
+    )
+
+    assert pos_refund_items().count() == 0
+    rows = daily.refresh_daily_sales()
+    assert rows == 1
+    row = ProductDailySales.objects.get(product_id=p.pk, variant_id=v.pk)
+    assert row.units == 2 and row.net_units == 2
