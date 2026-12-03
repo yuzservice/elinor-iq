@@ -168,6 +168,13 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-04 (part 2) — Preserve Later Snapshots on Backward Historical Backfill (`fix_historical_overlap`)
+- **Root cause:** `save_historical_slots` in `backend/apps/store_map/layout.py` inserted incremental `SlotProductHistory` rows (`old=None -> new=C`) at `target_dt` without adding compensating clear/restore transitions at the earliest subsequent snapshot `t_next > target_dt`. When the owner entered `11 Azar 09:00` first and `1 Azar 09:00` second, replaying events `<= 11 Azar` merged `1 Azar` items into `11 Azar` slots (including previously empty slots).
+- **Fix (`layout.py`):**
+  - Updated `save_historical_slots` to snapshot `expected_next = slot_products_at(valid_slots, t_next)` for `t_next = earliest at > target_dt` before modifying `target_dt`, write `target_dt` events, and emit minimal compensating events (`_slot_diff_events`) at `t_next` so later snapshots and live history remain unchanged.
+  - Added `repair_historical_backfill_overlap` + management command `fix_historical_overlap` (`--dry-run` default, `--apply` to execute) comparing `id <= max_id_at(T)` vs all events `<= T` to idempotently restore already-polluted later snapshots.
+- **Verification:** Added `test_backward_backfill_preserves_later_snapshots_and_empty_slots` and `test_repair_historical_backfill_overlap_fixes_mixed_snapshots_idempotently` in `backend/tests/test_store_map_history.py`; `python3 -m py_compile` and `git diff --check` passed locally (container pytest pending Docker Desktop startup).
+
 ### 2026-12-04 — Arbitrary Per-Unit Commission Multipliers (`units × rate`) & Store Layout Auto-Save
 - **Per-unit commission multiplier (`store_map.0011`):**
   - Widened `StoreCommissionRate.rate_percent` in `backend/apps/store_map/models.py` via additive migration `0011_commission_rate_unit_scale` (`max_digits=5` -> `max_digits=18, decimal_places=2`) and removed the `0..100` cap in `rack_commission.py:save_rates` and `RatesMatrixCard.tsx` (now accepts any non-negative finite number including `1200`, `۱٬۲۰۰`, decimals).
