@@ -20,7 +20,7 @@ MIN_FULL = 30
 ARM_LENGTH = (20, 90)
 ARM_STEPS = (1, 5)
 MAX_ARMS = 8
-ROTATIONS = {"line": (0, 90), "hub": (0, 90, 180, 270)}
+ROTATIONS = {"line": (0, 90, 180, 270), "hub": (0, 90, 180, 270)}
 FA = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
 

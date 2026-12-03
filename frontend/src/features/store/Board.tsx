@@ -65,16 +65,22 @@ function LinePieces({
         background: has ? "transparent" : "var(--map-empty)", display: has ? "flex" : undefined,
         flexDirection: vertical ? "column" : "row", overflow: has ? "hidden" : undefined,
       };
+    const flipped = rack.rotation === 180 || rack.rotation === 270;
+    const outerSide = flipped ? p.side !== "a" : p.side === "a";
     const across: CSSProperties = !vertical
-      ? one ? { top: "8%", bottom: "8%" } : p.side === "a" ? { top: "6%", bottom: "calc(50% + 1px)" } : { top: "calc(50% + 1px)", bottom: "6%" }
-      : one ? { left: "8%", right: "8%" } : p.side === "a" ? { right: "6%", left: "calc(50% + 1px)" } : { left: "6%", right: "calc(50% + 1px)" };
+      ? one ? { top: "8%", bottom: "8%" } : outerSide ? { top: "6%", bottom: "calc(50% + 1px)" } : { top: "calc(50% + 1px)", bottom: "6%" }
+      : one ? { left: "8%", right: "8%" } : outerSide ? { right: "6%", left: "calc(50% + 1px)" } : { left: "6%", right: "calc(50% + 1px)" };
     const alongStyle: CSSProperties = !vertical
-      ? half ? { right: `calc(${a0}% - 2px)`, width: 4 } : { right: `${a0}%`, width: `${w}%` }
-      : half ? { top: `calc(${a0}% - 2px)`, height: 4 } : { top: `${a0}%`, height: `${w}%` };
+      ? flipped
+        ? (half ? { left: `calc(${a0}% - 2px)`, width: 4 } : { left: `${a0}%`, width: `${w}%` })
+        : (half ? { right: `calc(${a0}% - 2px)`, width: 4 } : { right: `${a0}%`, width: `${w}%` })
+      : flipped
+        ? (half ? { bottom: `calc(${a0}% - 2px)`, height: 4 } : { bottom: `${a0}%`, height: `${w}%` })
+        : (half ? { top: `calc(${a0}% - 2px)`, height: 4 } : { top: `${a0}%`, height: `${w}%` });
     const pieceLen = half ? 0 : ((p.length_cm ?? 0) / len) * lengthPx;
     const thick = depthPx * (one ? 0.84 : 0.42);
     const segLen = has ? pieceLen / items.length : pieceLen;
-    const outer = p.side === "a" || one;
+    const outer = outerSide || one;
     const halfChipStyle: CSSProperties = {
       position: "absolute", whiteSpace: "nowrap", fontSize: codeFs(Z * 0.26), fontWeight: 700, color: "var(--text)",
       pointerEvents: "none", padding: "1px 4px", borderRadius: 5, background: "var(--map-chip)",

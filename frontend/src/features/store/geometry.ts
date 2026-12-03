@@ -175,8 +175,8 @@ export function copyRack(source: Rack, racks: Rack[], templates: Templates, layo
   return { ...copy, x_cm: x, y_cm: y };
 }
 
-/** Line racks turn 0/90; hub racks a quarter turn at a time. */
-export const nextRotation = (t: Template, rotation: Rotation): Rotation => (t.kind === "hub" ? (((rotation + 90) % 360) as Rotation) : rotation ? 0 : 90);
+/** Every rack turns a quarter turn at a time (0 → 90 → 180 → 270 → 0). */
+export const nextRotation = (_t: Template, rotation: Rotation): Rotation => (((rotation + 90) % 360) as Rotation);
 
 // ---------------------------------------------------------------- elements and slots
 
