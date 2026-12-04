@@ -1,5 +1,33 @@
 import type { ProductStatus } from "../products/types";
 
+export type InvoiceRow = {
+  id: number;
+  created_at: string;
+  cashier_source_id: number | null;
+  cashier_name: string;
+  type: string;
+  confirmed: string;
+  is_cancelled: boolean;
+  tracking_code: string;
+  items: number;
+  paid: number;
+  tenders: Record<string, number>;
+};
+
+export type InvoiceCashier = { id: number; name: string; invoices: number };
+
+export type InvoicesResponse = {
+  branch: string;
+  from: string;
+  to: string;
+  page: number;
+  per_page: number;
+  pages: number;
+  total: number;
+  results: InvoiceRow[];
+  cashiers: InvoiceCashier[];
+};
+
 export type Side = "a" | "b";
 export type Kind = "full" | "half";
 export type Access = "design" | "edit" | "view";
