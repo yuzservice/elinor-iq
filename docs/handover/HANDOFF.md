@@ -3,37 +3,33 @@
 Durable state for the next engineer or AI assistant. Do not rely on chat history; this file plus the repo is the source of truth.
 Update this file at the end of every implementation task (newest entry first in the Log).
 
-## Start here (updated 2026-11-14)
+## Start here (updated 2026-12-04)
 1. Read `AGENTS.md` (rules for every tool), then this file, then `docs/process/context-loading.md` and the
    `docs/modules/MODULE_REGISTRY.md` section for the module at hand. How work is run: `docs/process/ai-workflow.md`.
-2. **Current work: products redesign** (`feature/products-redesign`), all steps 0–9 done:
-   - category tree, daily product tables, Products page, Product 360, cleanup, docs.
-   - Merged on 2026-11-11 into `production` (`44fb072`, then `fa13657`) and `main`.
-   - Next: the owner runs `update.sh` on the server, then once `docker compose exec backend python manage.py products_daily`,
-     and reviews the pages on real data. Central stock fills through the scheduler.
-3. **Home v3 and Hide Capri are merged into `production` and `main`** (`74fbbf3`): «دیروز» picker, multi-day hourly
-   custom ranges, branch tiles above the cards, and `HIDDEN_SALES_LINES` (default `CAPRI`) removing a store line from
-   every report. Next: the owner runs `update.sh`, then once `docker compose exec backend python manage.py products_daily`,
-   and reviews on real data.
-4. **Sales merged into home** (`feature/sales-merge`, merged 2026-11-14: `production` `479e5ba`, `main` `0b80627`): «خانه» renamed
-   «فروش», the sales page and its frontend code removed (`/sales` → `/`), «شلوغ‌ترین ساعت‌ها» heatmap on home, and Products
-   «سایز و رنگ پرفروش» + «مرجوعی و تعویض شعب». Backend `/api/sales/{filters,kpis,trend,summary,orders,products}/` are kept
-   but no longer used by the frontend.
-5. **Store map «فروشگاه»** (`feature/store-map`, pushed, not merged; waiting for the owner's «Approved»): new app
-   `apps/store_map` (layout, racks, pieces, products on slots with history), roles `sales_staff` «کارمند فروش» and
-   `store_staff` «کارمند فروشگاه حضوری» (`sales_agent` relabelled «کارشناس تماس»), map + designer (super admin, autosave with
-   version lock). Rack templates (2026-11-14): every rack is a line or hub (stepped arms) template instance; «قالب رگال‌ها»
-   page; template changes sync all racks, removals with products blocked (409); map codes readable at 44/32 px.
-   Rules `docs/business-rules/store-map.md`, decision 0011. Server after merge: `update.sh` (migrations `accounts.0005`,
-   `store_map.0001`, `store_map.0002` with its data migration); the owner then draws the Sari layout in «طراحی نقشه».
-6. **Open items:**
+2. **Current work: store map «فروشگاه» and store commission «پورسانت»** (`feature/store-layout-rack-metadata`; merged and
+   pushed 2026-12-04 — `production` `66a0502`, `main` `1af88b0`; branch tip `3efd7dd`, working tree clean):
+   - map, designer (autosave + version lock), rack templates, rack metadata, multi-product slots, historical layout
+     editing with `fix_historical_overlap`;
+   - commission: rack and website product-category lines, daily staff shifts, independent per-staff `share_percent`,
+     arbitrary per-unit `(staff × line)` rates, `units × rate` engine, 4-card report without the unracked review table.
+   - Server: last confirmed `production` `54b0d89` (2026-12-02, dump-timestamp repair applied there). The next `update.sh`
+     ships 18 commits; `store_map.0006`–`0011` are the new migrations (check `showmigrations store_map` for `0004`/`0005`).
+   - After the update: `docker compose exec backend python manage.py fix_historical_overlap` (dry run; add `--apply` only
+     if it lists overlapping slots), then review «فروشگاه» and «پورسانت» on real data.
+3. **Released earlier, all on `production` and `main`:** products redesign (2026-11-11, `44fb072`), Home v3 + Hide Capri
+   (`74fbbf3`: «دیروز», multi-day hourly custom ranges, branch tiles, `HIDDEN_SALES_LINES`), sales merged into home
+   (`/sales` → `/`, «شلوغ‌ترین ساعت‌ها»), Call Center, Elinor Pulse.
+4. **Roles and rules:** `sales_staff` «کارمند فروش» and `store_staff` «کارمند فروشگاه حضوری» (`sales_agent` relabelled
+   «کارشناس تماس»); every rack is a line or hub (stepped arms) template instance under «قالب رگال‌ها». Rules
+   `docs/business-rules/store-map.md`, decisions 0011 and 0012.
+5. **Open items:**
    - Local online item details are incomplete from 2026-09 (the dev Mac cannot reach the Elinor API).
    - `docs/stock-discovery` branch (`docs/SOURCE_STOCK_DISCOVERY.md`) is pushed but not merged.
    - The Graphify graph was built from `3bc0a48` and is stale.
-   - The "Last updated" line below predates the Call Center, Pulse and products work; the Log entries are current.
    - `fix/products-no-stock` (from `production`): stock disabled behind `PRODUCTS_STOCK_ENABLED` (default false); card 3 is
      «رو به رشد», Product 360 shows a 14-day forecast, stock params ignored, no stock API calls. Awaiting owner review; not merged.
-7. **Deferred decisions:**
+   - Commission rules for warehouse (`soon`) items and manual overrides are documented but untested on real data.
+6. **Deferred decisions:**
    - Home ideas from the owner (not built): a daily summary to the owner's Telegram group (aggregates only; first check that the
      server can reach Telegram, which may be filtered); «امروز در برابر معمول همین ساعت» with an hourly chart; a role-based
      default home (a branch manager sees their own branch); auto-refresh.
@@ -43,22 +39,21 @@ Update this file at the end of every implementation task (newest entry first in 
    - Pulse `.sm.jpg` in cover export/import, and `timeout 1800` around the build in `update.sh`.
    - Internal accounts stay in product sales (owner, 2026-11-10).
 
-Last updated: 2026-11-02 · **Call Center merged into `production` and `main`; reaches the server on the next `update.sh`** · **Customers overview v3 on `feature/customers-overview` (uncommitted, awaiting owner review)** · **`production` = `3f5de33` (tier rules + «از» + channel-based tiers + channel-draft button), pushed; the server gets it when the owner runs `update.sh`**; `main` is development (see §2 Branches); **RFM/Club reverted on `main` 2026-10-27 (decision 0005)**
+Last updated: 2026-12-04 · **store map + «پورسانت» merged into `production` (`66a0502`) and `main` (`1af88b0`), pushed; the server is at `54b0d89` and gets them on the next `update.sh`** · **`feature/store-layout-rack-metadata` `3efd7dd`, working tree clean, in sync with `origin`** · RFM/Club reverted on `main` 2026-10-27 (decision 0005)
 
 ## 1. Current priority
 
-**Customers area = production + internal accounts.** Requirements and specs come from the Product Architect session.
-The engineer implements only explicitly approved tasks.
+**Store map «فروشگاه» and store commission «پورسانت»** (since 2026-11-30). The Customers area below is released and in
+maintenance; its rules and tests stay authoritative. Requirements and specs come from the Product Architect session; the
+engineer implements only explicitly approved tasks.
 
-- Done and released: Customer Tier Rules (Phase 1 + Amendment A + Correction), «از» day bound, channel-based tiers,
-  channel-draft button (`production` = `3f5de33`).
-- 2026-10-27: **RFM Stage 1 and the «باشگاه مشتریان» menu were reverted on `main`** (decision 0005; archived on
-  `archive/rfm-club-2026-10-27`). Internal (staff/desk) accounts are kept on `main` with new migrations
-  `0008_internalaccount` / `0009_seed_internal_accounts` (15 confirmed accounts). Not on `production` yet.
-- 2026-10-28: **Customers overview (prototype v3)** implemented on `feature/customers-overview` (from `main`
-  `f6cebb2`), uncommitted until the owner reviews it locally. Rules: `docs/business-rules/customer-overview-metrics.md`.
-- Out of scope until approved: RFM (reintroduce only with new migrations, decision 0005); internal-account signal
-  scoring (paused with RFM); Smart Direct (retired in `3bc0a48`); changes to `campaigns.py`.
+- Customers, released: tier rules (Phase 1 + Amendment A + Correction), «از» day bound, channel-based tiers,
+  Customers overview v3, internal (staff/desk) accounts (`0008`/`0009`), customer list redesign, speed work.
+- Never re-add: RFM/«باشگاه مشتریان» (reverted 2026-10-27, decision 0005; archive branch only), campaigns/wallet gifts
+  (removed 2026-11-30), Smart Direct (retired `3bc0a48`).
+- Store commission rules: `docs/business-rules/store-map.md`; decisions 0011, 0012.
+
+Details and history: §3 (Customers area only) and the Log.
 
 ## 2. Workflow
 
@@ -130,18 +125,20 @@ Notes for the Product Architect / next task:
 - Commit and push to the approved remote only when explicitly authorized. Verify `git status` and ahead/behind counts; never assume work is backed up.
 - Never commit secrets, credentials, database dumps (`source/`, `backups/`) or customer records. `.env` is gitignored.
 
-## 6. Git and backup state (checked 2026-10-27)
+## 6. Git and backup state (checked 2026-12-04)
 
 - Remote `origin` → GitHub `yuzservice/elinor-iq`.
-- `production` = `3f5de33` (channel-draft button on top of `1400d6b` channel tiers), pushed. Server: `1400d6b` per the owner (0007 applied;
-  v2 active general, v3 draft general); gets `3f5de33` on the next `update.sh`.
-- `main`: production (`3f5de33`) + internal accounts, after the RFM/Club revert commit of 2026-10-27 (see Log).
-- `feature/customers-overview` (local, from `main` `f6cebb2`): Customers overview v3, uncommitted (2026-10-28).
+- `production` = `66a0502` (merge of `feature/store-layout-rack-metadata`), pushed. Server: `54b0d89` (2026-12-02); gets
+  `66a0502` on the next `update.sh` (migrations `store_map.0006`–`0011`).
+- `main` = `1af88b0` (merge of the same feature), pushed.
+- `feature/store-layout-rack-metadata` = `3efd7dd`, in sync with `origin`, working tree clean (checked 2026-12-04).
+- Still open, not merged: `fix/products-no-stock`, `docs/stock-discovery` (both pushed).
+- `feature/customers-overview` (local `d4cab16`) is on `production`.
 - `archive/rfm-club-2026-10-27` (= old `main` `4a69c5d`, pushed): RFM Stage 1, club menu, internal accounts with the
   old migrations `0007_customer_rfm` … `0010_merge_tier_channels`. Reference only.
 - `wip/rfm-stage-1b` (`d7bb88f`, pushed, untouched): built on the archived migration graph; needs rebasing onto new
   RFM migrations if RFM resumes.
-- Uncommitted: `graphify-out/.graphify_labels.pending.json`, `graphify-out/2026-10-25/` (never commit).
+- Uncommitted: nothing (clean working tree on 2026-12-04). `graphify-out/` is tracked but stale (built at `accb9d8`).
 - Tracked docs: `CLAUDE.md`, `docs/`, `.claude/skills/`.
 - `b238c21` (owner) tracks Graphify artifacts, `.mcp.json`, `.graphifyignore` and the UI prototypes, and updates `.gitignore`.
 - Auth: git uses the GitHub CLI credential helper (`gh auth setup-git`, account `yuzservice`). The remote URL no longer embeds a token.
@@ -160,13 +157,44 @@ Notes for the Product Architect / next task:
 
 ## 8. Next step
 
-- Owner: run `update.sh` to deploy the Call Center, then create agents in Settings.
-0. Owner: review the Customers overview locally (`feature/customers-overview`), then approve the commit/push.
-1. Owner: decide whether to release internal accounts to `production` (§3 steps).
-2. Decide on the pre-existing export/campaign test failures and the unused campaign exclusion.
-3. Paused: faster server updates (`chore/faster-deploy`, no changes yet).
+- Owner: run `update.sh` to deploy `production` `66a0502` (store map + «پورسانت»), then
+  `docker compose exec backend python manage.py fix_historical_overlap` (dry run) and review the pages on real data.
+1. Owner: review the commission figures for a recent day against the store's own numbers before relying on reports.
+2. Decide on the pre-existing export test failures (the campaign report and its test were removed 2026-11-30).
+3. Optional: `graphify update .` after this structural change (apps/store_map grew); propose before running.
+4. Paused: faster server updates (`chore/faster-deploy`, no changes yet), products stock (`fix/products-no-stock`).
 
 ## 9. Log
+
+### 2026-12-04 (part 7) — POS invoice cashier (صندوقدار) stored on every POS sale
+- **Why:** the cashier commission (next step) counts invoices per cashier. Elinor keeps the cashier in
+`mini_orders.creatorable_id` (an `admins` row, role «صندوقدار»); the API also returns `creatorable.name`.
+- **Code:** additive `sales.0009_pos_cashier` adds `PosSale.cashier_source_id` (indexed) and `cashier_name`;
+`sync.py:pos_cashier_fields()` fills them in the POS header upsert and the detail pass; `/api/sales/orders/` POS rows now
+carry `cashier_name` / `cashier_source_id`.
+- **History:** new command `import_pos_cashiers` reads the dump (`mini_orders.creatorable_id` + `admins`), dry-run by
+default. Local run: `[APPLIED] 177,840 POS sales` — Sari 107,674 of 109,337 invoices carry a cashier; 1,663 have none
+(invoices after the dump cutoff, filled by the next API sync) and 313 point at the deleted admin id 60 (id kept, no name).
+Capri matched 0 locally because `sales.0008_remove_capri_branch` removed that line.
+- **Server steps (owner):** `update.sh` (runs `sales.0009`), then once
+`docker compose exec backend python manage.py import_pos_cashiers` (dry-run) and repeat with `--apply`.
+- **Verification:** `tests/test_pos_cashiers.py` (3) + `tests/test_pos_sync.py` (22): **25 passed** (54.5 s).
+
+### 2026-12-04 (part 6) — Store submenu renamed to «چیدمان»
+- `STORE_SUB_ITEMS` in `frontend/src/lib/nav.ts` and the mobile switch in `features/store/StoreSubNav.tsx` now label
+`/store` «چیدمان» instead of «رگال‌ها»; `nav.test.ts` updated. The page's own tabs («چیدمان فروشگاه», «دسته‌بندی رگال‌ها و
+محصولات», «طراحی نقشه», «قالب رگال‌ها») are unchanged.
+- Cashier (صندوق) commission and side-work commission were reviewed but not built: cashier identity exists in the source
+data (`mini_orders.creatorable_id` → `admins`), while parcel counts have no data source yet. Awaiting owner decisions.
+
+### 2026-12-04 (part 5) — Handoff state resynced after the store work was released
+- Documentation only; no code, migrations or tests touched.
+- «Start here», the «Last updated» line, §6 (git state) and §8 (next step) were stale at 2026-11-14/2026-10-27 and still
+described the store map as unmerged. They now show the verified git state: `production` `66a0502`, `main` `1af88b0`,
+`feature/store-layout-rack-metadata` `3efd7dd` (clean, in sync), server at `54b0d89` waiting for `update.sh`, and the
+post-deploy step `fix_historical_overlap` (dry run).
+- `docs/design/README.md`: `home-prototype.html` and `store-map-prototype.html` moved from «In progress» to Implemented with
+their merge commits.
 
 ### 2026-12-04 (part 4) — Non-Rack Product-Category Commission Lines & Removal of Unracked Review Clutter
 - **Category-backed commission lines (`RackCategoriesPanel.tsx`, `rack_commission.py`):**

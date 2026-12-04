@@ -16,6 +16,28 @@ from .gateway_payments import extract_order_payment_rows, upsert_order_gateway_p
 from .models import PosDaySync, SyncCursor, SyncRun
 from .parsers import as_bool, as_int, extract_list, extract_object, parse_datetime
 
+
+def pos_cashier_fields(row):
+    """Cashier (POS invoice creator) from a `mini_orders` row: `creatorable` (Admin) or just `creatorable_id`.
+
+    Returns only the keys that carry a value, so a caller can merge them into defaults without wiping a known
+    cashier when the payload omits the relation.
+    """
+    creator = row.get("creatorable")
+    creator_id = as_int(row.get("creatorable_id"), default=None)
+    name = ""
+    if isinstance(creator, dict):
+        creator_id = creator_id or as_int(creator.get("id"), default=None)
+        name = str(creator.get("name") or creator.get("username") or "").strip()
+    elif isinstance(creator, str):
+        name = creator.strip()
+    fields = {}
+    if creator_id is not None:
+        fields["cashier_source_id"] = creator_id
+    if name:
+        fields["cashier_name"] = name[:120]
+    return fields
+
 logger = logging.getLogger(__name__)
 
 BOOTSTRAP_DAYS = 92
@@ -954,6 +976,7 @@ class SyncService:
             "created_at": created_at,
             "updated_at_source": parse_datetime(row.get("updated_at")),
         }
+        defaults.update(pos_cashier_fields(row))
         sale, _created = PosSale.objects.update_or_create(source_id=source_id, defaults=defaults)
         self._pos_sales_upserted += 1
         return sale
@@ -992,6 +1015,8 @@ class SyncService:
             sale.is_cancelled = as_bool(order.get("is_cancelled"))
             sale.deleted_at = parse_datetime(order.get("deleted_at"))
             sale.updated_at_source = parse_datetime(order.get("updated_at"))
+            for field, value in pos_cashier_fields(order).items():
+                setattr(sale, field, value)
             sale.save()
             for item in items:
                 self._upsert_pos_item(sale, item)
