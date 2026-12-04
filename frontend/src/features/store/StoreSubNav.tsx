@@ -2,7 +2,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { canViewStoreCommission } from "../../lib/nav";
 
-/** Mobile-only «فروشگاه» submenu switch (desktop renders «رگال‌ها» and «پورسانت» inside the Sidebar). */
+/** Mobile-only «فروشگاه» submenu switch (desktop renders «چیدمان» and «پورسانت» inside the Sidebar). */
 export function StoreSubNav() {
   const { user } = useAuth();
   const { pathname } = useLocation();
@@ -16,7 +16,7 @@ export function StoreSubNav() {
   return (
     <nav aria-label="زیرمنوی فروشگاه" className="lg:hidden flex gap-1.5 rounded-[14px] border border-line bg-surface p-1.5">
       <NavLink to="/store" end className={itemClass(!isCommission)}>
-        رگال‌ها
+        چیدمان
       </NavLink>
       <NavLink to="/store/commission" className={itemClass(isCommission)}>
         پورسانت

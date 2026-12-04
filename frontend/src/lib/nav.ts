@@ -8,7 +8,7 @@ export const NAV_ITEMS = [
 ] as const;
 
 export const STORE_SUB_ITEMS = [
-  { to: "/store", label: "رگال‌ها", key: "racks" },
+  { to: "/store", label: "چیدمان", key: "racks" },
   { to: "/store/commission", label: "پورسانت", key: "commission" },
 ] as const;
 

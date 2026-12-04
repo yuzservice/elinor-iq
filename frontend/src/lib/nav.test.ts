@@ -50,9 +50,9 @@ describe("nav visibility", () => {
     expect(keys({ role: "admin", store_map: null })).not.toContain("store");
   });
 
-  it("exposes store submenu items («رگال‌ها» & «پورسانت») and hides commission from store staff", () => {
+  it("exposes store submenu items («چیدمان» & «پورسانت») and hides commission from store staff", () => {
     expect(STORE_SUB_ITEMS.map((item) => [item.to, item.label])).toEqual([
-      ["/store", "رگال‌ها"],
+      ["/store", "چیدمان"],
       ["/store/commission", "پورسانت"],
     ]);
     expect(canViewStoreCommission({ role: "super_admin", store_map: "design" })).toBe(true);

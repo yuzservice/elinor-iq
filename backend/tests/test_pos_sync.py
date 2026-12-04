@@ -37,6 +37,8 @@ def _mini_order(source_id=100, *, store_id=3, customer_id=42, created_at="2026-0
         "snappay_cashier_amount": 0,
         "tracking_code": "",
         "transaction_id": None,
+        "creatorable_id": 53,
+        "creatorable": {"id": 53, "name": "حدیث عمران - ساری"},
         "is_cancelled": False,
         "deleted_at": None,
         "created_at": created_at,
@@ -110,6 +112,7 @@ def test_pos_sync_upserts_sale_and_items():
     assert run.status == SyncRun.STATUS_SUCCESS
     sale = PosSale.objects.get(source_id=100)
     assert sale.sales_line == SalesLine.SARI
+    assert (sale.cashier_source_id, sale.cashier_name) == (53, "حدیث عمران - ساری")
     assert sale.customer.source_id == 42
     assert PosSaleItem.objects.filter(pos_sale=sale).count() == 1
     assert PosSaleItem.objects.get(source_id=1000).amount == 100_000
