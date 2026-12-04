@@ -100,3 +100,23 @@ Prototype: `docs/design/store-map-prototype.html`. Decision: [[0011-store-map]].
 - `GET /api/store-map/commission/` aggregates POS items (`PosSaleItem`) on visible store branches (`SARI`, `GORGAN`, `ALL`; never `ONLINE` or `HIDDEN_SALES_LINES`) using `apps.sales.semantics` (`visible_pos_items()` minus `pos_refund_items()`, and `PRODUCTS_EXCLUDE_INTERNAL_SALES`). Filtering supports `staff_id` (auto-defaults branch to `staff.branch`), `line_ids`, and manual `category_ids`.
 - Tehran local hour filtering uses half-open intervals `[hour_from, hour_to)` (default `00:00` to `24:00`) via `TruncTime(..., tzinfo=TEHRAN)` so adjacent shifts (e.g. `09:00–16:00` and `16:00–22:30`) never double-count boundary invoices.
 - Multi-line / multi-category rule (owner decision, 2026-12-02): when selected lines or website categories overlap on a product, `total.units` and `results` count each sold product once (`DISTINCT` product union), while `lines` and `categories` grant each selected line/category its full unit count. Prototype: `docs/design/commission-prototype.html`.
+
+## Cashier commission («پورسانت صندوق»)
+- **No cashier categories.** Each employee holds its own Elinor cashier ids (`pos_sales.cashier_source_id`, an `admins` row with role
+  «صندوقدار») in `StoreCommissionStaff.cashier_ids`, plus a `cashier_rate` read as a **numeric coefficient per invoice** (not a Toman
+  amount: the system counts the invoices, the manager only sets the multiplier). Commission lines stay
+  rack/product only, so nothing in the rack engine changes. An employee may be cashier-only or rack-only.
+- The link lives in «پورسانت ← کارمندان و ضرایب» (the employee form), whose fields are: name, default branch, default categories
+  (multi-select: rack categories plus a «صندوق» option), default hour-from and hour-to. Choosing «صندوق» reveals a cashier picker
+  that only lists the cashiers of the selected branch (branch «همه شعب» lists every branch) and the per-invoice coefficient.
+  A cashier can only be saved if it appears on real POS invoices. The daily performance form is unchanged.
+- **Attribution rule:** an invoice is credited to the staff whose recorded shift on that branch covers the invoice minute and who owns
+  that cashier. If several owners are on shift, the highest `cashier_rate` wins (then the earlier shift start, then the lower staff id),
+  so one invoice is never counted twice. Filtering the report by staff keeps the global attribution; a row can honestly show zero.
+- Commission = credited invoices × `cashier_rate` (a plain number, rounded to two decimals; never a Toman amount). A day without a recorded shift earns no cashier commission (presence is the evidence,
+  as in rack commission).
+- Invoice eligibility: qualifying POS invoices only — not deleted, not cancelled, `type` = `sell` or `both` (refund-only rows are not
+  invoices for commission), the requested branch, and Tehran local time inside both the shift `[minute_from, minute_to)` and the report
+  `[hour_from, hour_to)` window. Online orders never take part.
+- Money never mixes: the cashier report returns invoice counts and its own commission total; it is not added to the rack/product
+  revenue figures.

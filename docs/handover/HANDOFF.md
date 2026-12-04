@@ -168,6 +168,43 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-05 (part 11) — Cashier commission: numeric per-invoice coefficient + branch-scoped cashier picker
+- **Why (owner):** «ضریب نباید تومانی باشد باید عددی باشد به ازای هر فاکتور … تعداد فاکتور مشخص» and the employee form should read
+  نام کارمند / شعبه پیش‌فرض / دسته‌بندی پیش‌فرض / ساعت ورود / ساعت خروج, with the cashier field appearing only when the «صندوق»
+  default is chosen and listing only the cashiers of the selected branch.
+- **Backend:** `GET /api/store-map/commission/cashiers/?branch=SARI` now scopes the cached cashier list to one branch (unknown or
+  empty → all branches, response carries `branch`). `cashier_commission.py` keeps `invoices × cashier_rate` but the rate is a plain
+  coefficient (rounded to two decimals) instead of a Toman amount. No model or migration change.
+- **Frontend:** `CommissionManagePanel` rebuilt as one row (name, branch, default-category multi-pick, hour from/to). The category
+  picker lists rack categories plus a «صندوق» option; choosing it reveals the branch-filtered cashier picker and the numeric
+  coefficient field, with removable chips above. `CashierCommissionCard` shows the coefficient and the commission as numbers.
+- **Verification:** `tsc -b` + `npm run build`; `tests/test_store_cashier_commission.py` (10 passed).
+
+### 2026-12-05 (part 10) — Cashier commission «پورسانت صندوق»: staff linked straight to their cashiers
+- **Why (owner):** first built as a «دسته‌بندی صندوق» line kind; the owner rejected that (one category per cashier is too much
+  work) — «ما نباید دسته‌بندی بسازیم؛ ما فقط باید هر کارمند به صندوقدارش وصل کنیم». The line-kind design was reverted.
+  Decision: `0013`.
+- **Model (additive `store_map.0012`):** `StoreCommissionStaff.cashier_ids` (Elinor `pos_sales.cashier_source_id`s the employee
+  rings for) and `cashier_rate` (`Decimal(18,2)`, Toman per invoice). `StoreCommissionLine` is untouched: no `kind`, no
+  `cashier_ids`. An employee may be cashier-only (no rack line) or rack-only. Run `migrate` on the server (no data change).
+- **Backend:** staff CRUD validates the linked cashiers against real invoices and the non-negative rate; `commission/rack-lines/`
+  and the rack engine are unchanged. New `apps/store_map/cashier_commission.py` + `GET /api/store-map/commission/cashier-report/`
+  (`branch`, `from`, `to`, `hour_from`, `hour_to`, `staff_id`) and `GET /api/store-map/commission/cashiers/` (cached POS cashier
+  list with invoice counts). Rule: an invoice is credited to the staff whose shift covers its minute and who owns that cashier;
+  a shared cashier goes to the highest `cashier_rate` (then earlier shift, then lower id), so an invoice is never double-counted;
+  amount = credited invoices × `cashier_rate`. Qualifying invoices only (`sell`/`both`, not cancelled/deleted), Tehran time,
+  online orders excluded.
+- **Frontend:** the employee form in `CommissionManagePanel` has a «صندوقدارهای این کارمند» picker + per-invoice rate and renders
+  them on each staff card; new `CashierCommissionCard` renders the cashier report under «گزارش پورسانت». `RackCategoriesPanel`,
+  `ShiftsPanel` and `RatesMatrixCard` are back to their previous behaviour (no cashier categories).
+- **Verification:** `tests/test_store_cashier_commission.py` **10 passed**; `tests/test_store_commission.py` +
+  `tests/test_store_rack_commission.py` **29 passed, 1 failed** — `test_rack_commission_rules_midday_move_overlap_absence_warehouse_and_override`
+  (`warehouse_revenue` 0 instead of 1,000,000) fails identically in isolation and against a `rack_commission_report` that is
+  byte-identical to `HEAD` (`f06cd857…`), so it is **pre-existing** from `3efd7dd`'s category attribution, not this change.
+  Frontend `npx tsc -b` clean, `npm run build` ok (1.09 s). Pages not opened in a browser; nothing committed yet.
+- **Note:** the first (category) build was applied to the local dev DB and then rolled back (`migrate store_map 0011`) before this
+  migration was applied, so local and server history match again: only `0012_staff_cashiers` remains.
+
 ### 2026-12-05 (part 9) — «فاکتورها» moved under «فروش» and opened to every channel
 - **Why (owner):** «فاکتورها باید در زیر منو فروش باشد و شامل کل شعبات و اینترنتی باشد نه فقط مختص حضوری». The first
   version lived under «فروشگاه» and read only branch POS receipts; it also owned no place for online orders.

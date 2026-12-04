@@ -176,11 +176,14 @@ class StoreCommissionLine(models.Model):
 
 
 class StoreCommissionStaff(models.Model):
-    """In-store staff member assigned to one branch (optional) and one or more commission lines."""
+    """In-store staff member: one branch (optional), commission lines (racks), and the Elinor cashiers they ring for."""
 
     name = models.CharField(max_length=80)
     branch = models.CharField(max_length=16, blank=True, default="")
     lines = models.ManyToManyField(StoreCommissionLine, related_name="staff_members", blank=True)
+    # Elinor cashiers (`pos_sales.cashier_source_id`) this staff member works at; cashier commission is per invoice.
+    cashier_ids = ArrayField(models.BigIntegerField(), default=list, blank=True)
+    cashier_rate = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     default_minute_from = models.PositiveSmallIntegerField(default=570)  # 09:30
     default_minute_to = models.PositiveSmallIntegerField(default=1350)  # 22:30
     deleted_at = models.DateTimeField(null=True, blank=True)

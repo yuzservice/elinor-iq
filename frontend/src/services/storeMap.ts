@@ -1,4 +1,6 @@
 import type {
+  CashierCommissionResponse,
+  CashierOption,
   CommissionLineDef,
   CommissionRatesResponse,
   CommissionResponse,
@@ -97,6 +99,8 @@ export const storeMapService = {
     name: string;
     branch: string;
     line_ids: number[];
+    cashier_ids?: number[];
+    cashier_rate?: number;
     default_hour_from?: string;
     default_hour_to?: string;
   }) =>
@@ -107,11 +111,17 @@ export const storeMapService = {
       name: string;
       branch: string;
       line_ids: number[];
+      cashier_ids?: number[];
+      cashier_rate?: number;
       default_hour_from?: string;
       default_hour_to?: string;
     },
   ) =>
     api<CommissionStaffDef>(`/store-map/commission/staff/${id}/`, { method: "PUT", body: JSON.stringify(body) }),
+  commissionCashiers: (branch?: string) =>
+    api<{ branch: string; results: CashierOption[] }>(queryPath("/store-map/commission/cashiers/", { branch })),
+  cashierCommission: (params: Record<string, string | undefined>) =>
+    api<CashierCommissionResponse>(queryPath("/store-map/commission/cashier-report/", params)),
   deleteCommissionStaff: (id: number) =>
     api<void>(`/store-map/commission/staff/${id}/`, { method: "DELETE" }),
   rackCommission: (params: Record<string, string | undefined>) =>
