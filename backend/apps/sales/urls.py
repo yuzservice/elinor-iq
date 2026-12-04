@@ -10,5 +10,6 @@ urlpatterns = [
     path("trend/", views.overview_trend),
     path("summary/", views.summary),
     path("orders/", views.order_list),
+    path("invoices/", views.invoice_list),
     path("products/", views.product_list),
 ]

@@ -1,15 +1,13 @@
-/** «فروشگاه ← فاکتورها»: a light page of branch POS invoices. Only one page (20 rows) is loaded at a time; the rest
- * sits behind the filters and the pager, so opening the page never aggregates over the whole history. */
+/** «فروش ← فاکتورها»: branch receipts and online orders in one list. Only one page (20 rows) is loaded at a time;
+ * the rest sits behind the filters and the pager, so opening the page never aggregates over the whole history. */
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { JalaliRangeField } from "../components/JalaliDatePicker";
-import { LINES } from "../features/products/display";
-import { StoreSubNav } from "../features/store/StoreSubNav";
-import type { InvoicesResponse } from "../features/store/types";
+import { SalesSubNav } from "../features/sales/SalesSubNav";
+import type { InvoiceRow, InvoicesResponse } from "../features/sales/types";
 import { formatJalaliDateTime, toFaDigits } from "../lib/dates";
 import { formatToman, shiftTehranIsoDate, tehranTodayIso } from "../lib/format";
-import { visibleStoreLines } from "../lib/salesLines";
-import { storeMapService } from "../services/storeMap";
+import { salesService } from "../services/sales";
 
 const CARD = "rounded-[18px] border border-line bg-surface";
 
@@ -24,34 +22,30 @@ const TYPES: { key: string; label: string }[] = [
   { key: "", label: "همه" },
   { key: "sell", label: "فروش" },
   { key: "refund", label: "مرجوعی" },
-  { key: "both", label: "فروش و مرجوعی" },
+  { key: "both", label: "تعویض" },
 ];
 
-const TYPE_LABELS: Record<string, string> = { sell: "فروش", refund: "مرجوعی", both: "فروش و مرجوعی" };
-
-function statusOf(row: InvoicesResponse["results"][number]) {
-  if (row.is_cancelled) return { text: "لغوشده", tone: "text-danger" };
-  if (row.confirmed === "confirmed") return { text: "تأییدشده", tone: "text-muted" };
-  if (row.confirmed === "rejected") return { text: "ردشده", tone: "text-danger" };
-  return { text: "بررسی‌نشده", tone: "text-muted" };
-}
+const TONE: Record<InvoiceRow["state_tone"], string> = {
+  ok: "text-emerald-600",
+  warn: "text-amber-600",
+  danger: "text-danger",
+  muted: "text-muted",
+};
 
 const fieldClass =
-  "min-h-[36px] rounded-[10px] border border-line bg-canvas px-2.5 text-[13px] text-ink outline-none focus:border-accent";
+  "min-h-[36px] rounded-[10px] border border-line bg-canvas px-2.5 text-[13px] text-ink outline-none focus:border-accent disabled:opacity-50";
 
-export function StoreInvoicesPage() {
+export function InvoicesPage() {
   const [params, setParams] = useSearchParams();
-  const storeLines = visibleStoreLines();
-  const defaultBranch = storeLines[0] ?? "SARI";
-  const branchParam = params.get("branch") || "";
-  const branch = (storeLines as string[]).includes(branchParam) ? branchParam : defaultBranch;
   const today = tehranTodayIso();
+  const branch = params.get("branch") || "";
   const from = params.get("from") || shiftTehranIsoDate(today, -6);
   const to = params.get("to") || today;
   const cashier = params.get("cashier") || "";
   const type = params.get("type") || "";
   const q = params.get("q") || "";
   const page = Math.max(1, Number(params.get("page") || 1) || 1);
+  const onlineOnly = branch === "ONLINE";
 
   const [data, setData] = useState<InvoicesResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,7 +62,7 @@ export function StoreInvoicesPage() {
     let alive = true;
     setLoading(true);
     setError("");
-    storeMapService
+    salesService
       .invoices({ branch, from, to, cashier, type, page, per_page: 20, q })
       .then((res) => alive && setData(res))
       .catch((err) => alive && setError((err as Error).message || "خطا در دریافت فاکتورها"))
@@ -78,23 +72,27 @@ export function StoreInvoicesPage() {
     };
   }, [branch, from, to, cashier, type, page, q]);
 
+  const branches = data?.branches ?? [];
   const cashiers = data?.cashiers ?? [];
   const cashierName = useMemo(
     () => cashiers.find((item) => String(item.id) === cashier)?.name ?? "",
     [cashiers, cashier],
   );
-  const branchLabel = LINES.find((line) => line.key === branch)?.label ?? branch;
+  const branchLabel = branches.find((item) => item.key === branch)?.label ?? "همه شعبات";
   const rangeText = from === to ? formatJalaliDateTime(from) : `${formatJalaliDateTime(from)} تا ${formatJalaliDateTime(to)}`;
+
+  const party = (row: InvoiceRow) => (row.channel === "online" ? row.party || "خریدار آنلاین" : row.cashier_name || "صندوقدار نامشخص");
+  const lineLabel = (row: InvoiceRow) => branches.find((item) => item.key === row.line)?.label ?? row.line;
 
   return (
     <div className="flex flex-col gap-3.5">
-      <StoreSubNav />
+      <SalesSubNav />
 
       <div className="flex flex-wrap items-end justify-between gap-2.5">
         <div>
-          <h1 className="m-0 text-2xl font-extrabold text-ink">فاکتورهای شعبه</h1>
+          <h1 className="m-0 text-2xl font-extrabold text-ink">فاکتورها</h1>
           <p className="m-0 mt-1 text-[12.5px] text-muted">
-            هر بار فقط یک صفحه از فاکتورها خوانده می‌شود؛ برای دیدن بقیه، بازه و صندوقدار را فیلتر کنید.
+            فاکتورهای حضوری همهٔ شعبات و سفارش‌های آنلاین؛ هر بار فقط یک صفحه خوانده می‌شود.
           </p>
         </div>
         {data ? (
@@ -105,12 +103,20 @@ export function StoreInvoicesPage() {
       </div>
 
       <section aria-label="فیلترهای فاکتور" className={`${CARD} flex flex-wrap items-center gap-2 px-3 py-2.5`}>
-        <select aria-label="شعبه" className={fieldClass} value={branch} onChange={(e) => updateParams({ branch: e.target.value === defaultBranch ? null : e.target.value, page: null })}>
-          {storeLines.map((line) => (
-            <option key={line} value={line}>
-              {LINES.find((item) => item.key === line)?.label ?? line}
-            </option>
-          ))}
+        <select
+          aria-label="شعبه"
+          className={fieldClass}
+          value={branch}
+          onChange={(e) => updateParams({ branch: e.target.value, cashier: null, page: null })}
+        >
+          <option value="">همه شعبات</option>
+          {branches
+            .filter((item) => item.key !== "all")
+            .map((item) => (
+              <option key={item.key} value={item.key}>
+                {item.label}
+              </option>
+            ))}
         </select>
 
         <JalaliRangeField
@@ -123,7 +129,13 @@ export function StoreInvoicesPage() {
           onChange={({ from: a, to: b }) => updateParams({ from: a, to: b, page: null })}
         />
 
-        <select aria-label="صندوقدار" className={fieldClass} value={cashier} onChange={(e) => updateParams({ cashier: e.target.value, page: null })}>
+        <select
+          aria-label="صندوقدار"
+          className={fieldClass}
+          value={cashier}
+          disabled={onlineOnly}
+          onChange={(e) => updateParams({ cashier: e.target.value, page: null })}
+        >
           <option value="">همه صندوقدارها</option>
           {cashiers.map((item) => (
             <option key={item.id} value={item.id}>
@@ -132,7 +144,13 @@ export function StoreInvoicesPage() {
           ))}
         </select>
 
-        <select aria-label="نوع فاکتور" className={fieldClass} value={type} onChange={(e) => updateParams({ type: e.target.value, page: null })}>
+        <select
+          aria-label="نوع فاکتور"
+          className={fieldClass}
+          value={type}
+          disabled={onlineOnly}
+          onChange={(e) => updateParams({ type: e.target.value, page: null })}
+        >
           {TYPES.map((item) => (
             <option key={item.key} value={item.key}>
               {item.label}
@@ -150,7 +168,7 @@ export function StoreInvoicesPage() {
           <input
             aria-label="جستجوی فاکتور"
             className={fieldClass}
-            placeholder="شماره فاکتور یا کد پیگیری"
+            placeholder="شماره فاکتور، کد پیگیری یا نام خریدار"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -192,50 +210,49 @@ export function StoreInvoicesPage() {
                 <thead>
                   <tr className="text-muted">
                     <th className="px-3 py-2 text-right font-semibold">زمان</th>
-                    <th className="px-3 py-2 text-right font-semibold">صندوقدار</th>
+                    <th className="px-3 py-2 text-right font-semibold">شعبه</th>
+                    <th className="px-3 py-2 text-right font-semibold">صندوقدار / خریدار</th>
                     <th className="px-3 py-2 text-right font-semibold">نوع</th>
                     <th className="px-3 py-2 text-right font-semibold">کالا</th>
-                    <th className="px-3 py-2 text-right font-semibold">پرداختی</th>
+                    <th className="px-3 py-2 text-right font-semibold">مبلغ</th>
                     <th className="px-3 py-2 text-right font-semibold">وضعیت</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {data.results.map((row) => {
-                    const status = statusOf(row);
-                    return (
-                      <tr key={row.id} className="border-t border-line">
-                        <td className="px-3 py-2 text-ink">{formatJalaliDateTime(row.created_at)}</td>
-                        <td className="px-3 py-2 text-ink">{row.cashier_name || `صندوقدار ${row.cashier_source_id ?? "—"}`}</td>
-                        <td className="px-3 py-2 text-muted">{TYPE_LABELS[row.type] ?? row.type}</td>
-                        <td className="px-3 py-2 text-muted">{toFaDigits(row.items)}</td>
-                        <td className="px-3 py-2 text-ink">{formatToman(row.paid)}</td>
-                        <td className={`px-3 py-2 ${status.tone}`}>{status.text}</td>
-                      </tr>
-                    );
-                  })}
+                  {data.results.map((row) => (
+                    <tr key={row.key} className="border-t border-line">
+                      <td className="px-3 py-2 text-ink">{formatJalaliDateTime(row.created_at)}</td>
+                      <td className="px-3 py-2 text-muted">{lineLabel(row)}</td>
+                      <td className="px-3 py-2 text-ink">{party(row)}</td>
+                      <td className="px-3 py-2 text-muted">{row.kind}</td>
+                      <td className="px-3 py-2 text-muted">{toFaDigits(row.items)}</td>
+                      <td className="px-3 py-2 text-ink">
+                        {formatToman(row.amount)}
+                        <span className="ms-1.5 text-[11px] text-muted">{row.amount_note}</span>
+                      </td>
+                      <td className={`px-3 py-2 ${TONE[row.state_tone]}`}>{row.state}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
 
             {/* Mobile cards */}
             <ul className="m-0 list-none divide-y divide-line p-0 md:hidden">
-              {data.results.map((row) => {
-                const status = statusOf(row);
-                return (
-                  <li key={row.id} className="flex items-start justify-between gap-3 px-3 py-2.5">
-                    <div className="min-w-0">
-                      <div className="truncate text-[13px] font-semibold text-ink">{row.cashier_name || "صندوقدار نامشخص"}</div>
-                      <div className="text-[12px] text-muted">
-                        {formatJalaliDateTime(row.created_at)} · {TYPE_LABELS[row.type] ?? row.type} · {toFaDigits(row.items)} کالا
-                      </div>
+              {data.results.map((row) => (
+                <li key={row.key} className="flex items-start justify-between gap-3 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <div className="truncate text-[13px] font-semibold text-ink">{party(row)}</div>
+                    <div className="text-[12px] text-muted">
+                      {formatJalaliDateTime(row.created_at)} · {lineLabel(row)} · {row.kind} · {toFaDigits(row.items)} کالا
                     </div>
-                    <div className="shrink-0 text-left">
-                      <div className="text-[13px] text-ink">{formatToman(row.paid)}</div>
-                      <div className={`text-[11.5px] ${status.tone}`}>{status.text}</div>
-                    </div>
-                  </li>
-                );
-              })}
+                  </div>
+                  <div className="shrink-0 text-left">
+                    <div className="text-[13px] text-ink">{formatToman(row.amount)}</div>
+                    <div className={`text-[11.5px] ${TONE[row.state_tone]}`}>{row.state}</div>
+                  </div>
+                </li>
+              ))}
             </ul>
           </>
         ) : null}

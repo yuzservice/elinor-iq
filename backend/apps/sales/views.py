@@ -4,8 +4,18 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.accounts.permissions import invoice_access
 from apps.sales.analysis import product_sales_report
 from apps.sales.filter_options import sales_filter_options_payload
+from apps.sales.invoices import (
+    ALL_BRANCHES,
+    DEFAULT_PER_PAGE,
+    POS_INVOICE_TYPES,
+    cashier_options,
+    invoices_payload,
+    parse_day,
+    valid_branch,
+)
 from apps.sales.kpis import (
     overview_kpis_payload,
     overview_trend_payload,
@@ -120,6 +130,38 @@ def product_list(request):
     payload = product_sales_report(start, end, sales_line, search, sort, order, page, per_page)
     payload["timing_ms"] = round((time.perf_counter() - started) * 1000, 1)
     return Response(payload)
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def invoice_list(request):
+    """«فروش ← فاکتورها»: one light page of invoices across every branch and the online channel."""
+    if not invoice_access(request.user):
+        return Response({"detail": "به این بخش دسترسی ندارید."}, status=403)
+    branch = valid_branch(request.query_params.get("branch") or ALL_BRANCHES)
+    if branch is None:
+        return Response({"detail": "شعبه نامعتبر است."}, status=400)
+    invoice_type = (request.query_params.get("type") or "").strip() or None
+    if invoice_type and invoice_type not in POS_INVOICE_TYPES:
+        return Response({"detail": "نوع فاکتور نامعتبر است."}, status=400)
+    cashier_raw = (request.query_params.get("cashier") or "").strip()
+    if cashier_raw and not cashier_raw.isdigit():
+        return Response({"detail": "صندوقدار نامعتبر است."}, status=400)
+    try:
+        payload = invoices_payload(
+            branch,
+            from_day=parse_day(request.query_params.get("from")),
+            to_day=parse_day(request.query_params.get("to")),
+            cashier_id=int(cashier_raw) if cashier_raw else None,
+            invoice_type=invoice_type,
+            search=request.query_params.get("q"),
+            page=max(1, int(request.query_params.get("page") or 1)),
+            per_page=max(1, int(request.query_params.get("per_page") or DEFAULT_PER_PAGE)),
+        )
+    except ValueError as error:
+        return Response({"detail": str(error)}, status=400)
+    payload["cashiers"] = cashier_options(branch)
+    return Response(payload)
+
 
 TARGET_EDITOR_ROLES = ("super_admin", "admin", "manager")
 
