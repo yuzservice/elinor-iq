@@ -13,6 +13,7 @@ from apps.products.models import Product, ProductMetrics
 from apps.sales.models import SalesLine
 from apps.sales.semantics import visible_sales_lines
 
+from .cashier_commission import cashier_commission_report
 from .codes import HIDDEN_STATUSES, search_filter
 from .commission import (
     commission_report,
@@ -382,6 +383,30 @@ def commission_rack_report(request):
     if report is None:
         return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
     return Response(report)
+
+
+@api_view(["GET"])
+def commission_cashier_report(request):
+    if not store_commission_access(request.user):
+        return DENIED
+    report = cashier_commission_report(request.query_params)
+    if report is None:
+        return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(report)
+
+
+@api_view(["GET"])
+def commission_cashiers(request):
+    """Elinor cashiers (with their invoice counts), optionally only those of one branch, to link to a staff member."""
+    if not store_commission_access(request.user):
+        return DENIED
+    from apps.sales.invoices import ALL_BRANCHES, cashier_options
+
+    from .commission import store_lines
+
+    raw = str(request.query_params.get("branch") or "").strip().upper()
+    branch = raw if raw in store_lines() else ALL_BRANCHES
+    return Response({"branch": branch, "results": cashier_options(branch)})
 
 
 @api_view(["PUT"])

@@ -11,6 +11,8 @@ urlpatterns = [
     path("products/", views.products),
     path("commission/", views.commission),
     path("commission/rack-report/", views.commission_rack_report),
+    path("commission/cashier-report/", views.commission_cashier_report),
+    path("commission/cashiers/", views.commission_cashiers),
     path("commission/rack-lines/", views.commission_rack_lines),
     path("commission/shifts/", views.commission_shifts),
     path("commission/rates/", views.commission_rates),

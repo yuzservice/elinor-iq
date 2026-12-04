@@ -149,7 +149,6 @@ export function Sidebar() {
           {visibleNavItems(user).map((item) => {
             const Icon = ICONS[item.key];
             const isHome = item.key === "home";
-            const isCustomers = item.key === "customers";
             const isStoreGroup = item.key === "store" && canViewStoreCommission(user) && !collapsed;
             const isSalesGroup = item.key === "home" && canViewInvoices(user) && !collapsed;
 
@@ -269,11 +268,6 @@ export function Sidebar() {
                     {isHome && (
                       <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-md font-mono">
                         Live
-                      </span>
-                    )}
-                    {isCustomers && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-elevated text-muted font-mono border border-line">
-                        ۴,۲۱۸
                       </span>
                     )}
                   </div>

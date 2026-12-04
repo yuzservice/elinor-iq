@@ -17,7 +17,8 @@ from django.utils import timezone
 from apps.customers.operators import exclude_operator_sales
 from apps.products.categories import tree
 from apps.products.models import Product, ProductCategory
-from apps.sales.models import SalesLine
+from apps.sales.invoices import ALL_BRANCHES as ALL_CASHIER_BRANCH, cashier_options
+from apps.sales.models import PosSale, SalesLine
 from apps.sales.semantics import (
     exclude_hidden_lines,
     pos_refund_items,
@@ -133,9 +134,23 @@ def _serialize_line(line, node_map):
     }
 
 
+def _cashier_names(ids):
+    """{cashier_source_id: display name} from the cached cashier list of the invoices page (one cached aggregate)."""
+    wanted = {int(cid) for cid in ids}
+    if not wanted:
+        return {}
+    names = {}
+    for row in cashier_options(ALL_CASHIER_BRANCH):
+        if row["id"] in wanted:
+            names[row["id"]] = row["name"] or f"صندوق {row['id']}"
+    return {cid: names.get(cid, f"صندوق {cid}") for cid in wanted}
+
+
 def _serialize_staff(staff):
     live_lines = [line for line in staff.lines.all() if line.deleted_at is None]
     live_lines.sort(key=lambda l: (l.name, l.id))
+    cashier_ids = [int(cid) for cid in (staff.cashier_ids or [])]
+    names = _cashier_names(cashier_ids)
     return {
         "id": staff.id,
         "name": staff.name,
@@ -145,6 +160,8 @@ def _serialize_staff(staff):
         "default_hour_to": _fmt_minutes(staff.default_minute_to),
         "line_ids": [line.id for line in live_lines],
         "lines": [{"id": line.id, "name": line.name} for line in live_lines],
+        "cashier_ids": cashier_ids,
+        "cashiers": [{"id": cid, "name": names.get(cid, f"صندوق {cid}")} for cid in cashier_ids],
     }
 
 
@@ -219,8 +236,20 @@ def save_commission_staff(staff_id, data, user):
 
     line_ids = parse_ids((data or {}).get("line_ids"))
     live_lines = list(StoreCommissionLine.objects.filter(id__in=line_ids, deleted_at__isnull=True))
-    if not live_lines or len(live_lines) != len(line_ids):
-        raise Invalid("حداقل یک دسته‌بندی رگال معتبر برای کارمند انتخاب کنید.")
+    if len(live_lines) != len(line_ids):
+        raise Invalid("یکی از دسته‌بندی‌های رگال انتخاب‌شده معتبر نیست.")
+
+    cashier_ids = parse_ids((data or {}).get("cashier_ids"))
+    if cashier_ids:
+        known = set(
+            PosSale.objects.filter(cashier_source_id__in=cashier_ids)
+            .values_list("cashier_source_id", flat=True)
+            .distinct()
+        )
+        if any(cid not in known for cid in cashier_ids):
+            raise Invalid("یکی از صندوقدارهای انتخاب‌شده در فاکتورها پیدا نشد.")
+    if not live_lines and not cashier_ids:
+        raise Invalid("برای کارمند حداقل یک دسته‌بندی رگال یا یک صندوقدار انتخاب کنید.")
 
     default_m_from = _parse_clock((data or {}).get("default_hour_from"), 570)
     default_m_to = _parse_clock((data or {}).get("default_hour_to"), 1350)
@@ -241,6 +270,7 @@ def save_commission_staff(staff_id, data, user):
                     branch=branch,
                     default_minute_from=default_m_from,
                     default_minute_to=default_m_to,
+                    cashier_ids=cashier_ids,
                     updated_by=user,
                 )
             else:
@@ -251,8 +281,19 @@ def save_commission_staff(staff_id, data, user):
                 staff.branch = branch
                 staff.default_minute_from = default_m_from
                 staff.default_minute_to = default_m_to
+                staff.cashier_ids = cashier_ids
                 staff.updated_by = user
-                staff.save(update_fields=["name", "branch", "default_minute_from", "default_minute_to", "updated_by", "updated_at"])
+                staff.save(
+                    update_fields=[
+                        "name",
+                        "branch",
+                        "default_minute_from",
+                        "default_minute_to",
+                        "cashier_ids",
+                        "updated_by",
+                        "updated_at",
+                    ]
+                )
             staff.lines.set(live_lines)
     except IntegrityError as exc:
         raise Invalid("کارمندی با این نام قبلاً ثبت شده است.") from exc
