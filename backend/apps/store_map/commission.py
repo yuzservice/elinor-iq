@@ -6,7 +6,6 @@ time). Adjacent shifts use half-open [hour_from, hour_to) intervals so invoices 
 
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -163,7 +162,6 @@ def _serialize_staff(staff):
         "lines": [{"id": line.id, "name": line.name} for line in live_lines],
         "cashier_ids": cashier_ids,
         "cashiers": [{"id": cid, "name": names.get(cid, f"صندوق {cid}")} for cid in cashier_ids],
-        "cashier_rate": float(staff.cashier_rate or 0),
     }
 
 
@@ -252,13 +250,6 @@ def save_commission_staff(staff_id, data, user):
             raise Invalid("یکی از صندوقدارهای انتخاب‌شده در فاکتورها پیدا نشد.")
     if not live_lines and not cashier_ids:
         raise Invalid("برای کارمند حداقل یک دسته‌بندی رگال یا یک صندوقدار انتخاب کنید.")
-    try:
-        cashier_rate = Decimal(str((data or {}).get("cashier_rate", 0) or 0))
-    except Exception as exc:
-        raise Invalid("ضریب پورسانت صندوق نامعتبر است.") from exc
-    if not cashier_rate.is_finite() or cashier_rate < 0:
-        raise Invalid("ضریب پورسانت صندوق باید عددی نامنفی و معتبر باشد.")
-    cashier_rate = cashier_rate.quantize(Decimal("0.01"))
 
     default_m_from = _parse_clock((data or {}).get("default_hour_from"), 570)
     default_m_to = _parse_clock((data or {}).get("default_hour_to"), 1350)
@@ -280,7 +271,6 @@ def save_commission_staff(staff_id, data, user):
                     default_minute_from=default_m_from,
                     default_minute_to=default_m_to,
                     cashier_ids=cashier_ids,
-                    cashier_rate=cashier_rate,
                     updated_by=user,
                 )
             else:
@@ -292,7 +282,6 @@ def save_commission_staff(staff_id, data, user):
                 staff.default_minute_from = default_m_from
                 staff.default_minute_to = default_m_to
                 staff.cashier_ids = cashier_ids
-                staff.cashier_rate = cashier_rate
                 staff.updated_by = user
                 staff.save(
                     update_fields=[
@@ -301,7 +290,6 @@ def save_commission_staff(staff_id, data, user):
                         "default_minute_from",
                         "default_minute_to",
                         "cashier_ids",
-                        "cashier_rate",
                         "updated_by",
                         "updated_at",
                     ]

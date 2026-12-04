@@ -3,8 +3,7 @@
  * hourly defaults, linked Elinor cashiers (branch-scoped) and (staff × rack category) rates.
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { toEnDigits, toFaDigits } from "../../lib/dates";
-import { formatNumber } from "../../lib/format";
+import { toFaDigits } from "../../lib/dates";
 import type { CategoryNode } from "../categories/categoryTree";
 import { LINES } from "../products/display";
 import { visibleStoreLines } from "../../lib/salesLines";
@@ -134,7 +133,6 @@ export function CommissionManagePanel({
   const [staffLines, setStaffLines] = useState<number[]>([]);
   const [cashierMode, setCashierMode] = useState(false);
   const [staffCashierIds, setStaffCashierIds] = useState<number[]>([]);
-  const [staffCashierRate, setStaffCashierRate] = useState("1");
   const [cashierOptions, setCashierOptions] = useState<CashierOption[]>([]);
   const [cashierLoading, setCashierLoading] = useState(true);
   const [staffBusy, setStaffBusy] = useState(false);
@@ -173,7 +171,6 @@ export function CommissionManagePanel({
     setStaffLines([]);
     setCashierMode(false);
     setStaffCashierIds([]);
-    setStaffCashierRate("1");
     setStaffErr("");
   };
 
@@ -190,15 +187,12 @@ export function CommissionManagePanel({
     setStaffErr("");
     setStaffBusy(true);
     try {
-      const rate = Number(toEnDigits((staffCashierRate || "0").trim()).replace(/[,٬\s]/g, ""));
-      if (!Number.isFinite(rate) || rate < 0) throw new Error("ضریب پورسانت صندوق باید یک عدد نامنفی باشد.");
       if (cashierMode && !staffCashierIds.length) throw new Error("برای پورسانت صندوق، دست‌کم یک صندوقدار انتخاب کنید.");
       const payload = {
         name: staffName.trim(),
         branch: staffBranch,
         line_ids: staffLines,
         cashier_ids: cashierMode ? staffCashierIds : [],
-        cashier_rate: cashierMode ? rate : 0,
         default_hour_from: staffHourFrom,
         default_hour_to: staffHourTo,
       };
@@ -385,7 +379,7 @@ export function CommissionManagePanel({
           ) : null}
 
           {cashierMode ? (
-            <div className="grid grid-cols-1 gap-2.5 rounded-[12px] border border-sage/30 bg-sage/[0.06] p-3 sm:grid-cols-[1fr_180px]">
+            <div className="grid grid-cols-1 gap-2.5 rounded-[12px] border border-sage/30 bg-sage/[0.06] p-3">
               <div>
                 <span className={LABEL}>صندوقدارهای این کارمند</span>
                 <PickMenu
@@ -419,23 +413,9 @@ export function CommissionManagePanel({
                   }
                 </PickMenu>
                 <p className="m-0 mt-1 text-[11px] text-faint">
-                  فقط صندوقدارهای {staffBranch ? `شعبه ${branchLabel}` : "همه شعبه‌ها"} نمایش داده می‌شوند.
+                  فقط صندوقدارهای {staffBranch ? `شعبه ${branchLabel}` : "همه شعبه‌ها"} نمایش داده می‌شوند؛ تعداد فاکتورهای
+                  هر صندوقدار خودکار شمرده می‌شود و همان پورسانت صندوق است.
                 </p>
-              </div>
-
-              <div>
-                <label className={LABEL} htmlFor="staff-cashier-rate">ضریب هر فاکتور</label>
-                <input
-                  id="staff-cashier-rate"
-                  type="text"
-                  inputMode="decimal"
-                  dir="ltr"
-                  placeholder="مثلاً 1.5"
-                  value={staffCashierRate}
-                  onChange={(e) => setStaffCashierRate(e.target.value)}
-                  className={INP}
-                />
-                <p className="m-0 mt-1 text-[11px] text-faint">تعداد فاکتور خودکار شمرده می‌شود؛ فقط ضریب را وارد کنید.</p>
               </div>
             </div>
           ) : null}
@@ -489,7 +469,6 @@ export function CommissionManagePanel({
                         setStaffLines(member.line_ids);
                         setCashierMode(Boolean(member.cashier_ids?.length));
                         setStaffCashierIds(member.cashier_ids ?? []);
-                        setStaffCashierRate(String(member.cashier_rate ?? 0));
                         setStaffErr("");
                       }}
                       className={GHOST}
@@ -529,9 +508,6 @@ export function CommissionManagePanel({
                         {cashier.name}
                       </span>
                     ))}
-                    <span className="flex min-h-[30px] items-center rounded-full border border-line bg-surface px-2.5 text-[11px] text-muted">
-                      ضریب هر فاکتور: {formatNumber(member.cashier_rate)}
-                    </span>
                   </div>
                 ) : null}
               </article>

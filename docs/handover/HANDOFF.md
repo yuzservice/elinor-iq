@@ -168,6 +168,17 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-05 (part 12) — Cashier commission: no coefficient field, the counted invoices are the commission
+- **Why (owner):** «قرار بود فرم ضریب عددی صندوقدار از فرانت حذف شه … تعداد فاکتور مشخصه». The numeric coefficient input was the
+  wrong shape: the system already measures the invoices, so nothing should be typed.
+- **Backend:** `cashier_commission.py` reports the counted invoices only — `commission`, `cashier_rate` and the summary's
+  `commission` were removed from the payload; a shared cashier now goes to the earlier shift (then the lower staff id).
+  `save_commission_staff` no longer accepts or validates a rate, and `_serialize_staff` no longer returns one. The
+  `cashier_rate` column of `store_map.0012` is deprecated (kept unused for additive-migration safety); no new migration.
+- **Frontend:** the cashier block in the employee form is just the branch-scoped picker; the staff card no longer shows a
+  coefficient; `CashierCommissionCard` lists کارمند / صندوقدارها / پورسانت (تعداد فاکتور) and its headline card is the invoice total.
+- **Verification:** `tsc -b`, `npm run build`, `tests/test_store_cashier_commission.py` (10 passed).
+
 ### 2026-12-05 (part 11) — Cashier commission: numeric per-invoice coefficient + branch-scoped cashier picker
 - **Why (owner):** «ضریب نباید تومانی باشد باید عددی باشد به ازای هر فاکتور … تعداد فاکتور مشخص» and the employee form should read
   نام کارمند / شعبه پیش‌فرض / دسته‌بندی پیش‌فرض / ساعت ورود / ساعت خروج, with the cashier field appearing only when the «صندوق»

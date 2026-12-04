@@ -181,8 +181,10 @@ class StoreCommissionStaff(models.Model):
     name = models.CharField(max_length=80)
     branch = models.CharField(max_length=16, blank=True, default="")
     lines = models.ManyToManyField(StoreCommissionLine, related_name="staff_members", blank=True)
-    # Elinor cashiers (`pos_sales.cashier_source_id`) this staff member works at; cashier commission is per invoice.
+    # Elinor cashiers (`pos_sales.cashier_source_id`) this staff member works at; cashier commission is the counted
+    # invoices of those cashiers inside the staff's shift.
     cashier_ids = ArrayField(models.BigIntegerField(), default=list, blank=True)
+    # Deprecated (migration 0012): kept only so the additive column stays, never read or written by the app.
     cashier_rate = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     default_minute_from = models.PositiveSmallIntegerField(default=570)  # 09:30
     default_minute_to = models.PositiveSmallIntegerField(default=1350)  # 22:30

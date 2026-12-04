@@ -119,15 +119,12 @@ export type CommissionStaffDef = {
   lines: { id: number; name: string }[];
   cashier_ids: number[];
   cashiers: { id: number; name: string }[];
-  cashier_rate: number;
 };
 
 export type CashierCommissionStaffRow = {
   staff_id: number;
   name: string;
-  cashier_rate: number;
   invoices: number;
-  commission: number;
   by_cashier: { id: number; name: string; invoices: number }[];
 };
 
@@ -136,7 +133,7 @@ export type CashierCommissionResponse = {
   branches: CommissionBranch[];
   range: { from: string; to: string; hour_from: string; hour_to: string };
   cashiers: { id: number; name: string; invoices: number }[];
-  summary: { invoices: number; commission: number; staff_count: number; cashiers: number };
+  summary: { invoices: number; staff_count: number; cashiers: number };
   staff_rows: CashierCommissionStaffRow[];
 };
 export type CommissionLineStat = { id: number; name: string; sold: number; returned: number; units: number };

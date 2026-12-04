@@ -1,10 +1,9 @@
 """«پورسانت صندوق»: POS invoice counts per staff member from the cashiers linked to that staff.
 
-Each `StoreCommissionStaff` holds its Elinor cashier ids (`cashier_ids`) and a numeric per-invoice coefficient
-(`cashier_rate`). An invoice is credited to the staff whose recorded shift on that branch covers the invoice minute and
-who owns that cashier; when more than one owner is present the highest coefficient wins (then the earlier shift start,
-then the lower staff id), so an invoice is never counted twice. Commission = credited invoices × `cashier_rate` (a
-plain coefficient, not a Toman amount; the invoice count is measured, never typed in).
+Each `StoreCommissionStaff` holds its Elinor cashier ids (`cashier_ids`) and nothing else: an invoice is credited to the
+staff whose recorded shift on that branch covers the invoice minute and who owns that cashier; when more than one owner
+is present the earlier shift start wins (then the lower staff id), so an invoice is never counted twice. The credited
+invoice count IS the cashier commission — there is no coefficient to type, the system measures the invoices itself.
 
 Invoice rules: qualifying POS invoices only (not cancelled, not deleted, `type` = sell or both — refund-only rows are
 not invoices for commission), Tehran local time, half-open [minute_from, minute_to) and [hour_from, hour_to).
@@ -24,7 +23,7 @@ from .models import StoreCommissionStaff, StoreStaffShift
 
 
 def cashier_commission_report(params, today=None):
-    """Per-staff cashier invoice counts and commission for one branch over [from, to] and [hour_from, hour_to)."""
+    """Per-staff cashier invoice counts for one branch over [from, to] and [hour_from, hour_to)."""
     branch_key, _lines = parse_branch(params.get("branch"))
     if branch_key is None:
         return None
@@ -101,31 +100,22 @@ def cashier_commission_report(params, today=None):
             staff = staff_by_id[shift["staff_id"]]
             if cashier_id not in (staff.cashier_ids or []):
                 continue
-            candidates.append((float(staff.cashier_rate or 0), shift["minute_from"], shift["staff_id"]))
+            candidates.append((shift["minute_from"], shift["staff_id"]))
         if not candidates:
             continue
-        # Highest rate wins; ties go to the earlier shift, then the lower staff id (never two credits per invoice).
-        _rate, _start, staff_id = max(candidates, key=lambda row: (row[0], -row[1], -row[2]))
+        # The earliest shift wins; ties go to the lower staff id (never two credits per invoice).
+        _start, staff_id = min(candidates)
         credit[row["id"]] = (staff_id, cashier_id)
 
     staff_acc = {}
     cashier_acc = {}
     for staff_id, cashier_id in credit.values():
         staff = staff_by_id[staff_id]
-        rate = float(staff.cashier_rate or 0)
         bucket = staff_acc.setdefault(
             staff_id,
-            {
-                "staff_id": staff_id,
-                "name": staff.name,
-                "cashier_rate": rate,
-                "invoices": 0,
-                "commission": 0.0,
-                "by_cashier": {},
-            },
+            {"staff_id": staff_id, "name": staff.name, "invoices": 0, "by_cashier": {}},
         )
         bucket["invoices"] += 1
-        bucket["commission"] += rate
         per_cashier = bucket["by_cashier"].setdefault(
             cashier_id,
             {"id": cashier_id, "name": names.get(cashier_id, f"صندوق {cashier_id}"), "invoices": 0},
@@ -133,16 +123,14 @@ def cashier_commission_report(params, today=None):
         per_cashier["invoices"] += 1
         cashier_acc[cashier_id] = cashier_acc.get(cashier_id, 0) + 1
 
-    staff_rows = []
-    for bucket in staff_acc.values():
-        staff_rows.append(
-            {
-                **bucket,
-                "commission": round(bucket["commission"], 2),
-                "by_cashier": sorted(bucket["by_cashier"].values(), key=lambda row: (-row["invoices"], row["id"])),
-            }
-        )
-    staff_rows.sort(key=lambda row: (-row["commission"], -row["invoices"], row["staff_id"]))
+    staff_rows = [
+        {
+            **bucket,
+            "by_cashier": sorted(bucket["by_cashier"].values(), key=lambda row: (-row["invoices"], row["id"])),
+        }
+        for bucket in staff_acc.values()
+    ]
+    staff_rows.sort(key=lambda row: (-row["invoices"], row["staff_id"]))
 
     visible_cashiers = set(wanted_cashiers)
     if filter_staff_id is not None:
@@ -165,7 +153,6 @@ def cashier_commission_report(params, today=None):
         ],
         "summary": {
             "invoices": sum(row["invoices"] for row in staff_rows),
-            "commission": sum(row["commission"] for row in staff_rows),
             "staff_count": len(staff_rows),
             "cashiers": len([cid for cid in visible_cashiers if cashier_acc.get(cid)]),
         },

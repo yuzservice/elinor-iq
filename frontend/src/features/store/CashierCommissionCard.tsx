@@ -1,4 +1,4 @@
-/** «پورسانت صندوق»: invoices rung by a staff member's linked cashiers inside their shift × that staff's per-invoice coefficient. */
+/** «پورسانت صندوق»: the counted invoices rung by a staff member's linked cashiers inside that staff's shift. */
 import { useEffect, useState } from "react";
 import { formatNumber } from "../../lib/format";
 import { storeMapService } from "../../services/storeMap";
@@ -55,8 +55,8 @@ export function CashierCommissionCard({
         <div>
           <h2 className="m-0 text-[15px] font-bold text-ink">پورسانت صندوق</h2>
           <p className="m-0 mt-0.5 text-[12px] text-muted">
-            فاکتورهای هر صندوقدار در ساعت شیفت کارمندی که آن صندوق به او وصل است، × ضریب عددی «هر فاکتور».
-            تعداد فاکتور خودکار شمرده می‌شود.
+            تعداد فاکتورهای هر صندوقدار در ساعت شیفت کارمندی که آن صندوق به او وصل است. همان تعداد، پورسانت صندوق است و
+            خودکار شمرده می‌شود.
           </p>
         </div>
         <span className="text-[12px] text-muted">
@@ -66,13 +66,13 @@ export function CashierCommissionCard({
 
       {data ? (
         <div className="mb-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-          <div className="rounded-xl border border-line bg-elevated/40 px-3 py-2">
-            <div className="text-[11.5px] text-muted">فاکتورهای صندوق</div>
-            <div className="mt-0.5 text-base font-extrabold text-ink">{formatNumber(data.summary.invoices)}</div>
+          <div className="rounded-xl border border-sage/40 bg-sage/[0.08] px-3 py-2">
+            <div className="text-[11.5px] text-muted">پورسانت صندوق (فاکتور)</div>
+            <div className="mt-0.5 text-base font-extrabold text-sage">{formatNumber(data.summary.invoices)}</div>
           </div>
           <div className="rounded-xl border border-line bg-elevated/40 px-3 py-2">
-            <div className="text-[11.5px] text-muted">جمع پورسانت (فاکتور × ضریب)</div>
-            <div className="mt-0.5 text-base font-extrabold text-sage">{formatNumber(data.summary.commission)}</div>
+            <div className="text-[11.5px] text-muted">کارمندان دارای فاکتور</div>
+            <div className="mt-0.5 text-base font-bold text-ink">{formatNumber(data.summary.staff_count)}</div>
           </div>
           <div className="rounded-xl border border-line bg-elevated/40 px-3 py-2">
             <div className="text-[11.5px] text-muted">صندوقدارهای فعال</div>
@@ -88,7 +88,7 @@ export function CashierCommissionCard({
       {!loading && data && !data.cashiers.length ? (
         <div className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-muted">
           هنوز هیچ کارمندی به صندوقدارش وصل نشده است. در «پورسانت ← کارمندان و ضرایب» هر کارمند را به صندوقدار خودش
-          وصل کنید و ضریب هر فاکتور را ثبت کنید.
+          وصل کنید.
         </div>
       ) : null}
 
@@ -99,9 +99,7 @@ export function CashierCommissionCard({
               <tr className="border-b border-line text-muted">
                 <th className="px-3 py-2 font-semibold">کارمند</th>
                 <th className="px-3 py-2 font-semibold">صندوقدارها</th>
-                <th className="px-3 py-2 font-semibold">فاکتور</th>
-                <th className="px-3 py-2 font-semibold">ضریب هر فاکتور</th>
-                <th className="px-3 py-2 font-semibold">پورسانت</th>
+                <th className="px-3 py-2 font-semibold">پورسانت (تعداد فاکتور)</th>
               </tr>
             </thead>
             <tbody>
@@ -120,9 +118,7 @@ export function CashierCommissionCard({
                       ))}
                     </div>
                   </td>
-                  <td className="px-3 py-2.5 text-ink">{formatNumber(row.invoices)}</td>
-                  <td className="px-3 py-2.5 text-muted">{formatNumber(row.cashier_rate)}</td>
-                  <td className="px-3 py-2.5 font-extrabold text-sage">{formatNumber(row.commission)}</td>
+                  <td className="px-3 py-2.5 font-extrabold text-sage">{formatNumber(row.invoices)}</td>
                 </tr>
               ))}
             </tbody>

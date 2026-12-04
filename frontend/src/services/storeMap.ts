@@ -100,7 +100,6 @@ export const storeMapService = {
     branch: string;
     line_ids: number[];
     cashier_ids?: number[];
-    cashier_rate?: number;
     default_hour_from?: string;
     default_hour_to?: string;
   }) =>
@@ -112,7 +111,6 @@ export const storeMapService = {
       branch: string;
       line_ids: number[];
       cashier_ids?: number[];
-      cashier_rate?: number;
       default_hour_from?: string;
       default_hour_to?: string;
     },

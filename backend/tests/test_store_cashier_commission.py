@@ -1,4 +1,4 @@
-"""«پورسانت صندوق»: staff linked to Elinor cashiers, per-invoice rate, invoice counting and access."""
+"""«پورسانت صندوق»: staff linked to Elinor cashiers, invoice counting and access."""
 
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -72,19 +72,20 @@ def _shift(manager, *staff, day="2026-12-02", hour_from="09:00", hour_to="22:00"
     )
 
 
-def test_staff_stores_cashiers_and_rate(env):
+def test_staff_stores_cashiers(env):
     manager = _client(User.ROLE_MANAGER)
 
     created = manager.post(
         STAFF_URL,
-        {"name": "حدیث", "branch": SalesLine.SARI, "line_ids": [], "cashier_ids": [7, 8], "cashier_rate": 1500},
+        {"name": "حدیث", "branch": SalesLine.SARI, "line_ids": [], "cashier_ids": [7, 8]},
         format="json",
     )
     assert created.status_code == 201
     body = created.json()
     assert body["cashier_ids"] == [7, 8]
     assert [row["name"] for row in body["cashiers"]] == ["حدیث عمران", "شهرزاد ساداتی"]
-    assert body["cashier_rate"] == 1500
+    # The old Toman/multiplier field is gone from the payload and the response: the invoice count is the commission.
+    assert "cashier_rate" not in body
 
     # A staff member may be cashier-only (no rack line) — racks still work for others.
     unknown = manager.post(
@@ -97,13 +98,6 @@ def test_staff_stores_cashiers_and_rate(env):
     empty = manager.post(STAFF_URL, {"name": "خالی", "branch": SalesLine.SARI, "line_ids": []}, format="json")
     assert empty.status_code == 400
 
-    negative = manager.post(
-        STAFF_URL,
-        {"name": "منفی", "branch": SalesLine.SARI, "line_ids": [], "cashier_ids": [7], "cashier_rate": -5},
-        format="json",
-    )
-    assert negative.status_code == 400
-
     line = StoreCommissionLine.objects.create(name="مانتو")
     both = manager.post(
         STAFF_URL,
@@ -112,7 +106,6 @@ def test_staff_stores_cashiers_and_rate(env):
             "branch": SalesLine.SARI,
             "line_ids": [line.id],
             "cashier_ids": [7],
-            "cashier_rate": 900,
         },
         format="json",
     )
@@ -126,7 +119,7 @@ def test_staff_stores_cashiers_and_rate(env):
     assert (
         staff_cashier.post(
             STAFF_URL,
-            {"name": "x", "branch": "", "line_ids": [], "cashier_ids": [7], "cashier_rate": 1},
+            {"name": "x", "branch": "", "line_ids": [], "cashier_ids": [7]},
             format="json",
         ).status_code
         == 403
@@ -135,9 +128,7 @@ def test_staff_stores_cashiers_and_rate(env):
 
 def test_cashier_commission_counts_only_qualifying_invoices_inside_shift(env):
     manager = _client(User.ROLE_MANAGER)
-    staff = StoreCommissionStaff.objects.create(
-        name="مریم", branch=SalesLine.SARI, cashier_ids=[7], cashier_rate=1000
-    )
+    staff = StoreCommissionStaff.objects.create(name="مریم", branch=SalesLine.SARI, cashier_ids=[7])
     assert _shift(manager, staff).status_code == 200
 
     # Counted: three qualifying invoices by cashier 7 inside the shift.
@@ -154,13 +145,12 @@ def test_cashier_commission_counts_only_qualifying_invoices_inside_shift(env):
 
     report = manager.get(REPORT_URL, {"branch": "SARI", "from": "2026-12-02", "to": "2026-12-02"}).json()
     assert report["summary"]["invoices"] == 3
-    assert report["summary"]["commission"] == 3000
     assert report["summary"]["staff_count"] == 1
+    assert "commission" not in report["summary"]
     row = report["staff_rows"][0]
     assert row["staff_id"] == staff.id
-    assert row["cashier_rate"] == 1000
     assert row["invoices"] == 3
-    assert row["commission"] == 3000
+    assert "commission" not in row and "cashier_rate" not in row
     assert row["by_cashier"][0]["name"] == "حدیث عمران"
     assert row["by_cashier"][0]["invoices"] == 3
 
@@ -169,25 +159,24 @@ def test_cashier_commission_counts_only_qualifying_invoices_inside_shift(env):
         {"branch": "SARI", "from": "2026-12-02", "to": "2026-12-02", "hour_from": "11:00", "hour_to": "12:00"},
     ).json()
     assert windowed["summary"]["invoices"] == 1
-    assert windowed["summary"]["commission"] == 1000
 
 
-def test_shared_cashier_is_credited_to_one_staff_by_rate(env):
+def test_shared_cashier_is_credited_to_one_staff(env):
     manager = _client(User.ROLE_MANAGER)
-    low = StoreCommissionStaff.objects.create(name="زهرا", branch=SalesLine.SARI, cashier_ids=[7], cashier_rate=500)
-    high = StoreCommissionStaff.objects.create(name="سارا", branch=SalesLine.SARI, cashier_ids=[7], cashier_rate=2000)
-    assert _shift(manager, low, high).status_code == 200
+    first = StoreCommissionStaff.objects.create(name="زهرا", branch=SalesLine.SARI, cashier_ids=[7])
+    second = StoreCommissionStaff.objects.create(name="سارا", branch=SalesLine.SARI, cashier_ids=[7])
+    assert _shift(manager, first, second).status_code == 200
 
     _sale(21, 7, datetime(2026, 12, 2, 10, 0, tzinfo=TEHRAN))
 
     report = manager.get(REPORT_URL, {"branch": "SARI", "from": "2026-12-02", "to": "2026-12-02"}).json()
     assert report["summary"]["invoices"] == 1
-    assert report["summary"]["commission"] == 2000
-    assert [row["name"] for row in report["staff_rows"]] == ["سارا"]
+    # Same shift window: the lower staff id owns the invoice, so it is never counted twice.
+    assert [row["name"] for row in report["staff_rows"]] == ["زهرا"]
 
-    # Narrowed to the lower-rate owner: attribution already went to the higher rate, so the row honestly shows zero.
+    # Narrowed to the other owner: attribution already went to the first one, so the row honestly shows zero.
     filtered = manager.get(
-        REPORT_URL, {"branch": "SARI", "from": "2026-12-02", "to": "2026-12-02", "staff_id": low.id}
+        REPORT_URL, {"branch": "SARI", "from": "2026-12-02", "to": "2026-12-02", "staff_id": second.id}
     ).json()
     assert filtered["summary"]["invoices"] == 0
     assert filtered["staff_rows"] == []
@@ -196,7 +185,7 @@ def test_shared_cashier_is_credited_to_one_staff_by_rate(env):
 
 def test_cashier_report_needs_a_shift(env):
     manager = _client(User.ROLE_MANAGER)
-    StoreCommissionStaff.objects.create(name="سارا", branch=SalesLine.SARI, cashier_ids=[7], cashier_rate=1000)
+    StoreCommissionStaff.objects.create(name="سارا", branch=SalesLine.SARI, cashier_ids=[7])
     _sale(31, 7, datetime(2026, 12, 2, 10, 0, tzinfo=TEHRAN))
 
     report = manager.get(REPORT_URL, {"branch": "SARI", "from": "2026-12-02", "to": "2026-12-02"}).json()
