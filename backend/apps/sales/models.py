@@ -137,6 +137,10 @@ class PosSale(models.Model):
         on_delete=models.SET_NULL,
     )
     store_source_id = models.IntegerField(db_index=True)
+    # Cashier = Elinor `mini_orders.creatorable_id` (an `admins` row, role «صندوقدار»). The name is denormalized from
+    # the API payload (`creatorable.name`) and, for history, from the dump's `admins` table.
+    cashier_source_id = models.BigIntegerField(null=True, blank=True, db_index=True)
+    cashier_name = models.CharField(max_length=120, blank=True)
     sales_line = models.CharField(max_length=16, db_index=True)
     type = models.CharField(max_length=16, db_index=True)
     confirmed = models.CharField(max_length=32, blank=True)

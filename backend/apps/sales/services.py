@@ -221,6 +221,8 @@ def _recent_pos_event(sale):
             sale.customer_id and not (sale.customer.full_name or "").strip()
         ),
         "kind": "pos",
+        "cashier_name": sale.cashier_name,
+        "cashier_source_id": sale.cashier_source_id,
         "status": sale.type
         if not sale.is_cancelled and not sale.deleted_at
         else ("cancelled" if sale.is_cancelled else "deleted"),
