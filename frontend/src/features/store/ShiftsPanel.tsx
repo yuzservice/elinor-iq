@@ -322,7 +322,7 @@ export function ShiftsPanel() {
 
                   <div className="mt-3 border-t border-line/70 pt-2.5">
                     <div className="mb-1.5 text-[11.5px] font-semibold text-muted">
-                      دسته‌بندی رگال‌های در اختیار و درصد سهم فروش (پیش‌فرض ۱۰۰٪):
+                      دسته‌بندی رگال‌های در اختیار و درصد سهم فروش (مستقل؛ ۱۰۰٪ = عدد کامل فروش بدون تقسیم بین نفرات):
                     </div>
                     {catalog.lines.length ? (
                       <div className="flex flex-wrap gap-2">
