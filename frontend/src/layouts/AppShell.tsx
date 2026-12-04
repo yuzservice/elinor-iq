@@ -14,7 +14,17 @@ import {
   IconStore,
 } from "../components/Icons";
 import { useBranding } from "../lib/branding";
-import { STORE_SUB_ITEMS, canViewStoreCommission, canViewStoreInvoices, showsSettings, staffRoleLabel, storeSubActive, visibleNavItems } from "../lib/nav";
+import {
+  SALES_SUB_ITEMS,
+  STORE_SUB_ITEMS,
+  canViewInvoices,
+  canViewStoreCommission,
+  salesSubActive,
+  showsSettings,
+  staffRoleLabel,
+  storeSubActive,
+  visibleNavItems,
+} from "../lib/nav";
 import { Sidebar } from "./Sidebar";
 
 const ICONS = {
@@ -174,6 +184,36 @@ export function AppShell() {
                     const Icon = ICONS[item.key];
                     const isStoreGroup = item.key === "store" && canViewStoreCommission(user);
                     const inStore = pathname.startsWith("/store");
+                    const inSales = pathname === "/" || pathname.startsWith("/invoices");
+
+                    if (item.key === "home" && canViewInvoices(user)) {
+                      return (
+                        <div key={item.to} className="space-y-1">
+                          <div className={`flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold ${inSales ? "text-accent font-bold" : "text-muted"}`}>
+                            <Icon />
+                            <span>{item.label}</span>
+                          </div>
+                          <div className="ms-4 ps-3 border-s border-line space-y-1">
+                            {SALES_SUB_ITEMS.map((sub) => (
+                              <NavLink
+                                key={sub.to}
+                                to={sub.to}
+                                end={sub.to === "/"}
+                                className={() =>
+                                  `block rounded-xl px-3 py-2 text-xs font-semibold no-underline transition-all ${
+                                    salesSubActive(sub.key, pathname)
+                                      ? "bg-accent text-on-accent font-bold shadow-md shadow-accent/25"
+                                      : "text-muted hover:text-ink hover:bg-hover"
+                                  }`
+                                }
+                              >
+                                {sub.label}
+                              </NavLink>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    }
 
                     if (isStoreGroup) {
                       return (
@@ -183,7 +223,7 @@ export function AppShell() {
                             <span>{item.label}</span>
                           </div>
                           <div className="ms-4 ps-3 border-s border-line space-y-1">
-                            {STORE_SUB_ITEMS.filter((sub) => sub.key !== "invoices" || canViewStoreInvoices(user)).map((sub) => {
+                            {STORE_SUB_ITEMS.map((sub) => {
                               const active = storeSubActive(sub.key, pathname);
                               return (
                                 <NavLink

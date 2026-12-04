@@ -1,14 +1,12 @@
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
-import { STORE_SUB_ITEMS, canViewStoreCommission, canViewStoreInvoices, storeSubActive } from "../../lib/nav";
+import { STORE_SUB_ITEMS, canViewStoreCommission, storeSubActive } from "../../lib/nav";
 
 /** Mobile-only «فروشگاه» submenu switch (desktop renders the same items inside the Sidebar). */
 export function StoreSubNav() {
   const { user } = useAuth();
   const { pathname } = useLocation();
-  const items = STORE_SUB_ITEMS.filter(
-    (sub) => (sub.key !== "commission" || canViewStoreCommission(user)) && (sub.key !== "invoices" || canViewStoreInvoices(user)),
-  );
+  const items = STORE_SUB_ITEMS.filter((sub) => sub.key !== "commission" || canViewStoreCommission(user));
   if (items.length < 2) return null;
   const itemClass = (active: boolean) =>
     `flex-1 text-center rounded-[10px] py-2 text-[12.5px] font-semibold no-underline transition-colors ${

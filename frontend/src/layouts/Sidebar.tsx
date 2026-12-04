@@ -15,7 +15,17 @@ import {
   IconStore,
 } from "../components/Icons";
 import { useBranding } from "../lib/branding";
-import { STORE_SUB_ITEMS, canViewStoreCommission, canViewStoreInvoices, staffRoleLabel, showsSettings, storeSubActive, visibleNavItems } from "../lib/nav";
+import {
+  SALES_SUB_ITEMS,
+  STORE_SUB_ITEMS,
+  canViewInvoices,
+  canViewStoreCommission,
+  salesSubActive,
+  staffRoleLabel,
+  showsSettings,
+  storeSubActive,
+  visibleNavItems,
+} from "../lib/nav";
 
 const ICONS = {
   home: IconHome,
@@ -42,9 +52,14 @@ export function Sidebar() {
     return false;
   });
   const [storeOpen, setStoreOpen] = useState(true);
+  const [salesOpen, setSalesOpen] = useState(true);
 
   useEffect(() => {
     if (pathname.startsWith("/store")) setStoreOpen(true);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (pathname === "/" || pathname.startsWith("/invoices")) setSalesOpen(true);
   }, [pathname]);
 
 
@@ -136,6 +151,49 @@ export function Sidebar() {
             const isHome = item.key === "home";
             const isCustomers = item.key === "customers";
             const isStoreGroup = item.key === "store" && canViewStoreCommission(user) && !collapsed;
+            const isSalesGroup = item.key === "home" && canViewInvoices(user) && !collapsed;
+
+            if (isSalesGroup) {
+              const inSales = pathname === "/" || pathname.startsWith("/invoices");
+              return (
+                <div key={item.to} className="space-y-1">
+                  <button
+                    type="button"
+                    aria-expanded={salesOpen}
+                    onClick={() => setSalesOpen((cur) => !cur)}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border-0 ${
+                      inSales ? "bg-accent/15 text-accent font-bold" : "bg-transparent text-muted hover:text-ink hover:bg-hover"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Icon />
+                      <span>{item.label}</span>
+                    </div>
+                    <span aria-hidden="true" className={`text-[10px] transition-transform ${salesOpen ? "" : "rotate-90"}`}>▾</span>
+                  </button>
+                  {salesOpen ? (
+                    <div className="ms-4 ps-3 border-s border-line space-y-1">
+                      {SALES_SUB_ITEMS.map((sub) => (
+                        <NavLink
+                          key={sub.to}
+                          to={sub.to}
+                          end={sub.to === "/"}
+                          className={() =>
+                            `block rounded-xl px-3 py-2 text-xs font-semibold no-underline transition-all ${
+                              salesSubActive(sub.key, pathname)
+                                ? "bg-accent text-on-accent font-bold shadow-md shadow-accent/25"
+                                : "text-muted hover:text-ink hover:bg-hover"
+                            }`
+                          }
+                        >
+                          {sub.label}
+                        </NavLink>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            }
 
             if (isStoreGroup) {
               const inStore = pathname.startsWith("/store");
@@ -157,7 +215,7 @@ export function Sidebar() {
                   </button>
                   {storeOpen ? (
                     <div className="ms-4 ps-3 border-s border-line space-y-1">
-                      {STORE_SUB_ITEMS.filter((sub) => sub.key !== "invoices" || canViewStoreInvoices(user)).map((sub) => {
+                      {STORE_SUB_ITEMS.map((sub) => {
                         const active = storeSubActive(sub.key, pathname);
                         return (
                           <NavLink

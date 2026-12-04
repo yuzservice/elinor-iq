@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_ITEMS, PRODUCT_NAV_LABEL, STORE_SUB_ITEMS, canManageStoreCommission, canViewStoreCommission, canViewStoreInvoices, showsSettings, storeSubActive, visibleNavItems } from "./nav";
+import { NAV_ITEMS, PRODUCT_NAV_LABEL, SALES_SUB_ITEMS, STORE_SUB_ITEMS, canManageStoreCommission, canViewInvoices, canViewStoreCommission, salesSubActive, showsSettings, storeSubActive, visibleNavItems } from "./nav";
 
 describe("product scope and coverage", () => {
   it("renames products nav and removes inventory", () => {
@@ -50,17 +50,25 @@ describe("nav visibility", () => {
     expect(keys({ role: "admin", store_map: null })).not.toContain("store");
   });
 
-  it("exposes store submenu items («چیدمان» & «فاکتورها» & «پورسانت») and hides commission from store staff", () => {
+  it("puts invoices under «فروش» and leaves the store submenu to the map and the commission", () => {
+    expect(SALES_SUB_ITEMS.map((item) => [item.to, item.label])).toEqual([
+      ["/", "نمای کلی"],
+      ["/invoices", "فاکتورها"],
+    ]);
     expect(STORE_SUB_ITEMS.map((item) => [item.to, item.label])).toEqual([
       ["/store", "چیدمان"],
-      ["/store/invoices", "فاکتورها"],
       ["/store/commission", "پورسانت"],
     ]);
-    expect(canViewStoreInvoices({ role: "super_admin", store_map: "design" })).toBe(true);
-    expect(canViewStoreInvoices({ role: "store_staff", store_map: "view" })).toBe(false);
-    expect(canViewStoreInvoices({ role: "admin", store_map: null })).toBe(false);
-    expect(storeSubActive("racks", "/store/invoices")).toBe(false);
-    expect(storeSubActive("invoices", "/store/invoices")).toBe(true);
+    expect(salesSubActive("invoices", "/invoices")).toBe(true);
+    expect(salesSubActive("overview", "/invoices")).toBe(false);
+    expect(salesSubActive("overview", "/")).toBe(true);
+    expect(canViewInvoices({ role: "super_admin", store_map: "design" })).toBe(true);
+    expect(canViewInvoices({ role: "analyst" })).toBe(true);
+    expect(canViewInvoices({ role: "sales_staff" })).toBe(true);
+    expect(canViewInvoices({ role: "store_staff", store_map: "view" })).toBe(false);
+    expect(canViewInvoices({ role: "sales_agent" })).toBe(false);
+    expect(canViewInvoices({ role: "content" })).toBe(false);
+    expect(canViewInvoices(null)).toBe(false);
     expect(storeSubActive("racks", "/store/categories")).toBe(true);
     expect(storeSubActive("commission", "/store/commission")).toBe(true);
     expect(canViewStoreCommission({ role: "super_admin", store_map: "design" })).toBe(true);

@@ -166,6 +166,24 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-05 (part 9) — «فاکتورها» moved under «فروش» and opened to every channel
+- **Why (owner):** «فاکتورها باید در زیر منو فروش باشد و شامل کل شعبات و اینترنتی باشد نه فقط مختص حضوری». The first
+  version lived under «فروشگاه» and read only branch POS receipts; it also owned no place for online orders.
+- **Backend:** the list now lives in `apps.sales.invoices` and is served by `GET /api/sales/invoices/` (`invoice_list`,
+  `invoice_access` = the report roles, store-floor staff and agents excluded). Both sources are narrowed by the same
+  window, shaped into one column set and combined with `.union()`, so a page is one indexed slice plus one `count()`:
+  `pos_sales` (amount = sum of the five tender columns) and `orders` (amount = `Order.total_amount`, `items_count`,
+  receiver as the party, Elinor status label). `branch` accepts `all` (default), a visible sales line, or `ONLINE`;
+  `cashier` and POS `type` drop online rows because only the register has them. No combined money total is produced.
+- **Frontend:** `/invoices` (`pages/InvoicesPage.tsx`) sits in the «فروش» submenu (`SALES_SUB_ITEMS` in `lib/nav.ts`, new
+  `SalesSubNav` for mobile, expandable «فروش» group in the sidebar and the mobile drawer). `/store/invoices`,
+  `features/store/invoices` types, `storeMap.invoices` and `canViewStoreInvoices` are gone; the store submenu is back to
+  «چیدمان» + «پورسانت».
+- **Timings (local, 30-day window = 10,543 invoices / 5,617 POS + 4,926 online):** UNION `count()` 21 ms, page 10 ms,
+  page 3 10 ms.
+- **Verification:** `tests/test_sales_invoices.py` 6 passed; `tsc -b`, `npm run build` (946 ms) and `nav.test.ts` 7 passed.
+  Page not opened in a browser.
+
 ### 2026-12-04 (part 8) — Store invoices page «فروشگاه ← فاکتورها»
 - **Why:** the owner had nowhere to look at branch POS invoices (with cashiers). Built deliberately light: one page of 20
 rows, `count()` for the pager, cashier options cached 10 minutes; nothing aggregates over the history on page load.
