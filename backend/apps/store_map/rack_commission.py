@@ -109,32 +109,30 @@ def save_rack_lines(branch, assignments, user):
     return list_rack_lines(branch)
 
 
+def _shift_line_weights(shift):
+    """Return {line_id: share_percent} configured on a shift (allocations, explicit lines, or staff default lines)."""
+    allocs = [a for a in shift.line_allocations.all() if a.line and a.line.deleted_at is None]
+    if allocs:
+        return {a.line_id: float(a.share_percent) for a in allocs}
+    weights = {l.id: 100.0 for l in shift.lines.all() if l.deleted_at is None}
+    if not weights and shift.use_staff_lines:
+        weights = {l.id: 100.0 for l in shift.staff.lines.all() if l.deleted_at is None}
+    return weights
+
+
 def _shift_rack_weights(shift, racks_by_line):
     """Return {rack_id: share_percent} for a shift from line_allocations, staff.lines (if use_staff_lines), and explicit racks."""
     weights = {}
-    allocs = [a for a in shift.line_allocations.all() if a.line and a.line.deleted_at is None]
-    if allocs:
-        for a in allocs:
-            w = float(a.share_percent)
-            for r in racks_by_line.get(a.line_id, ()):
-                weights[r.id] = max(weights.get(r.id, 0.0), w)
-    else:
-        for l in shift.lines.all():
-            if l.deleted_at is None:
-                for r in racks_by_line.get(l.id, ()):
-                    weights.setdefault(r.id, 100.0)
-        if shift.use_staff_lines:
-            for l in shift.staff.lines.all():
-                if l.deleted_at is None:
-                    for r in racks_by_line.get(l.id, ()):
-                        weights.setdefault(r.id, 100.0)
+    for lid, w in _shift_line_weights(shift).items():
+        for r in racks_by_line.get(lid, ()):
+            weights[r.id] = max(weights.get(r.id, 0.0), w)
     for r in shift.racks.all():
         if r.deleted_at is None:
             weights.setdefault(r.id, 100.0)
     return weights
 
 
-def _serialize_shift(shift, racks_by_line):
+def _serialize_shift(shift, racks_by_line, category_line_ids=()):
     rack_objs = sorted(shift.racks.all(), key=lambda r: (r.code, r.id))
     allocs = sorted(
         [a for a in shift.line_allocations.all() if a.line and a.line.deleted_at is None],
@@ -163,6 +161,7 @@ def _serialize_shift(shift, racks_by_line):
         "rack_ids": [r.id for r in rack_objs],
         "racks": [{"id": r.id, "code": r.code} for r in rack_objs],
         "effective_rack_count": len(weights),
+        "effective_category_line_count": sum(1 for a in line_allocations if a["line_id"] in category_line_ids),
     }
 
 
@@ -181,10 +180,11 @@ def list_shifts(branch, raw_date=None):
         .order_by("minute_from", "staff__name", "id")
     )
     lines = list(StoreCommissionLine.objects.filter(deleted_at__isnull=True).order_by("name", "id"))
+    category_line_ids = {l.id for l in lines if l.category_ids}
     return {
         "branch": branch,
         "date": target_date.isoformat(),
-        "shifts": [_serialize_shift(s, racks_by_line) for s in shifts],
+        "shifts": [_serialize_shift(s, racks_by_line, category_line_ids) for s in shifts],
         "staff": [
             {
                 "id": s.id,
@@ -196,7 +196,7 @@ def list_shifts(branch, raw_date=None):
             }
             for s in _branch_staff(branch)
         ],
-        "lines": [{"id": l.id, "name": l.name} for l in lines],
+        "lines": [{"id": l.id, "name": l.name, "category_ids": list(l.category_ids or [])} for l in lines],
         "racks": [
             {
                 "id": r.id,
@@ -331,7 +331,7 @@ def list_rates():
     )
     return {
         "staff": [{"id": s.id, "name": s.name, "branch": s.branch} for s in staff],
-        "lines": [{"id": l.id, "name": l.name} for l in lines],
+        "lines": [{"id": l.id, "name": l.name, "category_ids": list(l.category_ids or [])} for l in lines],
         "rates": [
             {"staff_id": r["staff_id"], "line_id": r["line_id"], "rate_percent": float(r["rate_percent"])}
             for r in rates
@@ -441,6 +441,7 @@ def rack_commission_report(params, today=None):
     m_from, m_to, label_from, label_to = parse_hours(params)
     raw_staff = latin_digits(str(params.get("staff_id") or "").strip())
     filter_staff_id = int(raw_staff) if raw_staff.isdigit() else None
+    include_unracked = str(params.get("include_unracked") or "1").strip().lower() not in {"0", "false", "no"}
 
     start_dt = datetime.combine(date_from, time.min, tzinfo=TEHRAN)
     end_dt = datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=TEHRAN)
@@ -527,6 +528,7 @@ def rack_commission_report(params, today=None):
             "is_warehouse": sh.is_warehouse,
             "rack_ids": set(rw.keys()),
             "rack_weights": rw,
+            "line_weights": _shift_line_weights(sh),
         })
 
     staff_map = {
@@ -550,7 +552,7 @@ def rack_commission_report(params, today=None):
     line_names = {line.id: line.name for line in lines_list}
 
     pids = {row["product_id"] for row in pos_items}
-    titles = dict(Product.objects.filter(id__in=pids).values_list("id", "title")) if pids else {}
+    titles = dict(Product.objects.filter(id__in=pids).values_list("id", "title")) if (pids and include_unracked) else {}
     pid_cats = defaultdict(set)
     if pids:
         for pid, cid in ProductCategory.objects.filter(product_id__in=pids).values_list("product_id", "category_id"):
@@ -576,6 +578,7 @@ def rack_commission_report(params, today=None):
         "total_commission": 0.0,
         "total_units": 0,
         "racked_revenue": 0.0,
+        "category_revenue": 0.0,
         "warehouse_revenue": 0.0,
         "override_revenue": 0.0,
         "unassigned_revenue": 0.0,
@@ -620,10 +623,10 @@ def rack_commission_report(params, today=None):
         day_shifts = [s for s in shifts_by_date.get(local_date, []) if s["minute_from"] <= minute_of_day < s["minute_to"]]
 
         active_racks = _active_racks_for_product(pid, product_slots, slot_rack)
+        cat_matched_lines = pid_lines.get(pid, [])
         ov = overrides.get(row["id"])
 
         attributed_staff = []
-        attribution_kind = None
         unracked_reason = None
         default_wh_names = []
 
@@ -661,18 +664,42 @@ def rack_commission_report(params, today=None):
                 unracked_reason = "no_present_staff"
                 summary["unassigned_revenue"] += revenue
         else:
-            wh_staff = sorted({sh["staff_id"] for sh in day_shifts if sh["is_warehouse"]})
-            if wh_staff:
-                frac = 1.0 / len(wh_staff)
-                attributed_staff = [(sid, ["انبار"], frac, []) for sid in wh_staff]
-                default_wh_names = [staff_map.get(sid, "") for sid in wh_staff]
-                summary["warehouse_revenue"] += revenue
-                unracked_reason = "no_rack"
-            else:
-                unracked_reason = "no_rack_no_warehouse"
-                summary["unassigned_revenue"] += revenue
+            if cat_matched_lines:
+                cat_staff_weights = {}
+                cat_staff_lines = defaultdict(list)
+                for sh in day_shifts:
+                    hit_lines = [lid for lid in cat_matched_lines if sh["line_weights"].get(lid, 0.0) > 0]
+                    if hit_lines:
+                        w = max(sh["line_weights"][lid] for lid in hit_lines)
+                        sid = sh["staff_id"]
+                        cat_staff_weights[sid] = max(cat_staff_weights.get(sid, 0.0), w)
+                        for lid in hit_lines:
+                            if lid not in cat_staff_lines[sid]:
+                                cat_staff_lines[sid].append(lid)
+                if cat_staff_weights:
+                    attributed_staff = [
+                        (
+                            sid,
+                            [f"دسته: {line_names[lid]}" for lid in cat_staff_lines[sid]],
+                            cat_staff_weights[sid] / 100.0,
+                            cat_staff_lines[sid],
+                        )
+                        for sid in sorted(cat_staff_weights)
+                    ]
+                    summary["category_revenue"] += revenue
+            if not attributed_staff:
+                wh_staff = sorted({sh["staff_id"] for sh in day_shifts if sh["is_warehouse"]})
+                if wh_staff:
+                    frac = 1.0 / len(wh_staff)
+                    attributed_staff = [(sid, ["انبار"], frac, []) for sid in wh_staff]
+                    default_wh_names = [staff_map.get(sid, "") for sid in wh_staff]
+                    summary["warehouse_revenue"] += revenue
+                    unracked_reason = "no_rack"
+                else:
+                    unracked_reason = "no_present_staff" if cat_matched_lines else "no_rack_no_warehouse"
+                    summary["unassigned_revenue"] += revenue
 
-        if unracked_reason is not None:
+        if include_unracked and unracked_reason is not None:
             raw_title = titles.get(pid, "")
             unracked_items.append({
                 "pos_item_id": row["id"],
@@ -696,7 +723,6 @@ def rack_commission_report(params, today=None):
         if not attributed_staff:
             continue
 
-        cat_matched_lines = pid_lines.get(pid, [])
         all_rack_line_ids = []
         if not cat_matched_lines and active_racks:
             for rid in sorted(active_racks):
@@ -712,7 +738,7 @@ def rack_commission_report(params, today=None):
             share_qty = qty * share_frac
             bucket = _staff_bucket(sid)
 
-            matched_lines = cat_matched_lines or staff_rack_lines or all_rack_line_ids
+            matched_lines = staff_rack_lines or cat_matched_lines or all_rack_line_ids
 
             # Pick matching line with configured rate (highest rate if product falls in multiple lines)
             chosen_lid = None

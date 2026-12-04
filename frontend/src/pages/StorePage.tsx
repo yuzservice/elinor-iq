@@ -39,7 +39,7 @@ function Tabs({ design, edit }: { design: boolean; edit: boolean }) {
   return (
     <nav aria-label="فروشگاه" className="flex gap-1 overflow-x-auto rounded-[14px] border border-line bg-surface p-1.5">
       <NavLink to="/store" end className={tab}>چیدمان فروشگاه</NavLink>
-      {edit ? <NavLink to="/store/categories" className={tab}>دسته‌بندی رگال‌ها</NavLink> : null}
+      {edit ? <NavLink to="/store/categories" className={tab}>دسته‌بندی رگال‌ها و محصولات</NavLink> : null}
       {design ? <NavLink to="/store/design" className={tab}>طراحی نقشه{badge}</NavLink> : null}
       {design ? <NavLink to="/store/templates" className={tab}>قالب رگال‌ها{badge}</NavLink> : null}
     </nav>
@@ -477,8 +477,9 @@ export function StorePage() {
             storeMapService.saveHistorical(BRANCH, atIso, [{ slot_id: slotId, product_ids: targetIds }], true),
           );
           delete failedHistoricalRef.current[slotId];
-          const syncedLayout = fromServer(res.layout);
-          const syncedSlot = syncedLayout?.racks.find((r) => r.key === rackKey)?.slots.find((s) => s.id === slotId);
+          const syncedSlot =
+            res.slots?.find((s) => s.id === slotId) ??
+            (res.layout ? fromServer(res.layout)?.racks.find((r) => r.key === rackKey)?.slots.find((s) => s.id === slotId) : undefined);
           if (syncedSlot) putSlot(syncedSlot);
           if (historyOpen) void loadHistory(historyDate);
         } catch (err) {
@@ -584,7 +585,7 @@ export function StorePage() {
 
   const titles = {
     map: [`چیدمان فروشگاه ${BRANCH_LABEL}`, access === "view" ? "روی هر رگال بزنید تا کالاهایش را ببینید." : "روی هر رگال بزنید تا کالاهایش را ببینید یا کالا اضافه کنید."],
-    categories: ["دسته‌بندی رگال‌ها", "تعریف دسته‌های رگال برای نظم‌دهی نقشه و محاسبه پورسانت."],
+    categories: ["دسته‌بندی رگال‌ها و محصولات", "تعریف دسته‌های رگال برای نقشه و دسته‌های محصول (مثل اکسسوری) برای محاسبه پورسانت."],
     design: [`طراحی نقشه فروشگاه ${BRANCH_LABEL}`, "رگال‌ها را از قالب‌ها روی نقشه بچینید. شکل هر رگال در «قالب رگال‌ها» ساخته می‌شود."],
     templates: ["قالب رگال‌ها", "هر قالب یک بار ساخته می‌شود و هر چند بار روی نقشه می‌نشیند؛ تغییر قالب روی همه‌ی رگال‌های آن اعمال می‌شود."],
   }[view];

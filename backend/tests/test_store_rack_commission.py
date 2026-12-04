@@ -439,3 +439,126 @@ def test_concurrent_100_percent_staff_on_same_line_receive_full_units(env):
     assert by_id[env["staff_b"].id]["commission"] == 20_000
     assert by_id[staff_c.id]["units"] == 7.5
     assert by_id[staff_c.id]["commission"] == 7_500
+
+
+@pytest.mark.django_db
+def test_unracked_product_category_line_attribution_with_rack_priority(env):
+    manager, user = _client(User.ROLE_SUPER_ADMIN, "_catline")
+    day = "2026-12-02"
+
+    # Website accessory category + unracked accessory item + item placed on a physical rack
+    acc_cat = Category.objects.create(source_id=601, title="اکسسوری", status=True)
+    p_acc = Product.objects.create(id=1201, source_id=1201, title="گردنبند ۱۲۰۱")
+    p_racked_acc = Product.objects.create(id=1202, source_id=1202, title="کمربند چرمی ۱۲۰۲")
+    for p in (p_acc, p_racked_acc):
+        ProductCategory.objects.create(product=p, category=acc_cat)
+
+    rack_line_resp = manager.post("/api/store-map/commission/lines/", {"name": "رگال چپ", "category_ids": []}, format="json")
+    acc_line_resp = manager.post(
+        "/api/store-map/commission/lines/",
+        {"name": "اکسسوری", "category_ids": [acc_cat.id]},
+        format="json",
+    )
+    assert rack_line_resp.status_code == 201 and acc_line_resp.status_code == 201
+    rack_line_id = rack_line_resp.data["id"]
+    acc_line_id = acc_line_resp.data["id"]
+
+    env["staff_a"].lines.add(acc_line_id)
+    manager.put(
+        "/api/store-map/commission/rack-lines/",
+        {"branch": SalesLine.SARI, "assignments": [{"rack_id": env["r1"].id, "commission_line_id": rack_line_id}]},
+        format="json",
+    )
+    manager.put(
+        "/api/store-map/commission/rates/",
+        {
+            "rates": [
+                {"staff_id": env["staff_a"].id, "line_id": rack_line_id, "rate_percent": 1200},
+                {"staff_id": env["staff_a"].id, "line_id": acc_line_id, "rate_percent": 500},
+                {"staff_id": env["staff_b"].id, "line_id": rack_line_id, "rate_percent": 1000},
+                {"staff_id": env["staff_wh"].id, "line_id": acc_line_id, "rate_percent": 500},
+            ]
+        },
+        format="json",
+    )
+
+    sh_resp = manager.put(
+        "/api/store-map/commission/shifts/",
+        {
+            "branch": SalesLine.SARI,
+            "date": day,
+            "shifts": [
+                {
+                    "staff_id": env["staff_a"].id,
+                    "hour_from": "10:00",
+                    "hour_to": "18:00",
+                    "is_warehouse": False,
+                    "use_staff_lines": False,
+                    "line_allocations": [
+                        {"line_id": rack_line_id, "share_percent": 100},
+                        {"line_id": acc_line_id, "share_percent": 100},
+                    ],
+                    "rack_ids": [],
+                },
+                {
+                    "staff_id": env["staff_b"].id,
+                    "hour_from": "10:00",
+                    "hour_to": "18:00",
+                    "is_warehouse": False,
+                    "use_staff_lines": False,
+                    "line_allocations": [{"line_id": rack_line_id, "share_percent": 100}],
+                    "rack_ids": [],
+                },
+                {
+                    "staff_id": env["staff_wh"].id,
+                    "hour_from": "10:00",
+                    "hour_to": "18:00",
+                    "is_warehouse": False,
+                    "use_staff_lines": False,
+                    "line_allocations": [{"line_id": acc_line_id, "share_percent": 50}],
+                    "rack_ids": [],
+                },
+            ],
+        },
+        format="json",
+    )
+    assert sh_resp.status_code == 200
+    sh_by_staff = {s["staff_id"]: s for s in sh_resp.json()["shifts"]}
+    assert sh_by_staff[env["staff_a"].id]["effective_category_line_count"] == 1
+    assert sh_by_staff[env["staff_b"].id]["effective_category_line_count"] == 0
+
+    # Place p_racked_acc on R-01; leave p_acc unracked.
+    SlotProductHistory.objects.create(slot=env["s1"], new_product=p_racked_acc, reason="assign", source="backfill", user=user, at=datetime(2026, 12, 2, 9, 0, tzinfo=TEHRAN))
+    _make_pos_sale(9501, 8501, p_acc, datetime(2026, 12, 2, 12, 0, tzinfo=TEHRAN), 200_000, qty=4)
+    _make_pos_sale(9502, 8502, p_racked_acc, datetime(2026, 12, 2, 12, 30, tzinfo=TEHRAN), 300_000, qty=3)
+
+    rep = manager.get("/api/store-map/commission/rack-report/", {"branch": SalesLine.SARI, "from": day, "to": day}).json()
+    assert rep["summary"]["racked_revenue"] == 900_000
+    assert rep["summary"]["category_revenue"] == 800_000
+    assert rep["unracked_items"] == []
+
+    by_id = {r["staff_id"]: r for r in rep["staff_rows"]}
+    # staff_a: 3 units on rack_line (3,600) + 4 units on acc_line (2,000) = 7 units, 5,600 comm
+    assert by_id[env["staff_a"].id]["units"] == 7.0
+    assert by_id[env["staff_a"].id]["commission"] == 5_600
+    assert any(r["rack_code"] == "دسته: اکسسوری" and r["units"] == 4.0 for r in by_id[env["staff_a"].id]["by_rack"])
+    # staff_b: ONLY rack_line (3 units, 3,000), does not receive accessories
+    assert by_id[env["staff_b"].id]["units"] == 3.0
+    assert by_id[env["staff_b"].id]["commission"] == 3_000
+    # staff_wh: 50% share of unracked accessories (2.0 units, 1,000), does not double-count racked p_racked_acc
+    assert by_id[env["staff_wh"].id]["units"] == 2.0
+    assert by_id[env["staff_wh"].id]["commission"] == 1_000
+
+    # Performance fast-path: include_unracked=0 keeps commission identical while returning empty unracked_items.
+    _make_pos_sale(9503, 8503, env["p3"], datetime(2026, 12, 2, 13, 0, tzinfo=TEHRAN), 100_000, qty=1)
+    fast = manager.get(
+        "/api/store-map/commission/rack-report/",
+        {"branch": SalesLine.SARI, "from": day, "to": day, "include_unracked": "0"},
+    ).json()
+    assert fast["summary"]["total_units"] == 8
+    assert fast["unracked_items"] == []
+    assert {r["staff_id"]: r["commission"] for r in fast["staff_rows"]} == {
+        env["staff_a"].id: 5_600,
+        env["staff_b"].id: 3_000,
+        env["staff_wh"].id: 1_000,
+    }

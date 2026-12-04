@@ -260,3 +260,22 @@ def test_repair_uses_per_slot_cutoff_when_later_edits_follow_backfill(store_setu
     assert [p["id"] for p in at_1[1]["slots"][0]["products"]] == [p4.id]
 
     assert repair_historical_backfill_overlap("SARI", apply=True)["total_slots"] == 0
+
+
+@pytest.mark.django_db
+def test_historical_save_compact_slots_skips_full_layout(store_setup):
+    _, _, slot, _, p2 = store_setup
+    client = _client(User.ROLE_SUPER_ADMIN, "_compact")
+    past_dt = datetime(2026, 11, 22, 9, 0, tzinfo=TEHRAN)
+
+    resp = client.put(
+        "/api/store-map/layout/historical/",
+        {"branch": "SARI", "at": past_dt.isoformat(), "slots": [{"slot_id": slot.id, "product_ids": [p2.id]}], "include_layout": False},
+        format="json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["written"] == 1
+    assert "layout" not in body
+    assert body["slots"][0]["id"] == slot.id
+    assert [p["id"] for p in body["slots"][0]["products"]] == [p2.id]
