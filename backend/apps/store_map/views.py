@@ -329,8 +329,10 @@ def layout_historical(request):
         all_pids.extend(item["product_ids"])
     if err := _missing_products(list(dict.fromkeys(all_pids))):
         return err
+    raw_inc = request.data.get("include_layout", True)
+    include_layout = raw_inc if isinstance(raw_inc, bool) else str(raw_inc).strip().lower() not in {"0", "false", "no"}
     try:
-        result = save_historical_slots(branch, at_dt, slots, request.user)
+        result = save_historical_slots(branch, at_dt, slots, request.user, include_layout=include_layout)
     except Invalid as error:
         return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
     return Response(result)

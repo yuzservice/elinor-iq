@@ -574,7 +574,21 @@ def _slot_diff_events(slot_id, old_ids, target_ids, user, *, source, at_dt):
     return rows
 
 
-def save_historical_slots(branch, target_dt, slots_items, user, *, source="backfill"):
+def _historical_slot_payloads(slot_ids, target_dt):
+    """Reconstruct serialized slot payloads only for `slot_ids` at `target_dt` without loading the entire branch layout."""
+    ids = sorted(slot_ids)
+    if not ids:
+        return []
+    slots = list(RackSlot.objects.filter(id__in=ids).order_by("id"))
+    by_slot_ids = slot_products_at(ids, target_dt)
+    cards = product_cards({pid for pids in by_slot_ids.values() for pid in pids})
+    return [
+        slot_payload(slot, [cards[pid] for pid in by_slot_ids.get(slot.id, []) if pid in cards])
+        for slot in slots
+    ]
+
+
+def save_historical_slots(branch, target_dt, slots_items, user, *, source="backfill", include_layout=True):
     """Save a past-date slot assignment snapshot into SlotProductHistory without altering live SlotProduct or later snapshots."""
     if target_dt > timezone.now():
         raise Invalid("برای ویرایش تاریخ آینده از نمای زنده استفاده کنید.")
@@ -596,7 +610,7 @@ def save_historical_slots(branch, target_dt, slots_items, user, *, source="backf
         cleaned[sid] = unique_pids
 
     if not cleaned:
-        return {"written": 0, "layout": layout_payload(layout, at=target_dt)}
+        return {"written": 0, "layout": layout_payload(layout, at=target_dt)} if include_layout else {"written": 0, "slots": []}
 
     with transaction.atomic():
         valid_slots = set(
@@ -641,7 +655,9 @@ def save_historical_slots(branch, target_dt, slots_items, user, *, source="backf
                 if restore_rows:
                     SlotProductHistory.objects.bulk_create(restore_rows)
 
-    return {"written": len(history_rows), "layout": layout_payload(layout, at=target_dt)}
+    if include_layout:
+        return {"written": len(history_rows), "layout": layout_payload(layout, at=target_dt)}
+    return {"written": len(history_rows), "slots": _historical_slot_payloads(valid_slots, target_dt)}
 
 
 def repair_historical_backfill_overlap(branch=None, *, apply=False):

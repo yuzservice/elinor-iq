@@ -156,6 +156,7 @@ export type StaffShiftItem = {
   rack_ids: number[];
   racks?: { id: number; code: string }[];
   effective_rack_count?: number;
+  effective_category_line_count?: number;
 };
 
 export type ShiftsResponse = {
@@ -163,7 +164,7 @@ export type ShiftsResponse = {
   date: string;
   shifts: StaffShiftItem[];
   staff: { id: number; name: string; branch: string; default_hour_from: string; default_hour_to: string; line_ids: number[] }[];
-  lines: { id: number; name: string }[];
+  lines: { id: number; name: string; category_ids?: number[] }[];
   racks: { id: number; code: string; commission_line_id: number | null }[];
 };
 
@@ -176,7 +177,7 @@ export type RackLinesResponse = {
 
 export type CommissionRatesResponse = {
   staff: { id: number; name: string; branch: string }[];
-  lines: { id: number; name: string }[];
+  lines: { id: number; name: string; category_ids?: number[] }[];
   rates: { staff_id: number; line_id: number; rate_percent: number }[];
 };
 
@@ -227,6 +228,7 @@ export type RackCommissionResponse = {
     total_commission: number;
     total_units: number;
     racked_revenue: number;
+    category_revenue?: number;
     warehouse_revenue: number;
     override_revenue: number;
     unassigned_revenue: number;

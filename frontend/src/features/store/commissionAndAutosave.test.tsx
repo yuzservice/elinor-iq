@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RackCommissionView } from "./RackCommissionView";
 import { RackDialog } from "./RackDialog";
 import { RatesMatrixCard } from "./RatesMatrixCard";
+import { ShiftsPanel } from "./ShiftsPanel";
 import type { Rack, RackCommissionResponse, Template } from "./types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -12,6 +13,7 @@ import type { Rack, RackCommissionResponse, Template } from "./types";
 const mocks = vi.hoisted(() => ({
   commissionRates: vi.fn(),
   saveCommissionRates: vi.fn(),
+  commissionShifts: vi.fn(),
   products: vi.fn(),
 }));
 
@@ -19,6 +21,7 @@ vi.mock("../../services/storeMap", () => ({
   storeMapService: {
     commissionRates: mocks.commissionRates,
     saveCommissionRates: mocks.saveCommissionRates,
+    commissionShifts: mocks.commissionShifts,
     products: mocks.products,
   },
 }));
@@ -41,6 +44,7 @@ beforeEach(() => {
   root = createRoot(host);
   mocks.commissionRates.mockReset();
   mocks.saveCommissionRates.mockReset();
+  mocks.commissionShifts.mockReset();
   mocks.products.mockReset();
   mocks.products.mockResolvedValue({ results: [], page: 1, pages: 1 });
 });
@@ -100,11 +104,12 @@ describe("RatesMatrixCard & RackCommissionView per-unit multiplier", () => {
       branch: "SARI",
       branches: [{ key: "SARI", label: "ساری" }],
       range: { from: "2026-12-03", to: "2026-12-03", hour_from: "00:00", hour_to: "24:00" },
-      summary: {
+        summary: {
         total_revenue: 50_000_000,
         total_commission: 120_000,
         total_units: 100,
         racked_revenue: 50_000_000,
+        category_revenue: 2_500_000,
         warehouse_revenue: 0,
         override_revenue: 0,
         unassigned_revenue: 0,
@@ -120,14 +125,37 @@ describe("RatesMatrixCard & RackCommissionView per-unit multiplier", () => {
           by_rack: [{ rack_code: "R-01", revenue_share: 50_000_000, units: 100 }],
         },
       ],
-      unracked_items: [],
+      unracked_items: [
+        {
+          pos_item_id: 99,
+          pos_sale_id: 88,
+          sold_at: "2026-12-03T12:00:00+03:30",
+          tehran_date: "2026-12-03",
+          tehran_time: "12:00",
+          product_id: 55,
+          short_code: "55",
+          title: "کالای تست",
+          quantity: 1,
+          revenue: 500_000,
+          reason: "no_rack_no_warehouse",
+          rack_codes: [],
+          default_staff: [],
+          override_staff_id: null,
+          override_staff_name: null,
+          override_note: "",
+        },
+      ],
     };
 
     await act(async () => {
       root.render(
-        <RackCommissionView data={data} loading={false} error="" staffList={[]} canManage={false} onReload={() => {}} />,
+        <RackCommissionView data={data} loading={false} error="" />,
       );
     });
+
+    expect(host.textContent).toContain("فروش از دسته‌بندی محصول");
+    expect(host.textContent).not.toContain("بدون مسئول / نیازمند بررسی");
+    expect(host.textContent).not.toContain("اقلام بدون رگال / نیازمند بررسی");
 
     const staffRow = host.querySelector("tbody tr")!;
     act(() => staffRow.dispatchEvent(new MouseEvent("click", { bubbles: true })));
@@ -200,5 +228,38 @@ describe("RackDialog metadata auto-save", () => {
     expect(onUpdateRackMeta).toHaveBeenLastCalledWith(7, { code: "R-99", commission_line_id: 10 });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain("ذخیره شد ✓");
+  });
+});
+
+describe("ShiftsPanel product-category lines", () => {
+  it("prefills staff default accessory line and displays product category badge", async () => {
+    mocks.commissionShifts.mockResolvedValue({
+      branch: "SARI",
+      date: "2026-12-04",
+      shifts: [],
+      staff: [
+        { id: 1, name: "ظاهری", branch: "SARI", default_hour_from: "10:00", default_hour_to: "18:00", line_ids: [10, 20] },
+      ],
+      lines: [
+        { id: 10, name: "رگال چپ", category_ids: [] },
+        { id: 20, name: "اکسسوری", category_ids: [601] },
+      ],
+      racks: [{ id: 1, code: "R1", commission_line_id: 10 }],
+    });
+
+    await act(async () => {
+      root.render(<ShiftsPanel />);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const addBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("+ افزودن کارمند"))!;
+    act(() => addBtn.click());
+
+    expect(host.textContent).toContain("محصول");
+    expect(host.textContent).toContain("۱ رگال · ۱ دسته محصول");
+    const accInput = host.querySelector<HTMLInputElement>("input[aria-label='درصد سهم اکسسوری']");
+    expect(accInput?.value).toBe("100");
   });
 });
