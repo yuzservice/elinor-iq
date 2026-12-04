@@ -651,9 +651,9 @@ def rack_commission_report(params, today=None):
                             if rack_obj.commission_line_id not in matching_rack_lines[sid]:
                                 matching_rack_lines[sid].append(rack_obj.commission_line_id)
             if matching_staff:
-                denom = max(100.0, sum(staff_weights.values()))
+                # Each present staff member receives their own configured share_percent independently (100% = full units).
                 attributed_staff = [
-                    (sid, sorted(set(codes)), staff_weights[sid] / denom, matching_rack_lines[sid])
+                    (sid, sorted(set(codes)), staff_weights[sid] / 100.0, matching_rack_lines[sid])
                     for sid, codes in matching_staff.items()
                 ]
                 summary["racked_revenue"] += revenue

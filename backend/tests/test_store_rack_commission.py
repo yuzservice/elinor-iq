@@ -148,7 +148,7 @@ def test_rack_commission_rules_midday_move_overlap_absence_warehouse_and_overrid
     _make_pos_sale(9002, 8002, env["p1"], datetime(2026, 12, 2, 15, 0, tzinfo=TEHRAN), 1_000_000)
     # 11:30 p2 (1,000,000) -> B is absent at 11:30, so 100% A (20,000)
     _make_pos_sale(9003, 8003, env["p2"], datetime(2026, 12, 2, 11, 30, tzinfo=TEHRAN), 1_000_000)
-    # 16:00 p2 (1,000,000) -> both A & B present -> 50/50 (A: 500k -> 10,000; B: 500k -> 20,000)
+    # 16:00 p2 (1,000,000) -> both A & B present at 100% -> each gets their full 100% share (1 unit each)
     _make_pos_sale(9004, 8004, env["p2"], datetime(2026, 12, 2, 16, 0, tzinfo=TEHRAN), 1_000_000)
     # 12:00 p3 (1,000,000, not on any rack) -> Warehouse (10,000), also listed in unracked_items
     item_wh = _make_pos_sale(9005, 8005, env["p3"], datetime(2026, 12, 2, 12, 0, tzinfo=TEHRAN), 1_000_000)
@@ -163,12 +163,12 @@ def test_rack_commission_rules_midday_move_overlap_absence_warehouse_and_overrid
     assert body["unracked_items"][0]["pos_item_id"] == item_wh.id
 
     by_id = {r["staff_id"]: r for r in body["staff_rows"]}
-    assert by_id[env["staff_a"].id]["units"] == 2.5
-    assert by_id[env["staff_a"].id]["revenue_share"] == 2_500_000
-    assert by_id[env["staff_a"].id]["commission"] == 3_000
-    assert by_id[env["staff_b"].id]["units"] == 1.5
-    assert by_id[env["staff_b"].id]["revenue_share"] == 1_500_000
-    assert by_id[env["staff_b"].id]["commission"] == 3_000
+    assert by_id[env["staff_a"].id]["units"] == 3.0
+    assert by_id[env["staff_a"].id]["revenue_share"] == 3_000_000
+    assert by_id[env["staff_a"].id]["commission"] == 3_600
+    assert by_id[env["staff_b"].id]["units"] == 2.0
+    assert by_id[env["staff_b"].id]["revenue_share"] == 2_000_000
+    assert by_id[env["staff_b"].id]["commission"] == 4_000
     assert by_id[env["staff_wh"].id]["units"] == 1.0
     assert by_id[env["staff_wh"].id]["revenue_share"] == 1_000_000
     assert by_id[env["staff_wh"].id]["commission"] == 500
@@ -181,9 +181,9 @@ def test_rack_commission_rules_midday_move_overlap_absence_warehouse_and_overrid
     by_id2 = {r["staff_id"]: r for r in rep2["staff_rows"]}
     assert rep2["summary"]["override_revenue"] == 1_000_000
     assert rep2["summary"]["warehouse_revenue"] == 0
-    assert by_id2[env["staff_a"].id]["units"] == 3.5
-    assert by_id2[env["staff_a"].id]["revenue_share"] == 3_500_000
-    assert by_id2[env["staff_a"].id]["commission"] == 4_200
+    assert by_id2[env["staff_a"].id]["units"] == 4.0
+    assert by_id2[env["staff_a"].id]["revenue_share"] == 4_000_000
+    assert by_id2[env["staff_a"].id]["commission"] == 4_800
     assert env["staff_wh"].id not in by_id2
 
 
@@ -361,3 +361,81 @@ def test_rack_commission_manage_permissions(env):
     assert staff_client.put("/api/store-map/commission/rack-lines/", {"branch": SalesLine.SARI, "assignments": []}, format="json").status_code == 403
     assert staff_client.put("/api/store-map/commission/shifts/", {"branch": SalesLine.SARI, "date": "2026-12-02", "shifts": []}, format="json").status_code == 403
     assert staff_client.put("/api/store-map/commission/overrides/1/", {"staff_id": None}, format="json").status_code == 403
+
+
+@pytest.mark.django_db
+def test_concurrent_100_percent_staff_on_same_line_receive_full_units(env):
+    manager, user = _client(User.ROLE_SUPER_ADMIN, "_full100")
+    day = "2026-12-02"
+    staff_c = StoreCommissionStaff.objects.create(name="نگار", branch=SalesLine.SARI)
+    staff_c.lines.add(env["line"])
+
+    manager.put(
+        "/api/store-map/commission/rack-lines/",
+        {"branch": SalesLine.SARI, "assignments": [{"rack_id": env["r1"].id, "commission_line_id": env["line"].id}]},
+        format="json",
+    )
+    manager.put(
+        "/api/store-map/commission/rates/",
+        {
+            "rates": [
+                {"staff_id": env["staff_a"].id, "line_id": env["line"].id, "rate_percent": 1200},
+                {"staff_id": env["staff_b"].id, "line_id": env["line"].id, "rate_percent": 2000},
+                {"staff_id": staff_c.id, "line_id": env["line"].id, "rate_percent": 1000},
+            ]
+        },
+        format="json",
+    )
+    sh_resp = manager.put(
+        "/api/store-map/commission/shifts/",
+        {
+            "branch": SalesLine.SARI,
+            "date": day,
+            "shifts": [
+                {
+                    "staff_id": env["staff_a"].id,
+                    "hour_from": "10:00",
+                    "hour_to": "18:00",
+                    "is_warehouse": False,
+                    "use_staff_lines": False,
+                    "line_allocations": [{"line_id": env["line"].id, "share_percent": 100}],
+                    "rack_ids": [],
+                },
+                {
+                    "staff_id": env["staff_b"].id,
+                    "hour_from": "10:00",
+                    "hour_to": "16:00",
+                    "is_warehouse": False,
+                    "use_staff_lines": False,
+                    "line_allocations": [{"line_id": env["line"].id, "share_percent": 100}],
+                    "rack_ids": [],
+                },
+                {
+                    "staff_id": staff_c.id,
+                    "hour_from": "10:00",
+                    "hour_to": "18:00",
+                    "is_warehouse": False,
+                    "use_staff_lines": False,
+                    "line_allocations": [{"line_id": env["line"].id, "share_percent": 50}],
+                    "rack_ids": [],
+                },
+            ],
+        },
+        format="json",
+    )
+    assert sh_resp.status_code == 200
+
+    SlotProductHistory.objects.create(slot=env["s1"], new_product=env["p1"], reason="assign", source="backfill", user=user, at=datetime(2026, 12, 2, 9, 0, tzinfo=TEHRAN))
+    _make_pos_sale(9401, 8401, env["p1"], datetime(2026, 12, 2, 11, 0, tzinfo=TEHRAN), 100_000, qty=10)
+    _make_pos_sale(9402, 8402, env["p1"], datetime(2026, 12, 2, 17, 0, tzinfo=TEHRAN), 100_000, qty=5)
+
+    rep = manager.get("/api/store-map/commission/rack-report/", {"branch": SalesLine.SARI, "from": day, "to": day}).json()
+    assert rep["summary"]["total_units"] == 15
+    by_id = {r["staff_id"]: r for r in rep["staff_rows"]}
+    # Multiple staff with 100% each receive full category units (no division across present staff); 50% receives 50%.
+    assert by_id[env["staff_a"].id]["units"] == 15.0
+    assert by_id[env["staff_a"].id]["commission"] == 18_000
+    assert by_id[env["staff_b"].id]["units"] == 10.0
+    assert by_id[env["staff_b"].id]["commission"] == 20_000
+    assert by_id[staff_c.id]["units"] == 7.5
+    assert by_id[staff_c.id]["commission"] == 7_500

@@ -168,6 +168,13 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-04 (part 3) — Independent Per-Staff `share_percent` Credit (`rack_commission.py`)
+- **Cause:** On `2026-12-02` (`11 Azar`), multiple staff worked overlapping hours with `100%` on «رگال چپ سالن»; dividing by `max(100.0, sum(staff_weights.values()))` diluted Fatemeh Zaheri's sold garment units by 3 (morning) and 5 (afternoon overlap) down to `7.32` instead of granting each `100%` assignee the full units of their rack line.
+- **Fix (owner rule: when multiple staff are given `100%`, each receives the full category count independently without taking from anyone else):**
+  - Updated `backend/apps/store_map/rack_commission.py` (`rack_commission_report`) so each matching shift receives `staff_weights[sid] / 100.0` directly (`100%` = full `1.0 × qty`, partial `%` = fractional share; branch summary `total_units` / `racked_revenue` remain single-counted).
+  - Updated helper text in `frontend/src/features/store/ShiftsPanel.tsx` to state `مستقل؛ ۱۰۰٪ = عدد کامل فروش بدون تقسیم بین نفرات`.
+  - Updated `test_rack_commission_rules_midday_move_overlap_absence_warehouse_and_override` and added `test_concurrent_100_percent_staff_on_same_line_receive_full_units` in `backend/tests/test_store_rack_commission.py`.
+
 ### 2026-12-04 (part 2) — Preserve Later Snapshots on Backward Historical Backfill (`fix_historical_overlap`)
 - **Root cause:** `save_historical_slots` in `backend/apps/store_map/layout.py` inserted incremental `SlotProductHistory` rows (`old=None -> new=C`) at `target_dt` without adding compensating clear/restore transitions at the earliest subsequent snapshot `t_next > target_dt`. When the owner entered `11 Azar 09:00` first and `1 Azar 09:00` second, replaying events `<= 11 Azar` merged `1 Azar` items into `11 Azar` slots (including previously empty slots).
 - **Fix (`layout.py`):**
