@@ -5,7 +5,7 @@ import { setVisibleSalesLines } from "../lib/salesLines";
 import { AppShell } from "../layouts/AppShell";
 import { authService } from "../services/auth";
 import { ThemeProvider } from "../theme/ThemeProvider";
-import { CONTENT_ROLE, SALES_AGENT_ROLE, STORE_STAFF_ROLE, canViewStoreCommission, showsSettings } from "../lib/nav";
+import { CONTENT_ROLE, SALES_AGENT_ROLE, STORE_STAFF_ROLE, canViewStoreCommission, canViewStoreInvoices, showsSettings } from "../lib/nav";
 import type { User } from "../types";
 
 // Every route is its own chunk: the first load fetches only the shell and the page being opened.
@@ -19,6 +19,7 @@ const SettingsPage = lazy(() => import("../pages/SettingsPage").then((module) =>
 const CallCenterPage = lazy(() => import("../pages/CallCenterPage").then((module) => ({ default: module.CallCenterPage })));
 const StorePage = lazy(() => import("../pages/StorePage").then((module) => ({ default: module.StorePage })));
 const StoreCommissionPage = lazy(() => import("../pages/StoreCommissionPage").then((module) => ({ default: module.StoreCommissionPage })));
+const StoreInvoicesPage = lazy(() => import("../pages/StoreInvoicesPage").then((module) => ({ default: module.StoreInvoicesPage })));
 const PulsePage = lazy(() => import("../pages/PulsePage").then((module) => ({ default: module.PulsePage })));
 
 function page(element: JSX.Element) {
@@ -101,6 +102,12 @@ export function App() {
             <Route path="/products" element={page(<ProductsPage />)} />
             <Route path="/products/:id" element={page(<Product360Page />)} />
             <Route path="/settings" element={page(<SettingsPage />)} />
+            {user?.store_map ? (
+              <Route
+                path="/store/invoices"
+                element={page(canViewStoreInvoices(user) ? <StoreInvoicesPage /> : <Navigate to="/store" replace />)}
+              />
+            ) : null}
             {user?.store_map ? (
               <Route
                 path="/store/commission"

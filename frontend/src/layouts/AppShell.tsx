@@ -14,7 +14,7 @@ import {
   IconStore,
 } from "../components/Icons";
 import { useBranding } from "../lib/branding";
-import { STORE_SUB_ITEMS, canViewStoreCommission, showsSettings, staffRoleLabel, visibleNavItems } from "../lib/nav";
+import { STORE_SUB_ITEMS, canViewStoreCommission, canViewStoreInvoices, showsSettings, staffRoleLabel, storeSubActive, visibleNavItems } from "../lib/nav";
 import { Sidebar } from "./Sidebar";
 
 const ICONS = {
@@ -174,7 +174,6 @@ export function AppShell() {
                     const Icon = ICONS[item.key];
                     const isStoreGroup = item.key === "store" && canViewStoreCommission(user);
                     const inStore = pathname.startsWith("/store");
-                    const inCommission = pathname.startsWith("/store/commission");
 
                     if (isStoreGroup) {
                       return (
@@ -184,8 +183,8 @@ export function AppShell() {
                             <span>{item.label}</span>
                           </div>
                           <div className="ms-4 ps-3 border-s border-line space-y-1">
-                            {STORE_SUB_ITEMS.map((sub) => {
-                              const active = sub.key === "commission" ? inCommission : inStore && !inCommission;
+                            {STORE_SUB_ITEMS.filter((sub) => sub.key !== "invoices" || canViewStoreInvoices(user)).map((sub) => {
+                              const active = storeSubActive(sub.key, pathname);
                               return (
                                 <NavLink
                                   key={sub.to}
