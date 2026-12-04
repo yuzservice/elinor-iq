@@ -34,13 +34,22 @@ export const storeMapService = {
   layout: (branch: string, at?: string) => api<LayoutResponse>(queryPath("/store-map/layout/", { branch, at })),
   history: (branch: string, date?: string) =>
     api<{ branch: string; results: HistoryRevision[] }>(queryPath("/store-map/history/", { branch, date })),
-  saveHistorical: (branch: string, at: string, slots: { slot_id: number; product_ids: number[] }[], leaving = false) => {
-    const body = JSON.stringify({ branch, at, slots });
-    return api<{ written: number; layout: LayoutResponse["layout"] }>(queryPath("/store-map/layout/historical/", { branch }), {
-      method: "PUT",
-      body,
-      keepalive: (leaving || true) && body.length < 60_000,
-    });
+  saveHistorical: (
+    branch: string,
+    at: string,
+    slots: { slot_id: number; product_ids: number[] }[],
+    leaving = false,
+    includeLayout = false,
+  ) => {
+    const body = JSON.stringify({ branch, at, slots, include_layout: includeLayout });
+    return api<{ written: number; layout?: LayoutResponse["layout"]; slots?: Slot[] }>(
+      queryPath("/store-map/layout/historical/", { branch }),
+      {
+        method: "PUT",
+        body,
+        keepalive: (leaving || true) && body.length < 60_000,
+      },
+    );
   },
   save: (branch: string, doc: LayoutDoc, leaving = false) => {
     const { path, ...init } = send(queryPath("/store-map/layout/", { branch }), "PUT", doc, leaving);

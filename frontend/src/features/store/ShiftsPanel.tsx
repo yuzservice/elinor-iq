@@ -82,13 +82,16 @@ export function ShiftsPanel() {
     void load(branch, date);
   }, [branch, date, load]);
 
-  const effectiveRackCount = (sh: DraftShift) => {
+  const coverageCounts = (sh: DraftShift) => {
     const lineSet = new Set(sh.allocations.map((a) => a.line_id));
     const rackSet = new Set(sh.rack_ids);
     for (const r of catalog.racks) {
       if (r.commission_line_id && lineSet.has(r.commission_line_id)) rackSet.add(r.id);
     }
-    return rackSet.size;
+    const categoryLines = sh.allocations.filter((a) =>
+      Boolean(catalog.lines.find((l) => l.id === a.line_id)?.category_ids?.length),
+    ).length;
+    return { racks: rackSet.size, categoryLines };
   };
 
   const addShift = () => {
@@ -261,7 +264,13 @@ export function ShiftsPanel() {
         ) : (
           <div className="mt-4 flex flex-col gap-3">
             {drafts.map((sh) => {
-              const effCount = effectiveRackCount(sh);
+              const cov = coverageCounts(sh);
+              const covLabel =
+                cov.racks > 0 && cov.categoryLines > 0
+                  ? `${toFaDigits(cov.racks)} رگال · ${toFaDigits(cov.categoryLines)} دسته محصول`
+                  : cov.categoryLines > 0
+                    ? `${toFaDigits(cov.categoryLines)} دسته محصول`
+                    : `${toFaDigits(cov.racks)} رگال تحت پوشش`;
               return (
                 <div key={sh.key} className="rounded-[14px] border border-line bg-elevated/60 p-3.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -299,7 +308,7 @@ export function ShiftsPanel() {
                     </label>
 
                     <span className="rounded-full border border-line bg-surface px-2.5 py-1 text-[11.5px] text-muted">
-                      {toFaDigits(effCount)} رگال تحت پوشش
+                      {covLabel}
                     </span>
 
                     <span className="flex-1" />
@@ -322,7 +331,7 @@ export function ShiftsPanel() {
 
                   <div className="mt-3 border-t border-line/70 pt-2.5">
                     <div className="mb-1.5 text-[11.5px] font-semibold text-muted">
-                      دسته‌بندی رگال‌های در اختیار و درصد سهم فروش (مستقل؛ ۱۰۰٪ = عدد کامل فروش بدون تقسیم بین نفرات):
+                      دسته‌بندی رگال‌ها و محصولات در اختیار و درصد سهم فروش (مستقل؛ ۱۰۰٪ = عدد کامل فروش بدون تقسیم بین نفرات):
                     </div>
                     {catalog.lines.length ? (
                       <div className="flex flex-wrap gap-2">
@@ -346,6 +355,11 @@ export function ShiftsPanel() {
                               >
                                 {active ? "✓ " : "+ "}
                                 {l.name}
+                                {l.category_ids?.length ? (
+                                  <span className="ms-1 rounded bg-elevated px-1 py-px text-[10px] font-normal text-accent">
+                                    محصول
+                                  </span>
+                                ) : null}
                               </button>
                               {active && alloc ? (
                                 <label className="flex items-center gap-1 text-[11px] text-muted">
@@ -366,7 +380,7 @@ export function ShiftsPanel() {
                         })}
                       </div>
                     ) : (
-                      <div className="text-xs text-muted">هنوز دسته‌بندی رگالی در «رگال‌ها ← دسته‌بندی رگال‌ها» تعریف نشده است.</div>
+                      <div className="text-xs text-muted">هنوز دسته‌ای در «رگال‌ها ← دسته‌بندی رگال‌ها و محصولات» تعریف نشده است.</div>
                     )}
                   </div>
 

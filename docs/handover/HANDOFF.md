@@ -168,6 +168,17 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-04 (part 4) — Non-Rack Product-Category Commission Lines & Removal of Unracked Review Clutter
+- **Category-backed commission lines (`RackCategoriesPanel.tsx`, `rack_commission.py`):**
+  - Added optional `CategoryTreeSelect` website-category picker to `RackCategoriesPanel.tsx` so non-rack categories (e.g. `اکسسوری`) link directly to website categories (`StoreCommissionLine.category_ids`), prefill by default only for assigned staff in `ShiftsPanel.tsx` (via `Staff.line_ids`), show `(محصول)` badges across manage/rate/shift views, and display combined rack + product-category coverage.
+  - Updated `rack_commission.py` (`_shift_line_weights`, `list_shifts`, `list_rates`, `rack_commission_report`) so unracked POS items matching a category-linked line attribute directly to co-present shifts carrying that line with their independent `share_percent / 100`, while keeping physical rack attribution (`active_racks`) first priority so racked items never double-count; also fixed line-matching priority (`staff_rack_lines or cat_matched_lines or all_rack_line_ids`).
+- **UI cleanup (`RackCommissionView.tsx`, `StoreCommissionPage.tsx`):**
+  - Removed the «بدون مسئول / نیازمند بررسی» KPI card and the entire «اقلام بدون رگال / نیازمند بررسی» table/override section per owner request (`soon`/warehouse items should not clutter the commission report), replacing the 4th KPI card with «فروش از دسته‌بندی محصول» (`summary.category_revenue`). No destructive DB migrations.
+  - Removed the redundant «گزارش لاین و کالا» tab from `StoreCommissionPage.tsx` (leaving «گزارش پورسانت», «ثبت عملکرد روزانه», «کارمندان و ضرایب»; backend `/api/store-map/commission/` kept intact for compatibility/tests).
+- **Optimizations (`layout.py`, `rack_commission.py`, `StorePage.tsx`, `StoreCommissionPage.tsx`):**
+  - Historical slot auto-save (`PUT /api/store-map/layout/historical/`) now passes `include_layout=false` from `StorePage.tsx` so backend reconstructs and returns only the edited `slots` (`_historical_slot_payloads`) instead of replaying and serializing the full branch `layout` on every click.
+  - Commission report (`GET /api/store-map/commission/rack-report/`) now supports `include_unracked=0` (sent by `StoreCommissionPage.tsx`) to skip querying unused `Product.title` rows and building/serializing `unracked_items` payloads.
+
 ### 2026-12-04 (part 3) — Independent Per-Staff `share_percent` Credit (`rack_commission.py`)
 - **Cause:** On `2026-12-02` (`11 Azar`), multiple staff worked overlapping hours with `100%` on «رگال چپ سالن»; dividing by `max(100.0, sum(staff_weights.values()))` diluted Fatemeh Zaheri's sold garment units by 3 (morning) and 5 (afternoon overlap) down to `7.32` instead of granting each `100%` assignee the full units of their rack line.
 - **Fix (owner rule: when multiple staff are given `100%`, each receives the full category count independently without taking from anyone else):**

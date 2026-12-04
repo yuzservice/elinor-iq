@@ -86,9 +86,9 @@ export function CommissionManagePanel({
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <section className={`${CARD} flex flex-col gap-4 lg:col-span-2`}>
         <div>
-          <h2 className="m-0 text-[16px] font-bold text-ink">کارمندان فروشگاه و دسته‌بندی رگال‌های هر نفر</h2>
+          <h2 className="m-0 text-[16px] font-bold text-ink">کارمندان فروشگاه و دسته‌بندی‌های پیش‌فرض هر نفر</h2>
           <p className="m-0 mt-1 text-[12px] text-muted">
-            هر کارمند را به شعبه و دسته‌های رگال پیش‌فرضش وصل کنید (مدیریت دسته‌بندی رگال‌ها در صفحه «فروشگاه ← دسته‌بندی رگال‌ها» انجام می‌شود).
+            هر کارمند را به شعبه و دسته‌های رگال یا محصول پیش‌فرضش وصل کنید تا در ثبت عملکرد روزانه به‌صورت خودکار انتخاب شوند (مدیریت دسته‌ها در «فروشگاه ← دسته‌بندی رگال‌ها و محصولات»).
           </p>
         </div>
 
@@ -153,7 +153,7 @@ export function CommissionManagePanel({
           </div>
 
           <div>
-            <span className="mb-1.5 block text-[11.5px] font-semibold text-muted">دسته‌بندی رگال‌های کارمند</span>
+            <span className="mb-1.5 block text-[11.5px] font-semibold text-muted">دسته‌بندی رگال‌ها و محصولات پیش‌فرض کارمند</span>
             {lines.length ? (
               <div className="flex flex-wrap gap-1.5">
                 {lines.map((line) => {
@@ -172,12 +172,15 @@ export function CommissionManagePanel({
                     >
                       {on ? "✓ " : ""}
                       {line.name}
+                      {line.category_ids?.length ? (
+                        <span className="ms-1 rounded bg-surface/80 px-1 text-[10px] font-normal text-muted">محصول</span>
+                      ) : null}
                     </button>
                   );
                 })}
               </div>
             ) : (
-              <div className="text-[12px] text-muted">اول در «رگال‌ها ← دسته‌بندی رگال‌ها» حداقل یک دسته بسازید.</div>
+              <div className="text-[12px] text-muted">اول در «رگال‌ها ← دسته‌بندی رگال‌ها و محصولات» حداقل یک دسته بسازید.</div>
             )}
           </div>
 
@@ -210,14 +213,18 @@ export function CommissionManagePanel({
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1">
-                    {member.lines.map((line) => (
-                      <span
-                        key={line.id}
-                        className="rounded-full border border-accent/30 bg-accent/10 px-2.5 py-0.5 text-[11px] font-semibold text-accent"
-                      >
-                        {line.name}
-                      </span>
-                    ))}
+                    {member.lines.map((line) => {
+                      const hasProductCats = lines.find((l) => l.id === line.id)?.category_ids?.length;
+                      return (
+                        <span
+                          key={line.id}
+                          className="rounded-full border border-accent/30 bg-accent/10 px-2.5 py-0.5 text-[11px] font-semibold text-accent"
+                        >
+                          {line.name}
+                          {hasProductCats ? " (محصول)" : ""}
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
                 <div className="flex shrink-0 gap-1.5">
