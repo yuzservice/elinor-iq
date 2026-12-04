@@ -7,9 +7,14 @@ export const NAV_ITEMS = [
   { to: "/pulse", label: "پالس", key: "pulse" },
 ] as const;
 
+/** Sub-items of «فروش»: the dashboard itself and the invoice list (every branch plus the online channel). */
+export const SALES_SUB_ITEMS = [
+  { to: "/", label: "نمای کلی", key: "overview" },
+  { to: "/invoices", label: "فاکتورها", key: "invoices" },
+] as const;
+
 export const STORE_SUB_ITEMS = [
   { to: "/store", label: "چیدمان", key: "racks" },
-  { to: "/store/invoices", label: "فاکتورها", key: "invoices" },
   { to: "/store/commission", label: "پورسانت", key: "commission" },
 ] as const;
 
@@ -18,6 +23,8 @@ export const CONTENT_ROLE = "content";
 export const SALES_STAFF_ROLE = "sales_staff";
 export const STORE_STAFF_ROLE = "store_staff";
 const MANAGE_COMMISSION_ROLES = new Set(["super_admin", "admin", "manager"]);
+/** «فروش ← فاکتورها» — mirrors `INVOICE_ROLES` in `apps/accounts/permissions.py`. */
+const INVOICE_ROLES = new Set(["super_admin", "admin", "manager", "analyst", "staff", "sales_staff"]);
 
 type NavUser = {
   role: string;
@@ -28,16 +35,21 @@ type NavUser = {
   store_commission_manage?: boolean;
 } | null;
 
-/** Which «فروشگاه» sub-item a path belongs to (the invoices page is its own tab). */
-export function storeSubActive(key: string, pathname: string): boolean {
-  if (key === "commission") return pathname.startsWith("/store/commission");
-  if (key === "invoices") return pathname.startsWith("/store/invoices");
-  return pathname.startsWith("/store") && !pathname.startsWith("/store/commission") && !pathname.startsWith("/store/invoices");
+/** Which «فروش» sub-item a path belongs to. */
+export function salesSubActive(key: string, pathname: string): boolean {
+  if (key === "invoices") return pathname.startsWith("/invoices");
+  return pathname === "/";
 }
 
-/** «فروشگاه ← فاکتورها»: everyone who can open the store map except store-floor-only staff (the API blocks them too). */
-export function canViewStoreInvoices(user: NavUser): boolean {
-  return Boolean(user?.store_map) && user?.role !== STORE_STAFF_ROLE;
+/** Which «فروشگاه» sub-item a path belongs to. */
+export function storeSubActive(key: string, pathname: string): boolean {
+  if (key === "commission") return pathname.startsWith("/store/commission");
+  return pathname.startsWith("/store") && !pathname.startsWith("/store/commission");
+}
+
+/** «فروش ← فاکتورها»: the report roles; store-floor-only staff and agents stay out. */
+export function canViewInvoices(user: NavUser): boolean {
+  return INVOICE_ROLES.has(user?.role ?? "");
 }
 
 /** «فروشگاه ← پورسانت»: visible store roles except store-floor-only staff. */

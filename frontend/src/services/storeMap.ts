@@ -1,6 +1,5 @@
 import type {
   CommissionLineDef,
-  InvoicesResponse,
   CommissionRatesResponse,
   CommissionResponse,
   CommissionStaffDef,
@@ -33,8 +32,6 @@ const send = (path: string, method: string, doc: LayoutDoc, leaving = false) => 
 
 export const storeMapService = {
   layout: (branch: string, at?: string) => api<LayoutResponse>(queryPath("/store-map/layout/", { branch, at })),
-  invoices: (params: Record<string, string | number | undefined>) =>
-    api<InvoicesResponse>(queryPath("/store-map/invoices/", params)),
   history: (branch: string, date?: string) =>
     api<{ branch: string; results: HistoryRevision[] }>(queryPath("/store-map/history/", { branch, date })),
   saveHistorical: (

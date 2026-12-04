@@ -19,6 +19,8 @@ STORE_MAP_EDIT_ROLES = frozenset({User.ROLE_SUPER_ADMIN, User.ROLE_ADMIN, User.R
 STORE_MAP_VIEW_ROLES = STORE_MAP_EDIT_ROLES | {User.ROLE_ANALYST, User.ROLE_STAFF, User.ROLE_STORE_STAFF}
 STORE_COMMISSION_ROLES = STORE_MAP_VIEW_ROLES - {User.ROLE_STORE_STAFF}
 STORE_COMMISSION_MANAGE_ROLES = frozenset({User.ROLE_SUPER_ADMIN, User.ROLE_ADMIN, User.ROLE_MANAGER})
+# «فروش ← فاکتورها»: the same report audience as the store commission, never store-floor-only staff.
+INVOICE_ROLES = STORE_COMMISSION_ROLES
 
 
 def store_map_access(user):
@@ -40,3 +42,8 @@ def store_commission_access(user) -> bool:
 def store_commission_manage_access(user) -> bool:
     """Create/edit/delete commission lines & staff: managers only."""
     return bool(user and user.is_authenticated and user.role in STORE_COMMISSION_MANAGE_ROLES)
+
+
+def invoice_access(user) -> bool:
+    """«فروش ← فاکتورها»: every branch and the online channel, for the report roles."""
+    return bool(user and user.is_authenticated and user.role in INVOICE_ROLES)

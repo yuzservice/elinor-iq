@@ -9,7 +9,6 @@ urlpatterns = [
     path("slots/<int:slot_id>/", views.slot_product),
     path("racks/<int:rack_id>/", views.rack_meta),
     path("products/", views.products),
-    path("invoices/", views.invoices),
     path("commission/", views.commission),
     path("commission/rack-report/", views.commission_rack_report),
     path("commission/rack-lines/", views.commission_rack_lines),
