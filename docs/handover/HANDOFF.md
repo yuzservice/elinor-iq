@@ -125,13 +125,15 @@ Notes for the Product Architect / next task:
 - Commit and push to the approved remote only when explicitly authorized. Verify `git status` and ahead/behind counts; never assume work is backed up.
 - Never commit secrets, credentials, database dumps (`source/`, `backups/`) or customer records. `.env` is gitignored.
 
-## 6. Git and backup state (checked 2026-12-04)
+## 6. Git and backup state (checked 2026-12-05)
 
 - Remote `origin` → GitHub `yuzservice/elinor-iq`.
-- `production` = `66a0502` (merge of `feature/store-layout-rack-metadata`), pushed. Server: `54b0d89` (2026-12-02); gets
-  `66a0502` on the next `update.sh` (migrations `store_map.0006`–`0011`).
-- `main` = `1af88b0` (merge of the same feature), pushed.
-- `feature/store-layout-rack-metadata` = `3efd7dd`, in sync with `origin`, working tree clean (checked 2026-12-04).
+- `production` = `1de6105` (merge of `feature/store-layout-rack-metadata`), pushed; it carries the POS cashier
+  (`sales.0009_pos_cashier`), the invoices page and its move under «فروش». Server still runs the pre-cashier build until
+  the owner runs `update.sh`.
+- `main` = `f329a31` (merge of `production`), pushed.
+- `feature/store-layout-rack-metadata` = `5602b20`, in sync with `origin`; only `e2e/` and its `.env.example`/`.gitignore`
+  lines stay uncommitted (unrelated to the invoices work).
 - Still open, not merged: `fix/products-no-stock`, `docs/stock-discovery` (both pushed).
 - `feature/customers-overview` (local `d4cab16`) is on `production`.
 - `archive/rfm-club-2026-10-27` (= old `main` `4a69c5d`, pushed): RFM Stage 1, club menu, internal accounts with the
