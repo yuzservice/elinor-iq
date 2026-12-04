@@ -15,7 +15,7 @@ import {
   IconStore,
 } from "../components/Icons";
 import { useBranding } from "../lib/branding";
-import { STORE_SUB_ITEMS, canViewStoreCommission, staffRoleLabel, showsSettings, visibleNavItems } from "../lib/nav";
+import { STORE_SUB_ITEMS, canViewStoreCommission, canViewStoreInvoices, staffRoleLabel, showsSettings, storeSubActive, visibleNavItems } from "../lib/nav";
 
 const ICONS = {
   home: IconHome,
@@ -139,7 +139,6 @@ export function Sidebar() {
 
             if (isStoreGroup) {
               const inStore = pathname.startsWith("/store");
-              const inCommission = pathname.startsWith("/store/commission");
               return (
                 <div key={item.to} className="space-y-1">
                   <button
@@ -158,8 +157,8 @@ export function Sidebar() {
                   </button>
                   {storeOpen ? (
                     <div className="ms-4 ps-3 border-s border-line space-y-1">
-                      {STORE_SUB_ITEMS.map((sub) => {
-                        const active = sub.key === "commission" ? inCommission : inStore && !inCommission;
+                      {STORE_SUB_ITEMS.filter((sub) => sub.key !== "invoices" || canViewStoreInvoices(user)).map((sub) => {
+                        const active = storeSubActive(sub.key, pathname);
                         return (
                           <NavLink
                             key={sub.to}

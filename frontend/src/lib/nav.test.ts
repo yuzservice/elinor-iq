@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_ITEMS, PRODUCT_NAV_LABEL, STORE_SUB_ITEMS, canManageStoreCommission, canViewStoreCommission, showsSettings, visibleNavItems } from "./nav";
+import { NAV_ITEMS, PRODUCT_NAV_LABEL, STORE_SUB_ITEMS, canManageStoreCommission, canViewStoreCommission, canViewStoreInvoices, showsSettings, storeSubActive, visibleNavItems } from "./nav";
 
 describe("product scope and coverage", () => {
   it("renames products nav and removes inventory", () => {
@@ -50,11 +50,19 @@ describe("nav visibility", () => {
     expect(keys({ role: "admin", store_map: null })).not.toContain("store");
   });
 
-  it("exposes store submenu items («چیدمان» & «پورسانت») and hides commission from store staff", () => {
+  it("exposes store submenu items («چیدمان» & «فاکتورها» & «پورسانت») and hides commission from store staff", () => {
     expect(STORE_SUB_ITEMS.map((item) => [item.to, item.label])).toEqual([
       ["/store", "چیدمان"],
+      ["/store/invoices", "فاکتورها"],
       ["/store/commission", "پورسانت"],
     ]);
+    expect(canViewStoreInvoices({ role: "super_admin", store_map: "design" })).toBe(true);
+    expect(canViewStoreInvoices({ role: "store_staff", store_map: "view" })).toBe(false);
+    expect(canViewStoreInvoices({ role: "admin", store_map: null })).toBe(false);
+    expect(storeSubActive("racks", "/store/invoices")).toBe(false);
+    expect(storeSubActive("invoices", "/store/invoices")).toBe(true);
+    expect(storeSubActive("racks", "/store/categories")).toBe(true);
+    expect(storeSubActive("commission", "/store/commission")).toBe(true);
     expect(canViewStoreCommission({ role: "super_admin", store_map: "design" })).toBe(true);
     expect(canViewStoreCommission({ role: "sales_staff", store_map: "edit" })).toBe(true);
     expect(canViewStoreCommission({ role: "analyst", store_map: "view" })).toBe(true);

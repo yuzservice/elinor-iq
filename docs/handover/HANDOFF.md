@@ -166,6 +166,20 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-04 (part 8) — Store invoices page «فروشگاه ← فاکتورها»
+- **Why:** the owner had nowhere to look at branch POS invoices (with cashiers). Built deliberately light: one page of 20
+rows, `count()` for the pager, cashier options cached 10 minutes; nothing aggregates over the history on page load.
+- **Backend:** `apps/store_map/invoices.py` + `GET /api/store-map/invoices/` (`branch`, `from`, `to`, `cashier`, `type`,
+`q` = invoice number or tracking code, `page`, `per_page` ≤ 50; defaults to the last 7 days, SARI). `view` access via
+`store_map_access`; `store_staff` stays blocked by `accounts/middleware.py`. Rows carry the cashier, type, item count,
+tenders and status (`paid` is the sum of tender columns, never an order total).
+- **Frontend:** lazy `/store/invoices` (`pages/StoreInvoicesPage.tsx`), third submenu item «فاکتورها» (hidden for
+`store_staff`), table on desktop and cards on mobile, Jalali range + cashier + type + number filter and a pager.
+- **Timings (local, 197k POS rows):** 7 days 16 ms cold / 5 ms warm, 90 days 23 ms, page 3 16 ms, cashier options
+29 ms cold / 0 ms cached.
+- **Verification:** `tests/test_store_invoices.py` 5 passed; `tsc -b`, `npm run build` (968 ms) and `nav.test.ts`
+7 passed. Page not opened in a browser.
+
 ### 2026-12-04 (part 7) — POS invoice cashier (صندوقدار) stored on every POS sale
 - **Why:** the cashier commission (next step) counts invoices per cashier. Elinor keeps the cashier in
 `mini_orders.creatorable_id` (an `admins` row, role «صندوقدار»); the API also returns `creatorable.name`.

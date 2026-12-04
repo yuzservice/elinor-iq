@@ -9,6 +9,7 @@ export const NAV_ITEMS = [
 
 export const STORE_SUB_ITEMS = [
   { to: "/store", label: "چیدمان", key: "racks" },
+  { to: "/store/invoices", label: "فاکتورها", key: "invoices" },
   { to: "/store/commission", label: "پورسانت", key: "commission" },
 ] as const;
 
@@ -26,6 +27,18 @@ type NavUser = {
   store_commission?: boolean;
   store_commission_manage?: boolean;
 } | null;
+
+/** Which «فروشگاه» sub-item a path belongs to (the invoices page is its own tab). */
+export function storeSubActive(key: string, pathname: string): boolean {
+  if (key === "commission") return pathname.startsWith("/store/commission");
+  if (key === "invoices") return pathname.startsWith("/store/invoices");
+  return pathname.startsWith("/store") && !pathname.startsWith("/store/commission") && !pathname.startsWith("/store/invoices");
+}
+
+/** «فروشگاه ← فاکتورها»: everyone who can open the store map except store-floor-only staff (the API blocks them too). */
+export function canViewStoreInvoices(user: NavUser): boolean {
+  return Boolean(user?.store_map) && user?.role !== STORE_STAFF_ROLE;
+}
 
 /** «فروشگاه ← پورسانت»: visible store roles except store-floor-only staff. */
 export function canViewStoreCommission(user: NavUser): boolean {

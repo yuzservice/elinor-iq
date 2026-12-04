@@ -34,6 +34,7 @@ from .layout import (
     save_layout,
     set_slot_products,
 )
+from .invoices import DEFAULT_PER_PAGE, INVOICE_TYPES, cashier_options, invoices_payload, parse_day
 from .models import Rack, StoreCommissionLine, StoreLayout
 from .rack_commission import (
     list_rack_lines,
@@ -61,6 +62,13 @@ def _branch(request):
     branch = request.query_params.get("branch") or (request.data.get("branch") if request.method in ("PUT", "POST") else None) or SalesLine.SARI
     stores = [line for line in visible_sales_lines() if line != SalesLine.ONLINE]
     return branch if branch in stores else None
+
+
+def _int_param(raw, default):
+    try:
+        return max(1, int(raw))
+    except (TypeError, ValueError):
+        return default
 
 
 def _parse_at(raw, *, default_end_of_day=True):
@@ -226,6 +234,37 @@ def products(request):
         "pages": page.paginator.num_pages,
         "count": page.paginator.count,
     })
+
+
+@api_view(["GET"])
+def invoices(request):
+    """«فروشگاه ← فاکتورها»: one light page of branch POS invoices (default: the last 7 days)."""
+    if not _allowed(request, "view"):
+        return DENIED
+    branch = _branch(request)
+    if branch is None:
+        return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    invoice_type = (request.query_params.get("type") or "").strip() or None
+    if invoice_type and invoice_type not in INVOICE_TYPES:
+        return Response({"detail": "نوع فاکتور نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    cashier_raw = (request.query_params.get("cashier") or "").strip()
+    if cashier_raw and not cashier_raw.isdigit():
+        return Response({"detail": "صندوقدار نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        payload = invoices_payload(
+            branch,
+            from_day=parse_day(request.query_params.get("from")),
+            to_day=parse_day(request.query_params.get("to")),
+            cashier_id=int(cashier_raw) if cashier_raw else None,
+            invoice_type=invoice_type,
+            search=request.query_params.get("q"),
+            page=_int_param(request.query_params.get("page"), 1),
+            per_page=_int_param(request.query_params.get("per_page"), DEFAULT_PER_PAGE),
+        )
+    except ValueError as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    payload["cashiers"] = cashier_options(branch)
+    return Response(payload)
 
 
 @api_view(["GET"])
