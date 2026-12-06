@@ -32,8 +32,9 @@ Read-only ingestion from the Elinor API and historical MariaDB dumps into Postgr
 | System & Operations | `apps/system` | `pages/SettingsPage.tsx` |
 | Data Sync / Integrations | `apps/integrations/elinor` | Settings sync panel |
 
-**Retired: Smart Direct** (commit `3bc0a48`). `backend/apps/smart_direct/` keeps only `models.py` and `migrations/` for the
-existing tables; it is not installed or routed. Do not re-add it or build on it. `docs/SMART_DIRECT_INSTAGRAM.md` is historical.
+**Removed: Smart Direct** (retired in commit `3bc0a48`, code deleted 2026-12-06 with owner approval). `backend/apps/smart_direct/`
+no longer exists; some old PostgreSQL dumps still carry `smart_direct_*` tables that no app manages. Do not re-add it or build on
+it. `docs/SMART_DIRECT_INSTAGRAM.md` is historical only.
 
 ## Documentation entry points (open only what the task needs)
 - `docs/00-HOME.md`: index.

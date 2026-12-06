@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 import { useTheme } from "../theme/ThemeProvider";
 import type { ThemePreference } from "../lib/theme";
+import { FONT_FAMILY_OPTIONS, FONT_WEIGHT_OPTIONS } from "../lib/typography";
 
 export function Button({
   children,
@@ -246,6 +247,55 @@ export function ThemeSwitch() {
           {option.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+export function TypographySwitch() {
+  const { fontFamily, setFontFamily, fontWeight, setFontWeight } = useTheme();
+  return (
+    <div className="space-y-3" data-testid="typography-switch">
+      <div className="space-y-1.5">
+        <span className="text-[11px] text-faint">فونت</span>
+        <div className="inline-flex rounded-full border border-line bg-elevated p-1">
+          {FONT_FAMILY_OPTIONS.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              onClick={() => setFontFamily(option.key)}
+              className={`rounded-full px-3 py-1.5 text-[11px] transition-colors ${
+                fontFamily === option.key ? "bg-accent text-on-accent" : "text-muted hover:text-ink"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <span className="text-[11px] text-faint">وزن متن</span>
+        <div className="inline-flex rounded-full border border-line bg-elevated p-1">
+          {FONT_WEIGHT_OPTIONS.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              onClick={() => setFontWeight(option.key)}
+              className={`rounded-full px-3 py-1.5 text-[11px] transition-colors ${
+                fontWeight === option.key ? "bg-accent text-on-accent" : "text-muted hover:text-ink"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="rounded-2xl border border-line bg-elevated px-3 py-2.5 leading-7">
+        <span className="text-[13px] font-bold text-ink">الینور، هوش فروشگاه</span>
+        <span className="mx-1.5 text-faint">|</span>
+        <span className="text-[12px] text-muted">
+          گزارش روز ۱۲ آذر، فروش ۱۲٬۴۵۰٬۰۰۰ تومان و ۳۲۸ مشتری
+        </span>
+      </p>
     </div>
   );
 }

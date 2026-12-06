@@ -301,13 +301,15 @@ This registry catalogs the core architectural modules of ELINOR IQ V2. Each entr
 
 ---
 
-## 8. Smart Direct (`apps.smart_direct`) — RETIRED
+## 8. Smart Direct (`apps.smart_direct`) — REMOVED
 
-- **Status:** Retired in commit 3bc0a48. Not in `INSTALLED_APPS`, not routed, no frontend page.
-- **What remains:** `backend/apps/smart_direct/models.py` and `migrations/`, kept only so the existing `smart_direct_*` tables
-  (`smart_direct_sessions`, `smart_direct_events`, `smart_direct_temporary_contexts`, `smart_direct_processed_events`,
-  `smart_direct_runtime_state`) stay described. Do not re-add or build on this module.
-- **Historical documentation:** [[SMART_DIRECT_INSTAGRAM]] describes the former webhook, session and reply design.
+- **Status:** Retired in commit 3bc0a48 (not in `INSTALLED_APPS`, not routed, no frontend page); the whole app, including
+  `models.py` and `migrations/`, was deleted on 2026-12-06 with owner approval.
+- **Database:** `smart_direct_sessions`, `smart_direct_events`, `smart_direct_temporary_contexts`,
+  `smart_direct_processed_events` and `smart_direct_runtime_state` may still exist in restored dumps. No code touches them;
+  dropping them needs explicit owner approval.
+- **Historical documentation:** [[SMART_DIRECT_INSTAGRAM]] describes the former webhook, session and reply design. Do not
+  re-add or build on this module.
 
 ---
 

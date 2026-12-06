@@ -127,6 +127,40 @@ body,
   min-height: 100%;
 }
 
+/* Typography preference (Settings → ظاهر). `data-font` picks the family,
+   `data-font-weight` shifts the whole weight scale one step lighter/heavier. */
+:root {
+  --app-font: "Vazirmatn";
+  --fw-body: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-extrabold: 800;
+  --fw-black: 900;
+}
+
+html[data-font="yekan"] {
+  --app-font: "Yekan Bakh";
+}
+
+html[data-font-weight="light"] {
+  --fw-body: 300;
+  --fw-medium: 400;
+  --fw-semibold: 500;
+  --fw-bold: 600;
+  --fw-extrabold: 700;
+  --fw-black: 800;
+}
+
+html[data-font-weight="heavy"] {
+  --fw-body: 500;
+  --fw-medium: 600;
+  --fw-semibold: 700;
+  --fw-bold: 800;
+  --fw-extrabold: 900;
+  --fw-black: 900;
+}
+
 body {
   margin: 0;
   background-color: var(--bg);
@@ -135,10 +169,37 @@ body {
     radial-gradient(900px 500px at 15% 105%, var(--glow-2), transparent 55%),
     radial-gradient(700px 450px at 50% 45%, var(--glow-3), transparent 65%);
   color: var(--text);
-  font-family: Vazirmatn, ui-sans-serif, system-ui, sans-serif;
-  font-feature-settings: "ss01", "ss02";
+  font-family: var(--app-font), ui-sans-serif, system-ui, sans-serif;
+  font-weight: var(--fw-body);
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), color 0.3s ease;
+}
+
+html[data-font="vazirmatn"] body,
+html:not([data-font]) body {
+  font-feature-settings: "ss01", "ss02";
+}
+
+/* Weight scale from the typography preference; higher specificity than Tailwind's
+   single-class utilities so the preference wins at every text size. */
+html body .font-medium {
+  font-weight: var(--fw-medium);
+}
+
+html body .font-semibold {
+  font-weight: var(--fw-semibold);
+}
+
+html body .font-bold {
+  font-weight: var(--fw-bold);
+}
+
+html body .font-extrabold {
+  font-weight: var(--fw-extrabold);
+}
+
+html body .font-black {
+  font-weight: var(--fw-black);
 }
 
 * {
