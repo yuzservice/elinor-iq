@@ -1,17 +1,74 @@
 """Store map: role matrix, versioned atomic saves (409 on conflict), slot history that survives rack deletion.
 Racks are instances of templates (see test_store_map_templates.py for the template rules)."""
 
+from datetime import datetime
+
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.products.models import Color, Product, ProductMetrics, Variant
+from apps.sales.models import PosSale, PosSaleItem
 from apps.store_map import templates as templates_module
-from apps.store_map.models import Rack, RackSlot, SlotProduct, SlotProductHistory, StoreLayout
+from apps.store_map.layout import TEHRAN
+from apps.store_map.models import Rack, RackSlot, SlotProduct, SlotProductHistory, StoreLayout, StoreUpcomingProduct
 
 User = get_user_model()
 URL = "/api/store-map/layout/"
 TEMPLATES = "/api/store-map/templates/"
+
+
+def test_upcoming_requires_confirmation_and_only_removes_from_placed_branch(designer, saved, product):
+    endpoint = "/api/store-map/upcoming/"
+    slot = f"/api/store-map/slots/{saved['slot']}/"
+    StoreUpcomingProduct.objects.create(branch="GORGAN", product=product)
+    assert designer.post(endpoint, {"product_id": product.id}, format="json").status_code == 200
+    change = {"action": "add", "product_id": product.id}
+    assert designer.patch(slot, change, format="json").status_code == 400
+    assert not SlotProduct.objects.filter(product=product).exists()
+    assert designer.patch(slot, {**change, "confirmed_upcoming_id": product.id}, format="json").status_code == 200
+    assert list(StoreUpcomingProduct.objects.filter(product=product).values_list("branch", flat=True)) == ["GORGAN"]
+    assert designer.get(endpoint).data["results"] == []
+
+
+def test_remove_upcoming_only_changes_the_selected_branch(designer, saved, product):
+    StoreUpcomingProduct.objects.create(branch="SARI", product=product)
+    StoreUpcomingProduct.objects.create(branch="GORGAN", product=product)
+    endpoint = f"/api/store-map/upcoming/{product.id}/?branch=SARI"
+    assert designer.delete(endpoint).status_code == 204
+    assert designer.delete(endpoint).status_code == 204
+    assert list(StoreUpcomingProduct.objects.filter(product=product).values_list("branch", flat=True)) == ["GORGAN"]
+    assert not SlotProduct.objects.filter(product=product).exists()
+
+
+def test_layout_sales_counts_only_the_branch_and_qualifying_sold_units(designer, saved, product):
+    slot = f"/api/store-map/slots/{saved['slot']}/"
+    assert designer.patch(slot, {"action": "add", "product_id": product.id}, format="json").status_code == 200
+    for index, (branch, kind, cancelled) in enumerate([
+        ("SARI", "sell", False), ("GORGAN", "sell", False), ("SARI", "sell", True), ("SARI", "refund", False),
+    ], 1):
+        sale = PosSale.objects.create(source_id=index, store_source_id=3, sales_line=branch, type=kind,
+                                      is_cancelled=cancelled, created_at=timezone.now())
+        PosSaleItem.objects.create(source_id=index, pos_sale=sale, product=product, type=kind, quantity=2)
+    report = designer.get("/api/store-map/layout/product-sales/")
+    assert report.status_code == 200
+    assert report.data == {"complete": False, "units": {product.id: 2}, "revenue": {product.id: 0}}
+
+
+def test_layout_sales_range_includes_both_tehran_dates(designer, saved, product):
+    slot = f"/api/store-map/slots/{saved['slot']}/"
+    assert designer.patch(slot, {"action": "add", "product_id": product.id}, format="json").status_code == 200
+    for index, (day, hour) in enumerate([(7, 23), (8, 0), (9, 23), (10, 0)], 1):
+        sale = PosSale.objects.create(source_id=index, store_source_id=3, sales_line="SARI", type="sell",
+                                      created_at=datetime(2025, 6, day, hour, tzinfo=TEHRAN))
+        PosSaleItem.objects.create(source_id=index, pos_sale=sale, product=product, type="sell", quantity=index, amount=1000)
+    endpoint = "/api/store-map/layout/product-sales/"
+    report = designer.get(endpoint, {"from": "2025-06-08", "to": "2025-06-09"})
+    assert report.status_code == 200
+    assert report.data["units"] == {product.id: 5}
+    assert report.data["revenue"] == {product.id: 5000}
+    assert designer.get(endpoint, {"from": "2025-06-09", "to": "2025-06-08"}).status_code == 400
 
 
 def _client(role, name=""):

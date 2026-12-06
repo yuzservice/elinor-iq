@@ -168,6 +168,29 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-05 — Rack sales report card (UI/UX)
+- The planning panel is now a collapsible report body inside the live map card. Its controls (Jalali sales range, collapse) sit in the
+  map toolbar, and the map's search box filters both tables. The body pairs «فروش کالاهای رگال‌شده» (product, units, amount) with a
+  «کالاهای به‌زودی» table (رگال کردن / حذف, add search). Range presets, the sort select, the tabs, the rack/bar columns, the header
+  stat chips and the map page heading/subtitle were removed on request.
+- Local demo data for review: 5 racks / 16 racked products on the SARI layout, branch POS sales and complete `PosDaySync` rows.
+- `GET /api/store-map/layout/product-sales/` also returns `revenue` per product (`amount × quantity`, the sales-summary
+  expression). A missing row in an incomplete window stays «—».
+- Verification: `tsc -b`; backend `tests/test_store_map.py` not run (Docker not available in this session).
+
+### 2026-12-05 — Live layout planning panel
+- Collapsible planning panel above the live map: POS units, a Jalali date range or rolling 24 hours, sorting, and rack highlighting.
+- Sales appear in compact multi-column rows. Choosing a row highlights the matching racks.
+- Trimmed map controls outside the designer and grouped planning filters beside their tabs. Upcoming entries can be removed manually after confirmation.
+- Branch-specific upcoming list and confirmed placement with transactional removal. Apply additive migration `store_map.0013` locally.
+
+### 2026-12-05 — Rack product picker
+- Local rack dialog redesign: on-demand search, explicit per-product replacement, and the map's selected date in the dialog.
+- Slot selection happens on the rack drawing. The selected slot's product panel fills the width below it.
+- The drawing now opens search directly from a product code or empty slot. Enter accepts an exact code or explicit result, and Escape cancels.
+- The rack dialog now has add, replace, and remove actions above the drawing with a short keyboard hint.
+- Uses the existing slot queue for live and historical saves. Local browser verification pending.
+
 ### 2026-12-05 (part 12) — Cashier commission: no coefficient field, the counted invoices are the commission
 - **Why (owner):** «قرار بود فرم ضریب عددی صندوقدار از فرانت حذف شه … تعداد فاکتور مشخصه». The numeric coefficient input was the
   wrong shape: the system already measures the invoices, so nothing should be typed.

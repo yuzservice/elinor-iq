@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
-import { JalaliDateField } from "../components/JalaliDatePicker";
+import { JalaliDateField, JalaliRangeField } from "../components/JalaliDatePicker";
 import { formatJalali, toEnDigits, toFaDigits, todayIso } from "../lib/dates";
 import { StoreSubNav } from "../features/store/StoreSubNav";
 import { storeMapService, type SlotUpdate } from "../services/storeMap";
@@ -12,6 +12,7 @@ import { Board, doorEdge, type RackTool } from "../features/store/Board";
 import { HistoryPanel } from "../features/store/HistoryPanel";
 import { RackCategoriesPanel } from "../features/store/RackCategoriesPanel";
 import { RackDialog } from "../features/store/RackDialog";
+import { LayoutPlanningPanel } from "../features/store/LayoutPlanningPanel";
 import { TemplateMini, TemplatesPanel, templateMeta } from "../features/store/TemplatesPanel";
 import {
   STORE_MAX, STORE_MIN, ZOOM, applyCreated, applyTemplateResult, byId, clampRack, copyRack, findRacks, fitZoom, fromServer, newRack, nextRotation, overlapping,
@@ -86,6 +87,10 @@ export function StorePage() {
   const [portrait, setPortrait] = useState(isPortraitView);
   const [portraitHintDismissed, setPortraitHintDismissed] = useState(false);
   const [open, setOpen] = useState<{ key: string; elKey?: string | null } | null>(null);
+  const [upcoming, setUpcoming] = useState<MapProduct[]>([]);
+  const [upcomingError, setUpcomingError] = useState("");
+  const [plannedProduct, setPlannedProduct] = useState<MapProduct | null>(null);
+  const [planningHits, setPlanningHits] = useState<string[]>([]);
   const slotQueueRef = useRef(new Map<number, Promise<void>>());
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -97,6 +102,10 @@ export function StorePage() {
   const [historyDate, setHistoryDate] = useState("");
   const [historyTime, setHistoryTime] = useState("09:00");
   const [previewAt, setPreviewAt] = useState<string | null>(null);
+  const planningEnabled = view === "map" && (access === "edit" || access === "design") && !historyDate && !previewAt;
+  const [reportRange, setReportRange] = useState({ from: "", to: "" });
+  const [reportError, setReportError] = useState("");
+  const [reportOpen, setReportOpen] = useState(true);
   const [revisions, setRevisions] = useState<HistoryRevision[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [slotSaveStatus, setSlotSaveStatus] = useState<{ status: SaveStatus; message?: string }>({ status: "idle" });
@@ -460,6 +469,7 @@ export function StorePage() {
         }
       } else if ("product_ids" in update) {
         const map = new Map(beforeItems.map((p) => [p.id, p]));
+        if (optimisticProduct) map.set(optimisticProduct.id, optimisticProduct);
         nextItems = update.product_ids.map((id) => map.get(id)).filter((p): p is MapProduct => !!p);
       } else {
         nextItems = update.product_id === null ? [] : optimisticProduct ? [optimisticProduct] : beforeItems;
@@ -498,6 +508,12 @@ export function StorePage() {
       try {
         const saved = await storeMapService.updateSlot(slotId, update);
         putSlot(saved);
+        const placedId = update.confirmed_upcoming_id;
+        if (placedId !== undefined) {
+          setUpcoming((items) => items.filter((product) => product.id !== placedId));
+          setPlannedProduct((previous) => previous?.id === placedId ? null : previous);
+          setMessage({ text: "کالا روی رگال ثبت شد و از فهرست به‌زودی خارج شد.", bad: false });
+        }
       } catch (err) {
         putSlot({ products: beforeItems, product: beforeItems[0] ?? null });
         setSlotSaveStatus({ status: "error", message: (err as Error).message });
@@ -514,7 +530,36 @@ export function StorePage() {
   }, [apply, historyDate, historyOpen, historyTime, loadHistory, previewAt, slotSerial]);
 
   const templates = useMemo(() => byId(layout?.templates ?? []), [layout?.templates]);
-  const hits = useMemo(() => (layout && view === "map" ? findRacks(layout.racks, find) : null), [layout, find, view]);
+  useEffect(() => {
+    if (!planningEnabled) {
+      setPlannedProduct(null);
+      setPlanningHits([]);
+      return;
+    }
+    let active = true;
+    setUpcomingError("");
+    storeMapService.upcoming(BRANCH)
+      .then(({ results }) => { if (active) setUpcoming(results); })
+      .catch((error: Error) => { if (active) setUpcomingError(error.message); });
+    return () => { active = false; };
+  }, [planningEnabled]);
+  const upcomingIds = useMemo(() => new Set(upcoming.map((product) => product.id)), [upcoming]);
+  const hits = useMemo(() => {
+    if (planningEnabled && !find.trim() && planningHits.length) return new Set(planningHits);
+    return layout && view === "map" ? findRacks(layout.racks, find) : null;
+  }, [layout, find, view, planningEnabled, planningHits]);
+  const reportPanel = planningEnabled && layout ? (
+    <LayoutPlanningPanel branch={BRANCH} racks={layout.racks} upcoming={upcoming} selected={plannedProduct}
+      upcomingError={upcomingError} onChoose={setPlannedProduct}
+      onAdd={async (product) => { setUpcoming((await storeMapService.addUpcoming(BRANCH, product.id)).results); }}
+      onRemove={async (product) => {
+        await storeMapService.removeUpcoming(BRANCH, product.id);
+        setUpcoming((items) => items.filter((item) => item.id !== product.id));
+        setPlannedProduct((previous) => previous?.id === product.id ? null : previous);
+      }}
+      onLocate={(keys) => { setFind(""); setHitIndex(0); setPlanningHits(keys); }}
+      range={reportRange} rangeError={reportError} filter={find} />
+  ) : null;
   const hitList = useMemo(() => (hits ? [...hits] : []), [hits]);
   const focusKey = hitList.length ? hitList[hitIndex % hitList.length] : null;
   const overlap = useMemo(() => (layout && view === "design" ? overlapping(layout.racks, templates) : new Set<string>()), [layout, view, templates]);
@@ -589,8 +634,8 @@ export function StorePage() {
     design: [`طراحی نقشه فروشگاه ${BRANCH_LABEL}`, "رگال‌ها را از قالب‌ها روی نقشه بچینید. شکل هر رگال در «قالب رگال‌ها» ساخته می‌شود."],
     templates: ["قالب رگال‌ها", "هر قالب یک بار ساخته می‌شود و هر چند بار روی نقشه می‌نشیند؛ تغییر قالب روی همه‌ی رگال‌های آن اعمال می‌شود."],
   }[view];
-  const summary = !layout ? "" : view === "templates" ? `${toFaDigits(layout.templates.length)} قالب`
-    : `${toFaDigits(layout.racks.length)} رگال · ${toFaDigits(all[1])} از ${toFaDigits(all[0])} جایگاه کالا دارد${view === "design" && overlap.size ? ` · ${toFaDigits(overlap.size)} رگال روی هم` : ""}`;
+  const summary = !layout || view === "map" ? "" : view === "templates" ? `${toFaDigits(layout.templates.length)} قالب`
+    : `${toFaDigits(layout.racks.length)} رگال · ${toFaDigits(all[1])} از ${toFaDigits(all[0])} جایگاه کالا دارد${overlap.size ? ` · ${toFaDigits(overlap.size)} رگال روی هم` : ""}`;
   const selectedTemplate = Number(params.get("t")) || null;
 
   return (
@@ -617,14 +662,6 @@ export function StorePage() {
               </span>
             ) : null}
             <span className="flex-1" />
-            <button type="button" aria-pressed={codesOn} onClick={() => setCodesOn(!codesOn)}
-              className={`min-h-8 cursor-pointer rounded-[10px] border px-2.5 text-xs ${codesOn ? "border-accent/50 bg-accent/15 text-ink" : "border-line bg-transparent text-muted"}`}>
-              کدها
-            </button>
-            <button type="button" onClick={fitToScreen} title="جا شدن کل نقشه در صفحه"
-              className="min-h-8 cursor-pointer rounded-[10px] border border-line bg-transparent px-2.5 text-xs text-muted hover:text-ink">
-              کل نقشه
-            </button>
             <button type="button" aria-label="کوچک‌نمایی" onClick={() => setZoom(Math.max(ZOOM.min, zoom - ZOOM.step))}
               className="h-8 w-8 cursor-pointer rounded-lg border border-line bg-transparent p-0 text-sm text-muted hover:text-ink">−</button>
             <button type="button" aria-label="بزرگ‌نمایی" onClick={() => setZoom(Math.min(ZOOM.max, zoom + ZOOM.step))}
@@ -643,7 +680,7 @@ export function StorePage() {
               </div>
             </div>
           ) : null}
-          <Board layout={layout} templates={templates} zoom={zoom} codesOn={codesOn} hits={hits} focusKey={focusKey}
+          <Board layout={layout} templates={templates} zoom={zoom} codesOn hits={hits} focusKey={focusKey}
             fullHeight viewportRef={boardViewportRef} onZoomChange={setZoom} onOpen={(key, elKey) => setOpen({ key, elKey })} />
         </div>
       ) : null}
@@ -651,10 +688,12 @@ export function StorePage() {
       <StoreSubNav />
       <Tabs design={access === "design"} edit={access !== "view"} />
       <div className="flex flex-wrap items-end justify-between gap-2.5">
-        <div className="flex flex-col gap-1">
-          <h1 className="m-0 text-2xl font-extrabold text-ink">{titles[0]}</h1>
-          <span className="text-[12.5px] text-muted">{titles[1]}</span>
-        </div>
+        {view === "map" ? null : (
+          <div className="flex flex-col gap-1">
+            <h1 className="m-0 text-2xl font-extrabold text-ink">{titles[0]}</h1>
+            <span className="text-[12.5px] text-muted">{titles[1]}</span>
+          </div>
+        )}
         <span className="flex items-center gap-2 text-[12.5px] text-muted">
           {view === "templates" ? <SaveState status={templateStatus} onRetry={() => void saversRef.current?.templates.flush()} /> : null}
           {summary}
@@ -688,6 +727,7 @@ export function StorePage() {
       ) : null}
 
       {layout && view !== "templates" && view !== "categories" && !isImmersive ? (
+        <>
         <section aria-label="نقشه کف" className="flex flex-col gap-2.5 rounded-[18px] border border-line bg-surface px-4 py-3.5 max-sm:px-2.5">
           <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-elevated px-2.5 py-2">
             {view === "design" ? (
@@ -715,9 +755,9 @@ export function StorePage() {
               </>
             ) : (
               <>
-                <input type="search" value={find} onChange={(e) => { setFind(e.target.value); setHitIndex(0); }} placeholder="این کالا کجاست؟ نام یا کد، مثلاً ۷۵۵۶" aria-label="پیدا کردن کالا روی نقشه"
-                  className="min-h-9 max-w-[320px] flex-[1_1_220px] rounded-[10px] border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent" />
-                {hits ? (
+                <input type="search" value={find} onChange={(e) => { setFind(e.target.value); setHitIndex(0); }} placeholder="جستجو روی نقشه · نام یا کد" aria-label="پیدا کردن کالا روی نقشه"
+                  className="min-h-8 max-w-[340px] flex-[1_1_200px] rounded-[10px] border border-line bg-surface px-3 text-xs text-ink outline-none focus:border-accent" />
+                {hits && find.trim() ? (
                   <span className="flex items-center gap-1.5 text-xs text-muted">
                     <span>{hits.size ? `${toFaDigits(hits.size)} رگال پیدا شد` : "روی هیچ رگالی نیست"}</span>
                     {hitList.length > 1 ? (
@@ -727,6 +767,24 @@ export function StorePage() {
                 ) : null}
               </>
             )}
+            {planningEnabled ? (
+              <>
+                <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-line lg:block" />
+                <JalaliRangeField from={reportRange.from} to={reportRange.to} compact label="بازه فروش"
+                  displayValue={reportRange.from ? undefined : "۲۴ ساعت اخیر"}
+                  onChange={(next) => {
+                    if (!next.from || !next.to || next.from > next.to || next.to > todayIso()) {
+                      setReportError("بازهٔ فروش باید معتبر باشد و به تاریخ آینده نرسد.");
+                      return;
+                    }
+                    setReportError("");
+                    setReportRange(next);
+                  }} />
+                <button type="button" aria-expanded={reportOpen} onClick={() => setReportOpen(!reportOpen)} className={GHOST}>
+                  {reportOpen ? "جمع کردن گزارش" : "باز کردن گزارش"}
+                </button>
+              </>
+            ) : null}
             <span className="flex-1" />
             {view === "map" ? (
               <>
@@ -764,15 +822,22 @@ export function StorePage() {
                 >
                   تاریخچه نسخه‌ها
                 </button>
-                <button type="button" onClick={enterLandscapeFullscreen} className={`${GHOST} !border-accent/40 !text-ink`}>تمام‌صفحه افقی</button>
+                <button type="button" onClick={enterLandscapeFullscreen} className={GHOST}>تمام‌صفحه</button>
               </>
             ) : null}
-            <button type="button" aria-pressed={codesOn} onClick={() => setCodesOn(!codesOn)} className={`${GHOST} ${codesOn ? "!border-accent/50 bg-accent/15 !text-ink" : ""}`}>کد کالا روی رگال</button>
-            <button type="button" onClick={fitToScreen} className={GHOST}>کل نقشه</button>
-            <span className="text-xs text-muted">{meters(layout.width_cm)} × {meters(layout.height_cm)} متر</span>
-            <button type="button" aria-label="کوچک‌نمایی" onClick={() => setZoom(Math.max(ZOOM.min, zoom - ZOOM.step))} className="h-[30px] w-[30px] cursor-pointer rounded-lg border border-line bg-transparent p-0 text-sm text-muted hover:text-ink">−</button>
-            <button type="button" aria-label="بزرگ‌نمایی" onClick={() => setZoom(Math.min(ZOOM.max, zoom + ZOOM.step))} className="h-[30px] w-[30px] cursor-pointer rounded-lg border border-line bg-transparent p-0 text-sm text-muted hover:text-ink">+</button>
+            {view === "design" ? (
+              <>
+                <button type="button" aria-pressed={codesOn} onClick={() => setCodesOn(!codesOn)} className={GHOST}>کد کالا روی رگال</button>
+                <button type="button" onClick={fitToScreen} className={GHOST}>کل نقشه</button>
+                <span className="text-xs text-muted">{meters(layout.width_cm)} × {meters(layout.height_cm)} متر</span>
+              </>
+            ) : null}
+            <div role="group" aria-label="بزرگ‌نمایی نقشه" className="flex overflow-hidden rounded-lg border border-line">
+              <button type="button" aria-label="کوچک‌نمایی" onClick={() => setZoom(Math.max(ZOOM.min, zoom - ZOOM.step))} className="h-[30px] w-[30px] cursor-pointer border-0 border-e border-line bg-transparent p-0 text-sm text-muted hover:bg-hover">−</button>
+              <button type="button" aria-label="بزرگ‌نمایی" onClick={() => setZoom(Math.min(ZOOM.max, zoom + ZOOM.step))} className="h-[30px] w-[30px] cursor-pointer border-0 bg-transparent p-0 text-sm text-muted hover:bg-hover">+</button>
+            </div>
           </div>
+          {planningEnabled && reportOpen ? reportPanel : null}
           {view === "map" && (historyDate || previewAt) ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-ink">
               <span>
@@ -797,7 +862,7 @@ export function StorePage() {
           ) : null}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
             <div className="min-w-0 flex-1">
-              <Board layout={layout} templates={templates} zoom={zoom} codesOn={codesOn} hits={hits} focusKey={focusKey}
+              <Board layout={layout} templates={templates} zoom={zoom} codesOn={view === "map" || codesOn} hits={hits} focusKey={focusKey}
                 viewportRef={boardViewportRef} onZoomChange={setZoom} onOpen={(key, elKey) => setOpen({ key, elKey })}
                 design={view === "design" ? { selected, overlap, onSelect: setSelected, onChange: change, onTool: tool } : undefined} />
             </div>
@@ -818,13 +883,18 @@ export function StorePage() {
           </span>
           {view === "design" && !layout.racks.length ? <span className="text-[12.5px] text-muted">نقشه خالی است؛ با «+ رگال» اولین رگال را از یک قالب بگذارید.</span> : null}
         </section>
+        </>
       ) : null}
 
       {openRack && openTemplate ? (
         <RackDialog
+          key={openRack.key}
           rack={openRack}
           template={openTemplate}
           readOnly={access === "view" || Boolean(previewAt)}
+          plannedProduct={planningEnabled ? plannedProduct : null}
+          upcomingIds={planningEnabled ? upcomingIds : undefined}
+          layoutDateLabel={previewAt || historyDate ? formatJalali(previewAt || historyDate, "long") : "نمای زنده (امروز)"}
           initialElementKey={open?.elKey}
           commissionLines={commissionLines}
           slotSaveStatus={slotSaveStatus}

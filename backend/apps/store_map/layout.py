@@ -11,7 +11,7 @@ from apps.products.models import Color, Product, ProductMetrics, Variant
 
 from .codes import display_title, short_code
 from .errors import Blocked, Conflict, Invalid  # noqa: F401 (re-exported for the views)
-from .models import Rack, RackSlot, RackTemplate, SlotProduct, SlotProductHistory, StoreLayout
+from .models import Rack, RackSlot, RackTemplate, SlotProduct, SlotProductHistory, StoreLayout, StoreUpcomingProduct
 from .templates import ROTATIONS, create_slots, live_parts, remove_slots, template_footprint, template_payload
 
 STORE_LIMITS = {"width_cm": (400, 6000), "height_cm": (400, 6000)}
@@ -394,9 +394,13 @@ def save_layout(branch, data, user):
 MAX_SLOT_PRODUCTS = 15
 
 
-def set_slot_products(slot_id, user, *, action=None, product_id=None, product_ids=None):
+def set_slot_products(slot_id, user, *, action=None, product_id=None, product_ids=None, confirmed_upcoming_id=None):
     """Add, remove or replace products on a live slot; every change writes history row(s)."""
     with transaction.atomic():
+        layout_id = RackSlot.objects.filter(id=slot_id).values_list("rack__layout_id", flat=True).first()
+        layout = StoreLayout.objects.select_for_update().filter(id=layout_id).first()
+        if layout is None:
+            return None
         slot = RackSlot.objects.select_for_update().filter(id=slot_id, deleted_at__isnull=True, rack__deleted_at__isnull=True).first()
         if slot is None:
             return None
@@ -416,6 +420,10 @@ def set_slot_products(slot_id, user, *, action=None, product_id=None, product_id
                 raise Invalid(f"در هر جایگاه حداکثر {MAX_SLOT_PRODUCTS} کالا قرار می‌گیرد.")
         else:
             target_ids = [] if product_id is None else [product_id]
+
+        upcoming = StoreUpcomingProduct.objects.filter(branch=layout.branch, product_id__in=set(target_ids) - set(old_ids))
+        if upcoming.exclude(product_id=confirmed_upcoming_id).exists():
+            raise Invalid("رگال کردن کالای به‌زودی نیاز به تأیید خروج از فهرست دارد.")
 
         if target_ids != old_ids:
             if len(old_ids) == 1 and len(target_ids) == 1:
@@ -441,6 +449,7 @@ def set_slot_products(slot_id, user, *, action=None, product_id=None, product_id
                         row.position = pos
                         row.save(update_fields=["position"])
 
+        upcoming.delete()
         cards = product_cards(target_ids)
     return slot_payload(slot, [cards[pid] for pid in target_ids if pid in cards])
 
