@@ -19,6 +19,21 @@ Prototype: `docs/design/store-map-prototype.html`. Decision: [[0011-store-map]].
 - `sales_agent` is now labelled «کارشناس تماس» so that «کارمند فروش» means `sales_staff`.
 
 ## Layout
+- The live map's planning panel lists branch-specific upcoming products and sales for the currently racked products. The site
+  product status is independent. A confirmed live placement removes the product from that branch's upcoming list in the same
+  transaction. Historical layouts do not change the live list. View-only roles keep their existing map access.
+- Staff with edit access can also remove an upcoming entry manually. This affects only the selected branch's list and does
+  not change product assignments or the catalog.
+- The live map's report body is collapsible and pairs two tables: «فروش کالاهای رگال‌شده» counts qualifying in-store POS units and
+  amount (`amount × quantity`) for the branch, for the products currently placed on the layout's racks, and «کالاهای به‌زودی» lists
+  the branch's upcoming products with رگال کردن / حذف actions. Its Jalali range (default: last 24 hours) changes the sales window,
+  not the live layout. Custom ranges include both selected Tehran calendar dates. An unsynced or unverified period can show
+  observed counts but does not imply zero sales for a missing count («—»). Clicking a sales row highlights its racks on the map.
+- Select a code or an empty slot on the rack preview to focus the product search directly. Enter applies an unambiguous exact
+  code or an explicitly selected result. Escape closes the picker before closing the rack dialog.
+- The rack dialog offers add, replace, and remove actions for the selected slot. Remove opens the slot's product list before a product is removed.
+- Rack product replacement is an explicit action on one product. Confirming it submits one ordered list for the
+  selected slot, retaining the other products and using the date context from the map. Adding a product is a separate action.
 - One layout per store branch (`store_layouts.branch`, unique). Only visible store lines (not ONLINE, not `HIDDEN_SALES_LINES`);
   the page shows SARI («ساری»). Built from scratch by the super admin: no import, no seed.
 - Units are cm. The floor grid is 50 cm a cell; racks snap to it. Store size 8×6 m to 45×35 m in the designer (API: 4–60 m).
@@ -100,3 +115,25 @@ Prototype: `docs/design/store-map-prototype.html`. Decision: [[0011-store-map]].
 - `GET /api/store-map/commission/` aggregates POS items (`PosSaleItem`) on visible store branches (`SARI`, `GORGAN`, `ALL`; never `ONLINE` or `HIDDEN_SALES_LINES`) using `apps.sales.semantics` (`visible_pos_items()` minus `pos_refund_items()`, and `PRODUCTS_EXCLUDE_INTERNAL_SALES`). Filtering supports `staff_id` (auto-defaults branch to `staff.branch`), `line_ids`, and manual `category_ids`.
 - Tehran local hour filtering uses half-open intervals `[hour_from, hour_to)` (default `00:00` to `24:00`) via `TruncTime(..., tzinfo=TEHRAN)` so adjacent shifts (e.g. `09:00–16:00` and `16:00–22:30`) never double-count boundary invoices.
 - Multi-line / multi-category rule (owner decision, 2026-12-02): when selected lines or website categories overlap on a product, `total.units` and `results` count each sold product once (`DISTINCT` product union), while `lines` and `categories` grant each selected line/category its full unit count. Prototype: `docs/design/commission-prototype.html`.
+
+## Cashier commission («پورسانت صندوق»)
+- **No cashier categories.** Each employee holds its own Elinor cashier ids (`pos_sales.cashier_source_id`, an `admins` row with role
+  «صندوقدار») in `StoreCommissionStaff.cashier_ids` — and nothing else: there is **no rate or coefficient field**. The credited invoice
+  count itself is the cashier commission. Commission lines stay rack/product only, so nothing in the rack engine changes.
+  An employee may be cashier-only or rack-only. (The `cashier_rate` column from migration `0012` is deprecated: it stays in
+  the table for additive-migration safety and is never read or written.)
+- The link lives in «پورسانت ← کارمندان و ضرایب» (the employee form), whose fields are: name, default branch, default categories
+  (multi-select: rack categories plus a «صندوق» option), default hour-from and hour-to. Choosing «صندوق» reveals a cashier picker
+  that only lists the cashiers of the selected branch (branch «همه شعب» lists every branch) and the per-invoice coefficient.
+  A cashier can only be saved if it appears on real POS invoices. There is no amount, coefficient or invoice-count input on the
+  form: the invoices are measured by the system. The daily performance form is unchanged.
+- **Attribution rule:** an invoice is credited to the staff whose recorded shift on that branch covers the invoice minute and who owns
+  that cashier. If several owners are on shift, the earlier shift start wins (then the lower staff id), so one invoice is never counted
+  twice. Filtering the report by staff keeps the global attribution; a row can honestly show zero.
+- Commission = the number of credited invoices (one credit per invoice). A day without a recorded shift earns no cashier commission (presence is the evidence,
+  as in rack commission).
+- Invoice eligibility: qualifying POS invoices only — not deleted, not cancelled, `type` = `sell` or `both` (refund-only rows are not
+  invoices for commission), the requested branch, and Tehran local time inside both the shift `[minute_from, minute_to)` and the report
+  `[hour_from, hour_to)` window. Online orders never take part.
+- Money never mixes: the cashier report returns invoice counts and its own commission total; it is not added to the rack/product
+  revenue figures.

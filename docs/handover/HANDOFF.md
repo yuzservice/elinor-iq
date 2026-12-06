@@ -168,6 +168,77 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-05 — Rack sales report card (UI/UX)
+- The planning panel is now a collapsible report body inside the live map card. Its controls (Jalali sales range, collapse) sit in the
+  map toolbar, and the map's search box filters both tables. The body pairs «فروش کالاهای رگال‌شده» (product, units, amount) with a
+  «کالاهای به‌زودی» table (رگال کردن / حذف, add search). Range presets, the sort select, the tabs, the rack/bar columns, the header
+  stat chips and the map page heading/subtitle were removed on request.
+- Local demo data for review: 5 racks / 16 racked products on the SARI layout, branch POS sales and complete `PosDaySync` rows.
+- `GET /api/store-map/layout/product-sales/` also returns `revenue` per product (`amount × quantity`, the sales-summary
+  expression). A missing row in an incomplete window stays «—».
+- Verification: `tsc -b`; backend `tests/test_store_map.py` not run (Docker not available in this session).
+
+### 2026-12-05 — Live layout planning panel
+- Collapsible planning panel above the live map: POS units, a Jalali date range or rolling 24 hours, sorting, and rack highlighting.
+- Sales appear in compact multi-column rows. Choosing a row highlights the matching racks.
+- Trimmed map controls outside the designer and grouped planning filters beside their tabs. Upcoming entries can be removed manually after confirmation.
+- Branch-specific upcoming list and confirmed placement with transactional removal. Apply additive migration `store_map.0013` locally.
+
+### 2026-12-05 — Rack product picker
+- Local rack dialog redesign: on-demand search, explicit per-product replacement, and the map's selected date in the dialog.
+- Slot selection happens on the rack drawing. The selected slot's product panel fills the width below it.
+- The drawing now opens search directly from a product code or empty slot. Enter accepts an exact code or explicit result, and Escape cancels.
+- The rack dialog now has add, replace, and remove actions above the drawing with a short keyboard hint.
+- Uses the existing slot queue for live and historical saves. Local browser verification pending.
+
+### 2026-12-05 (part 12) — Cashier commission: no coefficient field, the counted invoices are the commission
+- **Why (owner):** «قرار بود فرم ضریب عددی صندوقدار از فرانت حذف شه … تعداد فاکتور مشخصه». The numeric coefficient input was the
+  wrong shape: the system already measures the invoices, so nothing should be typed.
+- **Backend:** `cashier_commission.py` reports the counted invoices only — `commission`, `cashier_rate` and the summary's
+  `commission` were removed from the payload; a shared cashier now goes to the earlier shift (then the lower staff id).
+  `save_commission_staff` no longer accepts or validates a rate, and `_serialize_staff` no longer returns one. The
+  `cashier_rate` column of `store_map.0012` is deprecated (kept unused for additive-migration safety); no new migration.
+- **Frontend:** the cashier block in the employee form is just the branch-scoped picker; the staff card no longer shows a
+  coefficient; `CashierCommissionCard` lists کارمند / صندوقدارها / پورسانت (تعداد فاکتور) and its headline card is the invoice total.
+- **Verification:** `tsc -b`, `npm run build`, `tests/test_store_cashier_commission.py` (10 passed).
+
+### 2026-12-05 (part 11) — Cashier commission: numeric per-invoice coefficient + branch-scoped cashier picker
+- **Why (owner):** «ضریب نباید تومانی باشد باید عددی باشد به ازای هر فاکتور … تعداد فاکتور مشخص» and the employee form should read
+  نام کارمند / شعبه پیش‌فرض / دسته‌بندی پیش‌فرض / ساعت ورود / ساعت خروج, with the cashier field appearing only when the «صندوق»
+  default is chosen and listing only the cashiers of the selected branch.
+- **Backend:** `GET /api/store-map/commission/cashiers/?branch=SARI` now scopes the cached cashier list to one branch (unknown or
+  empty → all branches, response carries `branch`). `cashier_commission.py` keeps `invoices × cashier_rate` but the rate is a plain
+  coefficient (rounded to two decimals) instead of a Toman amount. No model or migration change.
+- **Frontend:** `CommissionManagePanel` rebuilt as one row (name, branch, default-category multi-pick, hour from/to). The category
+  picker lists rack categories plus a «صندوق» option; choosing it reveals the branch-filtered cashier picker and the numeric
+  coefficient field, with removable chips above. `CashierCommissionCard` shows the coefficient and the commission as numbers.
+- **Verification:** `tsc -b` + `npm run build`; `tests/test_store_cashier_commission.py` (10 passed).
+
+### 2026-12-05 (part 10) — Cashier commission «پورسانت صندوق»: staff linked straight to their cashiers
+- **Why (owner):** first built as a «دسته‌بندی صندوق» line kind; the owner rejected that (one category per cashier is too much
+  work) — «ما نباید دسته‌بندی بسازیم؛ ما فقط باید هر کارمند به صندوقدارش وصل کنیم». The line-kind design was reverted.
+  Decision: `0013`.
+- **Model (additive `store_map.0012`):** `StoreCommissionStaff.cashier_ids` (Elinor `pos_sales.cashier_source_id`s the employee
+  rings for) and `cashier_rate` (`Decimal(18,2)`, Toman per invoice). `StoreCommissionLine` is untouched: no `kind`, no
+  `cashier_ids`. An employee may be cashier-only (no rack line) or rack-only. Run `migrate` on the server (no data change).
+- **Backend:** staff CRUD validates the linked cashiers against real invoices and the non-negative rate; `commission/rack-lines/`
+  and the rack engine are unchanged. New `apps/store_map/cashier_commission.py` + `GET /api/store-map/commission/cashier-report/`
+  (`branch`, `from`, `to`, `hour_from`, `hour_to`, `staff_id`) and `GET /api/store-map/commission/cashiers/` (cached POS cashier
+  list with invoice counts). Rule: an invoice is credited to the staff whose shift covers its minute and who owns that cashier;
+  a shared cashier goes to the highest `cashier_rate` (then earlier shift, then lower id), so an invoice is never double-counted;
+  amount = credited invoices × `cashier_rate`. Qualifying invoices only (`sell`/`both`, not cancelled/deleted), Tehran time,
+  online orders excluded.
+- **Frontend:** the employee form in `CommissionManagePanel` has a «صندوقدارهای این کارمند» picker + per-invoice rate and renders
+  them on each staff card; new `CashierCommissionCard` renders the cashier report under «گزارش پورسانت». `RackCategoriesPanel`,
+  `ShiftsPanel` and `RatesMatrixCard` are back to their previous behaviour (no cashier categories).
+- **Verification:** `tests/test_store_cashier_commission.py` **10 passed**; `tests/test_store_commission.py` +
+  `tests/test_store_rack_commission.py` **29 passed, 1 failed** — `test_rack_commission_rules_midday_move_overlap_absence_warehouse_and_override`
+  (`warehouse_revenue` 0 instead of 1,000,000) fails identically in isolation and against a `rack_commission_report` that is
+  byte-identical to `HEAD` (`f06cd857…`), so it is **pre-existing** from `3efd7dd`'s category attribution, not this change.
+  Frontend `npx tsc -b` clean, `npm run build` ok (1.09 s). Pages not opened in a browser; nothing committed yet.
+- **Note:** the first (category) build was applied to the local dev DB and then rolled back (`migrate store_map 0011`) before this
+  migration was applied, so local and server history match again: only `0012_staff_cashiers` remains.
+
 ### 2026-12-05 (part 9) — «فاکتورها» moved under «فروش» and opened to every channel
 - **Why (owner):** «فاکتورها باید در زیر منو فروش باشد و شامل کل شعبات و اینترنتی باشد نه فقط مختص حضوری». The first
   version lived under «فروشگاه» and read only branch POS receipts; it also owned no place for online orders.

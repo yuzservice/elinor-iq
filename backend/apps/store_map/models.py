@@ -47,6 +47,17 @@ class RackTemplate(models.Model):
         db_table = "store_rack_templates"
 
 
+class StoreUpcomingProduct(models.Model):
+    branch = models.CharField(max_length=16, choices=SalesLine.choices)
+    product = models.ForeignKey("products.Product", on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
+
+    class Meta:
+        db_table = "store_upcoming_products"
+        constraints = [
+            models.UniqueConstraint(fields=["branch", "product"], name="store_upcoming_branch_product"),
+        ]
+
+
 class TemplatePiece(models.Model):
     """Line template element: a full piece (with a length) or a half piece (a point) on side a or b."""
 
@@ -176,11 +187,16 @@ class StoreCommissionLine(models.Model):
 
 
 class StoreCommissionStaff(models.Model):
-    """In-store staff member assigned to one branch (optional) and one or more commission lines."""
+    """In-store staff member: one branch (optional), commission lines (racks), and the Elinor cashiers they ring for."""
 
     name = models.CharField(max_length=80)
     branch = models.CharField(max_length=16, blank=True, default="")
     lines = models.ManyToManyField(StoreCommissionLine, related_name="staff_members", blank=True)
+    # Elinor cashiers (`pos_sales.cashier_source_id`) this staff member works at; cashier commission is the counted
+    # invoices of those cashiers inside the staff's shift.
+    cashier_ids = ArrayField(models.BigIntegerField(), default=list, blank=True)
+    # Deprecated (migration 0012): kept only so the additive column stays, never read or written by the app.
+    cashier_rate = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     default_minute_from = models.PositiveSmallIntegerField(default=570)  # 09:30
     default_minute_to = models.PositiveSmallIntegerField(default=1350)  # 22:30
     deleted_at = models.DateTimeField(null=True, blank=True)

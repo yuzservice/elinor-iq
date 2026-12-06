@@ -1,4 +1,6 @@
 import type {
+  CashierCommissionResponse,
+  CashierOption,
   CommissionLineDef,
   CommissionRatesResponse,
   CommissionResponse,
@@ -16,10 +18,11 @@ import type {
 } from "../features/store/types";
 import { api, queryPath } from "./api";
 
-export type SlotUpdate =
+export type SlotUpdate = (
   | { product_id: number | null }
   | { action: "add" | "remove"; product_id: number }
-  | { product_ids: number[] };
+  | { product_ids: number[] }
+) & { confirmed_upcoming_id?: number };
 
 export type LayoutDoc = Record<string, unknown>;
 export type LayoutSaved = { version: number; created: Record<string, ServerRack>; updated?: Record<string, ServerRack> };
@@ -31,6 +34,18 @@ const send = (path: string, method: string, doc: LayoutDoc, leaving = false) => 
 };
 
 export const storeMapService = {
+  upcoming: (branch: string) => api<{ results: MapProduct[] }>(queryPath("/store-map/upcoming/", { branch })),
+  addUpcoming: (branch: string, productId: number) =>
+    api<{ results: MapProduct[] }>(queryPath("/store-map/upcoming/", { branch }), {
+      method: "POST",
+      body: JSON.stringify({ product_id: productId }),
+    }),
+  removeUpcoming: (branch: string, productId: number) =>
+    api<void>(queryPath(`/store-map/upcoming/${productId}/`, { branch }), { method: "DELETE" }),
+  layoutProductSales: (branch: string, range?: { from: string; to: string }) =>
+    api<{ complete: boolean; units: Record<number, number>; revenue: Record<number, number> }>(
+      queryPath("/store-map/layout/product-sales/", { branch, ...range }),
+    ),
   layout: (branch: string, at?: string) => api<LayoutResponse>(queryPath("/store-map/layout/", { branch, at })),
   history: (branch: string, date?: string) =>
     api<{ branch: string; results: HistoryRevision[] }>(queryPath("/store-map/history/", { branch, date })),
@@ -97,6 +112,7 @@ export const storeMapService = {
     name: string;
     branch: string;
     line_ids: number[];
+    cashier_ids?: number[];
     default_hour_from?: string;
     default_hour_to?: string;
   }) =>
@@ -107,11 +123,16 @@ export const storeMapService = {
       name: string;
       branch: string;
       line_ids: number[];
+      cashier_ids?: number[];
       default_hour_from?: string;
       default_hour_to?: string;
     },
   ) =>
     api<CommissionStaffDef>(`/store-map/commission/staff/${id}/`, { method: "PUT", body: JSON.stringify(body) }),
+  commissionCashiers: (branch?: string) =>
+    api<{ branch: string; results: CashierOption[] }>(queryPath("/store-map/commission/cashiers/", { branch })),
+  cashierCommission: (params: Record<string, string | undefined>) =>
+    api<CashierCommissionResponse>(queryPath("/store-map/commission/cashier-report/", params)),
   deleteCommissionStaff: (id: number) =>
     api<void>(`/store-map/commission/staff/${id}/`, { method: "DELETE" }),
   rackCommission: (params: Record<string, string | undefined>) =>

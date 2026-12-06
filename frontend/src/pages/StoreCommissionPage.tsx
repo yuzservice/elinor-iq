@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { useSearchParams } from "react-router-dom";
 import { JalaliRangeField } from "../components/JalaliDatePicker";
 import { LINES } from "../features/products/display";
+import { CashierCommissionCard } from "../features/store/CashierCommissionCard";
 import { CommissionManagePanel } from "../features/store/CommissionManagePanel";
 import { RackCommissionView } from "../features/store/RackCommissionView";
 import { ShiftsPanel } from "../features/store/ShiftsPanel";
@@ -331,7 +332,7 @@ export function StoreCommissionPage() {
           <h1 className="m-0 text-2xl font-extrabold text-ink">پورسانت</h1>
           <p className="m-0 mt-1 text-[12.5px] text-muted">
             {viewTab === "manage"
-              ? "تعریف کارمندان و جدول ضریب پورسانت هر کارمند در هر دسته رگال یا محصول"
+              ? "تعریف کارمندان، دسته‌بندی پیش‌فرض، صندوقدارهای هر نفر و ضرایب پورسانت در هر دسته رگال یا محصول"
               : viewTab === "shifts"
                 ? "ثبت ساعت ورود و خروج، دسته‌بندی رگال‌ها و محصولات در اختیار و درصد سهم هر کارمند در روز"
                 : "محاسبه سهم فروش و پورسانت (تعداد سهم × ضریب) بر اساس رگال‌ها، دسته‌های محصول و ساعت حضور"}
@@ -430,6 +431,15 @@ export function StoreCommissionPage() {
             data={rackData}
             loading={rackLoading}
             error={rackError}
+          />
+
+          <CashierCommissionCard
+            branch={branch === "ALL" ? defaultBranch : branch}
+            from={from}
+            to={to}
+            hourFrom={hourFrom}
+            hourTo={hourTo}
+            staffId={activeStaff ? String(activeStaff.id) : staffIdRaw || undefined}
           />
         </>
       )}

@@ -3,6 +3,7 @@
 from datetime import datetime, time, timedelta
 
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework import status
 from rest_framework.decorators import api_view
@@ -13,6 +14,7 @@ from apps.products.models import Product, ProductMetrics
 from apps.sales.models import SalesLine
 from apps.sales.semantics import visible_sales_lines
 
+from .cashier_commission import cashier_commission_report
 from .codes import HIDDEN_STATUSES, search_filter
 from .commission import (
     commission_report,
@@ -34,7 +36,8 @@ from .layout import (
     save_layout,
     set_slot_products,
 )
-from .models import Rack, StoreCommissionLine, StoreLayout
+from .models import Rack, StoreCommissionLine, StoreLayout, StoreUpcomingProduct
+from .planning import layout_sales, live_assignments
 from .rack_commission import (
     list_rack_lines,
     list_rates,
@@ -171,6 +174,9 @@ def slot_product(request, slot_id):
     if not _allowed(request, "edit"):
         return DENIED
     data = request.data
+    upcoming_id = data.get("confirmed_upcoming_id")
+    if upcoming_id is not None and not _is_int(upcoming_id):
+        return Response({"detail": "تأیید کالای به‌زودی نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
     action = data.get("action")
     kwargs = {}
     if "product_ids" in data:
@@ -201,12 +207,63 @@ def slot_product(request, slot_id):
         kwargs["product_id"] = product_id
 
     try:
-        payload = set_slot_products(slot_id, request.user, **kwargs)
+        payload = set_slot_products(slot_id, request.user, confirmed_upcoming_id=upcoming_id, **kwargs)
     except Invalid as error:
         return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
     if payload is None:
         return Response({"detail": "این جایگاه دیگر روی نقشه نیست؛ صفحه را دوباره بارگیری کنید."}, status=status.HTTP_404_NOT_FOUND)
     return Response(payload)
+
+
+@api_view(["GET", "POST"])
+def upcoming_products(request):
+    if not _allowed(request, "edit"):
+        return DENIED
+    branch = _branch(request)
+    if branch is None:
+        return _error(branch, Invalid("شعبه نامعتبر است."))
+    if request.method == "POST":
+        pid = request.data.get("product_id")
+        if not _is_int(pid):
+            return _error(branch, Invalid("کالا نامعتبر است."))
+        if err := _missing_products([pid]):
+            return err
+        with transaction.atomic():
+            if not StoreLayout.objects.select_for_update().filter(branch=branch).first():
+                return _error(branch, Invalid("نقشهٔ فروشگاه هنوز ساخته نشده است."))
+            if live_assignments(branch).filter(product_id=pid).exists():
+                return _error(branch, Invalid("این کالا در همین فروشگاه روی رگال است."))
+            StoreUpcomingProduct.objects.get_or_create(branch=branch, product_id=pid)
+    ids = list(StoreUpcomingProduct.objects.filter(branch=branch).order_by("-id").values_list("product_id", flat=True))
+    cards = product_cards(ids)
+    return Response({"results": [cards[pid] for pid in ids if pid in cards]})
+
+
+@api_view(["GET"])
+def layout_product_sales(request):
+    if not _allowed(request, "edit"):
+        return DENIED
+    branch = _branch(request)
+    if branch is None:
+        return _error(branch, Invalid("شعبه نامعتبر است."))
+    try:
+        day = request.query_params.get("date")
+        return Response(layout_sales(branch, request.query_params.get("from", day), request.query_params.get("to", day)))
+    except Invalid as error:
+        return _error(branch, error)
+
+
+@api_view(["DELETE"])
+def upcoming_product(request, product_id):
+    if not _allowed(request, "edit"):
+        return DENIED
+    branch = _branch(request)
+    if branch is None:
+        return _error(branch, Invalid("شعبه نامعتبر است."))
+    with transaction.atomic():
+        StoreLayout.objects.select_for_update().filter(branch=branch).first()
+        StoreUpcomingProduct.objects.filter(branch=branch, product_id=product_id).delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(["GET"])
@@ -382,6 +439,30 @@ def commission_rack_report(request):
     if report is None:
         return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
     return Response(report)
+
+
+@api_view(["GET"])
+def commission_cashier_report(request):
+    if not store_commission_access(request.user):
+        return DENIED
+    report = cashier_commission_report(request.query_params)
+    if report is None:
+        return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(report)
+
+
+@api_view(["GET"])
+def commission_cashiers(request):
+    """Elinor cashiers (with their invoice counts), optionally only those of one branch, to link to a staff member."""
+    if not store_commission_access(request.user):
+        return DENIED
+    from apps.sales.invoices import ALL_BRANCHES, cashier_options
+
+    from .commission import store_lines
+
+    raw = str(request.query_params.get("branch") or "").strip().upper()
+    branch = raw if raw in store_lines() else ALL_BRANCHES
+    return Response({"branch": branch, "results": cashier_options(branch)})
 
 
 @api_view(["PUT"])
