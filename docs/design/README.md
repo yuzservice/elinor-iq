@@ -13,6 +13,7 @@ prototype here as its first step and adds a row.
 | `product-360-prototype.html` | Product 360 | Implemented | `feature/products-redesign`, merged `44fb072` |
 | `home-prototype.html` | Home v3: «دیروز», hourly custom ranges (1–3 days), branch tiles with donut and sparklines above the KPI cards | Implemented | `feature/home-v3`, merged `74fbbf3` |
 | `store-map-prototype.html` | «فروشگاه»: store map (mobile-first) and designer (desktop). Its «پشتیبان طرح» and localStorage parts are not built: the server is the store | Implemented | `feature/store-layout-rack-metadata`, on `production` (`66a0502`) |
+| `store-map-optimized-prototype.html` | «فروشگاه»: optimized map toolbar (search left, buttons right), rack action bar side-by-side on top, plus a sales-in-rack list view | Prototype | — |
 | `settings-prototype.html` | Settings redesign: 4-tab layout (Sync & API, Targets, Admins, Account & Appearance) with live sync strip and wide coverage/target matrices | Prototype | — |
 | `home-header-prototype.html` | Compact Home («فروش») header & filter strip for mobile and desktop (removes repeated sync/comparison copy) | Prototype | — |
 | `commission-prototype.html` | «فروشگاه» submenu («رگال‌ها» + «پورسانت»): hourly branch sales by multi-selected website categories and per-product/total counts | Implemented | `main` |

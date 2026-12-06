@@ -47,6 +47,17 @@ class RackTemplate(models.Model):
         db_table = "store_rack_templates"
 
 
+class StoreUpcomingProduct(models.Model):
+    branch = models.CharField(max_length=16, choices=SalesLine.choices)
+    product = models.ForeignKey("products.Product", on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
+
+    class Meta:
+        db_table = "store_upcoming_products"
+        constraints = [
+            models.UniqueConstraint(fields=["branch", "product"], name="store_upcoming_branch_product"),
+        ]
+
+
 class TemplatePiece(models.Model):
     """Line template element: a full piece (with a length) or a half piece (a point) on side a or b."""
 
