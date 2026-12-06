@@ -43,7 +43,7 @@ Update this file at the end of every implementation task (newest entry first in 
    - Pulse `.sm.jpg` in cover export/import, and `timeout 1800` around the build in `update.sh`.
    - Internal accounts stay in product sales (owner, 2026-11-10).
 
-Last updated: 2026-12-06 · **store map planning report + rack product replacement merged into `production` (`7d1b220`) and `main` (`f9f1677`), pushed; the server is at `54b0d89` and gets them on the next `update.sh`** · **`feature/store-layout-rack-metadata` `1d81a74`, in sync with `origin`** · RFM/Club reverted on `main` 2026-10-27 (decision 0005)
+Last updated: 2026-12-06 · **repo hygiene: `graphify-out` untracked, dead files removed, vendor chunk split, `npm ci`** · **store map planning report + rack product replacement merged into `production` (`7d1b220`) and `main` (`f9f1677`), pushed; the server is at `54b0d89` and gets them on the next `update.sh`** · **`feature/store-layout-rack-metadata` `1d81a74`, in sync with `origin`** · RFM/Club reverted on `main` 2026-10-27 (decision 0005)
 
 ## 1. Current priority
 
@@ -171,6 +171,20 @@ Notes for the Product Architect / next task:
 4. Paused: faster server updates (`chore/faster-deploy`, no changes yet), products stock (`fix/products-no-stock`).
 
 ## 9. Log
+
+### 2026-12-06 — Repo hygiene, dead code, build and Docker trim
+- `graphify-out/` (117 files, 11 MB, stale since `3bc0a48`) is untracked and ignored; the generated report stays local only and
+  is refreshed with `graphify update .` when asked.
+- Local-only tooling is now ignored: `e2e/` (Playwright/Browserless, token in `.env`), `prototypes/`, `docs/design/_preview-*.png`.
+- Dead code removed: `frontend/src/components/TrendChart.tsx` and `features/customers/CustomerReportsPanel.tsx` (no importers,
+  checked with an import-graph scan) and `docker/nginx.conf` (never mounted; `nginx-entrypoint.sh` writes the config).
+- `backend/apps/smart_direct` stays, as `AGENTS.md` documents, for its existing tables.
+- Fonts: `index.html` no longer loads Vazirmatn from the Google CDN; the three self-hosted woff2 files are the only source
+  (removes a render-blocking third-party request on a filtered network).
+- Bundle: React is split into a `vendor` chunk. Measured entry `index` 199.22 kB (62.74 gzip) → `vendor` 164.47 (53.66) +
+  `index` 34.80 (9.66); the total is unchanged, but dependency code is now cached across deploys.
+- Docker: `docker/frontend.Dockerfile` copies `package-lock.json` and runs `npm ci` instead of `npm install`.
+- Verification: `npx tsc -b` and `npm run build` pass; `docker compose build frontend` passes; no browser check.
 
 ### 2026-12-05 — Rack sales report card (UI/UX)
 - The planning panel is now a collapsible report body inside the live map card. Its controls (Jalali sales range, collapse) sit in the
