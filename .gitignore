@@ -37,5 +37,10 @@ docker/certbot/logs/
 .agents/
 .cursor/
 skills-lock.json
-graphify-out/cache/
+graphify-out/
 graphify-out-pre-smart-direct-removal/
+
+# Local-only browser checks and design scratch space (never published)
+e2e/
+prototypes/
+docs/design/_preview-*.png
