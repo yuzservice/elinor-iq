@@ -1,6 +1,9 @@
 # Smart Direct — Instagram connection
 
-ELINOR IQ uses the **Instagram API with Instagram Login** (`graph.instagram.com`).
+> **Historical only.** Smart Direct was retired in commit `3bc0a48` and its app code was deleted on 2026-12-06. Nothing in
+> ELINOR IQ calls this API any more; this page records the former design.
+
+ELINOR IQ used the **Instagram API with Instagram Login** (`graph.instagram.com`).
 It does not archive Instagram inboxes and does not import historical conversations.
 
 Required scopes:

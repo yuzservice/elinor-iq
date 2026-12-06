@@ -210,7 +210,7 @@ Key structural differences and mappings:
 | **System** | `apps/system` | Administrative monitoring UI backplane: sync execution management (`trigger_sync`, `stop_sync`), POS sync coverage inspection (`sync_coverage`), credentials configuration (`api_config`), and admin provisioning. |
 | **Integrations: Elinor** | `apps/integrations/elinor` | Upstream Elinor API client (`client.py`), incremental synchronization orchestrator (`sync.py`), and historical SQL dump ETL engine (`dump_import/`). |
 
-> **Retired:** Smart Direct (`apps/smart_direct`, Instagram messaging) was retired in commit 3bc0a48. Only `models.py` and `migrations/` remain for the existing `smart_direct_*` tables; it is not installed or routed. See [[SMART_DIRECT_INSTAGRAM]] (historical).
+> **Removed:** Smart Direct (`apps/smart_direct`, Instagram messaging) was retired in commit 3bc0a48 and its code was deleted on 2026-12-06. See [[SMART_DIRECT_INSTAGRAM]] (historical).
 
 ---
 
@@ -257,9 +257,9 @@ Key structural differences and mappings:
    - On-demand syncs triggered from the UI spawn Python daemon threads (`Thread(target=_run_recent_sync)`) rather than utilizing Celery or Redis.
    - **Risk**: Container restarts during an active on-demand sync terminate the ingestion thread.
    - **Mitigation**: `clear_stuck_sync_runs` releases locked states, and sync operations are fully idempotent using `source_id` uniqueness and day-based tracking (`PosDaySync`).
-4. **Retired Smart Direct Tables**:
-   - Smart Direct was retired in commit 3bc0a48. The `smart_direct_*` tables remain in PostgreSQL with only `models.py` and `migrations/` in `backend/apps/smart_direct/`; the app is not installed.
-   - **Risk**: The tables are no longer maintained by any active code path. Dropping them requires explicit approval (no destructive migrations without sign-off).
+4. **Legacy Smart Direct Tables**:
+   - Smart Direct was retired in commit 3bc0a48 and its app code and migrations were deleted on 2026-12-06; no code describes or manages its tables any more.
+   - **Risk**: If a restored dump still contains `smart_direct_*` tables they are orphaned and unmanaged. Dropping them requires explicit approval (no destructive migrations without sign-off).
 5. **No Stock Balances (Inventory Balances Excluded)**:
    - Upstream inventory movement tables (`store_items`, `store_item_transactions`, `store_transfers`) were intentionally excluded during historical ETL. `Variant.quantity` is not populated.
    - **Risk**: ELINOR IQ cannot report current warehouse on-hand stock balances without additional integration passes.
