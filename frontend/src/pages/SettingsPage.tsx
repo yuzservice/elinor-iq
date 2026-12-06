@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { JalaliRangeField } from "../components/JalaliDatePicker";
-import { Badge, Button, Input, PageHeader, Select, ThemeSwitch } from "../components/ui";
+import { Badge, Button, Input, PageHeader, Select, ThemeSwitch, TypographySwitch } from "../components/ui";
 import { ErrorState, Skeleton } from "../components/Table";
 import { TargetsPanel } from "../features/home/TargetsPanel";
 import { toFaDigits, toJalaliParts } from "../lib/dates";
@@ -612,6 +612,15 @@ export function SettingsPage() {
               <p className="mt-1 text-xs text-muted">روشن، تیره یا پیروی از سیستم</p>
             </div>
             <ThemeSwitch />
+            <div className="space-y-3 border-t border-line pt-4">
+              <div>
+                <h3 className="text-[13px] font-bold text-ink">فونت و وزن متن</h3>
+                <p className="mt-1 text-[11px] text-muted">
+                  یکان‌بخ یا وزیرمتن و وزن متن کل پنل؛ روی همین دستگاه ذخیره می‌شود.
+                </p>
+              </div>
+              <TypographySwitch />
+            </div>
           </section>
 
           {canManage ? (

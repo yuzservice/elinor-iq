@@ -30,7 +30,7 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["Vazirmatn", "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: ["var(--app-font, Vazirmatn)", "ui-sans-serif", "system-ui", "sans-serif"],
       },
       boxShadow: {
         soft: "var(--shadow)",

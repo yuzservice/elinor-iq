@@ -43,7 +43,7 @@ Update this file at the end of every implementation task (newest entry first in 
    - Pulse `.sm.jpg` in cover export/import, and `timeout 1800` around the build in `update.sh`.
    - Internal accounts stay in product sales (owner, 2026-11-10).
 
-Last updated: 2026-12-06 · **repo hygiene: `graphify-out` untracked, dead files removed, vendor chunk split, `npm ci`** · **store map planning report + rack product replacement merged into `production` (`7d1b220`) and `main` (`f9f1677`), pushed; the server is at `54b0d89` and gets them on the next `update.sh`** · **`feature/store-layout-rack-metadata` `1d81a74`, in sync with `origin`** · RFM/Club reverted on `main` 2026-10-27 (decision 0005)
+Last updated: 2026-12-06 · **typography settings (self-hosted Yekan Bakh Pro + variable Vazirmatn) and Smart Direct deleted** · **repo hygiene: `graphify-out` untracked, dead files removed, vendor chunk split, `npm ci`** · **store map planning report + rack product replacement merged into `production` (`7d1b220`) and `main` (`f9f1677`), pushed; the server is at `54b0d89` and gets them on the next `update.sh`** · **`feature/store-layout-rack-metadata` `1d81a74`, in sync with `origin`** · RFM/Club reverted on `main` 2026-10-27 (decision 0005)
 
 ## 1. Current priority
 
@@ -172,13 +172,33 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-06 (later) — Typography settings and Smart Direct removal
+- Yekan Bakh Pro+ v5 (purchased license, fontiran.com) is self-hosted: `frontend/src/assets/fonts/YekanBakh-VF.woff2` (220 KB,
+  variable `wght` axis) is bundled by Vite, so no CDN request and no manual upload — `update.sh` ships it inside the frontend
+  image, and `docker/frontend.Dockerfile` already builds from source.
+- Vazirmatn moved from three static weights (400/500/600) to the variable font (`vazirmatn-arabic-wght-normal.woff2`,
+  `vazirmatn-latin-wght-normal.woff2`, subsets declared with `unicode-range`), so 100–900 are real weights instead of
+  browser-synthesized ones. The three static files were deleted.
+- Settings → «ظاهر و زمینه رنگی» gained «فونت و وزن متن»: family (وزیرمتن / یکان‌بخ) and weight scale (نازک / معمولی / ضخیم)
+  with a live preview line. Preferences are per device in `localStorage` (`elinor-font-family`, `elinor-font-weight`) and land as
+  `data-font` / `data-font-weight` on `<html>`; code in `src/lib/typography.ts`, `theme/ThemeProvider.tsx` (`useTheme`),
+  `components/ui.tsx` (`TypographySwitch`), `styles/index.css` (`--app-font`, `--fw-*`) and `tailwind.config.js` (`font-sans`
+  reads `--app-font`).
+- The weight option shifts the whole scale one step (body 400 → 300/500 and `font-medium` … `font-black` likewise), so no page
+  needed new classes.
+- `backend/apps/smart_direct/` (models + migrations) deleted with owner approval. `smart_direct_*` tables in restored dumps are
+  unmanaged and only dropped with explicit approval. `AGENTS.md`, `SYSTEM_OVERVIEW`, `MODULE_REGISTRY`, `FEATURE_MATRIX` and
+  `docs/SMART_DIRECT_INSTAGRAM.md` updated.
+- Verification: `npx tsc -b` and `npm run build` pass and the three woff2 files are emitted into `dist/assets`. No browser check
+  of the two families or the three weight steps.
+
 ### 2026-12-06 — Repo hygiene, dead code, build and Docker trim
 - `graphify-out/` (117 files, 11 MB, stale since `3bc0a48`) is untracked and ignored; the generated report stays local only and
   is refreshed with `graphify update .` when asked.
 - Local-only tooling is now ignored: `e2e/` (Playwright/Browserless, token in `.env`), `prototypes/`, `docs/design/_preview-*.png`.
 - Dead code removed: `frontend/src/components/TrendChart.tsx` and `features/customers/CustomerReportsPanel.tsx` (no importers,
   checked with an import-graph scan) and `docker/nginx.conf` (never mounted; `nginx-entrypoint.sh` writes the config).
-- `backend/apps/smart_direct` stays, as `AGENTS.md` documents, for its existing tables.
+- `backend/apps/smart_direct` stayed here; it was deleted later the same day (see the newer entry above).
 - Fonts: `index.html` no longer loads Vazirmatn from the Google CDN; the three self-hosted woff2 files are the only source
   (removes a render-blocking third-party request on a filtered network).
 - Bundle: React is split into a `vendor` chunk. Measured entry `index` 199.22 kB (62.74 gzip) → `vendor` 164.47 (53.66) +
