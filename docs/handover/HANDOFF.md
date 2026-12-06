@@ -6,14 +6,18 @@ Update this file at the end of every implementation task (newest entry first in 
 ## Start here (updated 2026-12-04)
 1. Read `AGENTS.md` (rules for every tool), then this file, then `docs/process/context-loading.md` and the
    `docs/modules/MODULE_REGISTRY.md` section for the module at hand. How work is run: `docs/process/ai-workflow.md`.
-2. **Current work: store map «فروشگاه» and store commission «پورسانت»** (`feature/store-layout-rack-metadata`; merged and
-   pushed 2026-12-04 — `production` `66a0502`, `main` `1af88b0`; branch tip `3efd7dd`, working tree clean):
+2. **Current work: store map «فروشگاه» and store commission «پورسانت»** (`feature/store-layout-rack-metadata`; latest merge
+   and push 2026-12-06 — `production` `7d1b220`, `main` `f9f1677`; branch tip `1d81a74`):
    - map, designer (autosave + version lock), rack templates, rack metadata, multi-product slots, historical layout
      editing with `fix_historical_overlap`;
    - commission: rack and website product-category lines, daily staff shifts, independent per-staff `share_percent`,
      arbitrary per-unit `(staff × line)` rates, `units × rate` engine, 4-card report without the unracked review table.
+   - planning report on the live map: collapsible body in the map card pairing «فروش کالاهای رگال‌شده» (qualifying POS units and
+     `amount × quantity` for racked products) with «کالاهای به‌زودی» (branch upcoming list, رگال کردن / حذف), sales Jalali range
+     in the map toolbar; rack dialog add/replace/remove (decisions 0014, 0015).
    - Server: last confirmed `production` `54b0d89` (2026-12-02, dump-timestamp repair applied there). The next `update.sh`
-     ships 18 commits; `store_map.0006`–`0011` are the new migrations (check `showmigrations store_map` for `0004`/`0005`).
+     ships 20 commits; `store_map.0006`–`0013` are the new migrations (check `showmigrations store_map` for `0004`/`0005`), and
+     the backend entrypoint applies them automatically.
    - After the update: `docker compose exec backend python manage.py fix_historical_overlap` (dry run; add `--apply` only
      if it lists overlapping slots), then review «فروشگاه» and «پورسانت» on real data.
 3. **Released earlier, all on `production` and `main`:** products redesign (2026-11-11, `44fb072`), Home v3 + Hide Capri
@@ -39,7 +43,7 @@ Update this file at the end of every implementation task (newest entry first in 
    - Pulse `.sm.jpg` in cover export/import, and `timeout 1800` around the build in `update.sh`.
    - Internal accounts stay in product sales (owner, 2026-11-10).
 
-Last updated: 2026-12-04 · **store map + «پورسانت» merged into `production` (`66a0502`) and `main` (`1af88b0`), pushed; the server is at `54b0d89` and gets them on the next `update.sh`** · **`feature/store-layout-rack-metadata` `3efd7dd`, working tree clean, in sync with `origin`** · RFM/Club reverted on `main` 2026-10-27 (decision 0005)
+Last updated: 2026-12-06 · **store map planning report + rack product replacement merged into `production` (`7d1b220`) and `main` (`f9f1677`), pushed; the server is at `54b0d89` and gets them on the next `update.sh`** · **`feature/store-layout-rack-metadata` `1d81a74`, in sync with `origin`** · RFM/Club reverted on `main` 2026-10-27 (decision 0005)
 
 ## 1. Current priority
 
