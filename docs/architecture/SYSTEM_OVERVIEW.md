@@ -26,7 +26,7 @@ The system provides:
 | Layer | Component | Version / Library | Source Reference |
 |---|---|---|---|
 | **Operating Environment** | Docker & Docker Compose | Multi-container Compose specification | `docker-compose.yml` |
-| **Reverse Proxy & Web Server** | Nginx | `nginx:1.27-alpine` | `docker-compose.yml`, `docker/nginx.conf`, `docker/nginx-entrypoint.sh` |
+| **Reverse Proxy & Web Server** | Nginx | `nginx:1.27-alpine` | `docker-compose.yml`, `docker/nginx-entrypoint.sh` |
 | **Backend Framework** | Django / Django REST Framework | Django `5.1.7`, DRF `3.15.2` | `backend/requirements.txt`, `backend/config/settings.py` |
 | **WSGI HTTP Server** | Gunicorn | `gunicorn==23.0.0` | `backend/requirements.txt`, `docker/backend-entrypoint.sh` |
 | **Relational Database** | PostgreSQL | `postgres:16-alpine` with `psycopg==3.2.6` | `docker-compose.yml`, `backend/requirements.txt` |
@@ -79,7 +79,8 @@ The deployment architecture is fully containerized via `docker-compose.yml` and 
    - Serves HTML/JS/CSS assets mounted to `/app`. Uses named volume `frontend_node_modules`.
 4. **`nginx` (`nginx:1.27-alpine`)**:
    - Front-facing reverse proxy and SSL termination container.
-   - Entrypoint script `docker/nginx-entrypoint.sh` dynamically templates `docker/nginx.conf`.
+   - Entrypoint script `docker/nginx-entrypoint.sh` writes `/etc/nginx/conf.d/default.conf` at start (there is no static
+     `nginx.conf` in the repo).
    - In production (`DJANGO_DEBUG=false`), serves static assets directly from `/var/www/frontend` (`frontend/dist`).
    - In development (`DJANGO_DEBUG=true`), proxies web traffic to `frontend:5173`.
    - Proxies `/api/` and `/admin/` requests to `http://backend:8000` with headers (`Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`).
