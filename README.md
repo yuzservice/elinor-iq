@@ -1,4 +1,4 @@
-# ELINOR IQ v2
+# ELINOR IQ
 
 Internal retail intelligence and management platform for Elinor.
 

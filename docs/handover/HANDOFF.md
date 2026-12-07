@@ -1,12 +1,15 @@
-# Project Handoff — Elinor IQ V2
+# Project Handoff — Elinor IQ
 
 Durable state for the next engineer or AI assistant. Do not rely on chat history; this file plus the repo is the source of truth.
 Update this file at the end of every implementation task (newest entry first in the Log).
 
-## Start here (updated 2026-12-04)
+## Start here (updated 2026-12-07)
 1. Read `AGENTS.md` (rules for every tool), then this file, then `docs/process/context-loading.md` and the
    `docs/modules/MODULE_REGISTRY.md` section for the module at hand. How work is run: `docs/process/ai-workflow.md`.
-2. **Current work: store map «فروشگاه» and store commission «پورسانت»** (`feature/store-layout-rack-metadata`; latest merge
+2. **2026-12-07 — Project rename & Elinor sync redesign (`feature/store-layout-rack-metadata`):**
+   - Renamed project branding/docs/packages from `ELINOR IQ v2` / `elinor-iq-v2` to `ELINOR IQ` / `elinor-iq`.
+   - Redesigned `apps/integrations/elinor/sync.py`: deduplicated `source_id` counting per day/branch, removed `max(seen_count, stored)` hiding in `_note_branches`, fixed `_reconcile_coverage` premature exit on partial days, removed duplicate `_sync_orders` in `execute_hourly`, set `REPAIR_LOOKBACK_DAYS = 30`, added `sync_elinor_hourly --nightly` (7-day force recheck in `scheduler-entrypoint.sh`), and removed redundant `sync_elinor_bootstrap`, `sync_elinor_recent`, and `repair_pos_sync` commands.
+3. **Current work: store map «فروشگاه» and store commission «پورسانت»** (`feature/store-layout-rack-metadata`; latest merge
    and push 2026-12-06 — `production` `7d1b220`, `main` `f9f1677`; branch tip `1d81a74`):
    - map, designer (autosave + version lock), rack templates, rack metadata, multi-product slots, historical layout
      editing with `fix_historical_overlap`;

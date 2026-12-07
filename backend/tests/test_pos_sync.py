@@ -286,7 +286,7 @@ def test_hourly_sync_days_keeps_today_yesterday_and_repairs_recent_window():
     yesterday = today - timedelta(days=1)
     recent_problem = today - timedelta(days=2)
     settled = today - timedelta(days=3)
-    old_problem = today - timedelta(days=6)
+    old_problem = today - timedelta(days=35)
     read_today = today - timedelta(days=3)
     day = max(POS_SQL_CUTOFF, today - timedelta(days=3))
     while day <= today - timedelta(days=2):
@@ -557,5 +557,31 @@ def test_pos_sync_skips_unchanged_details_and_refetches_changed():
     # Fourth run: same updated_at but force=True -> re-fetches details
     assert run_once(f"{day_str} 11:30:00", force=True).status == SyncRun.STATUS_SUCCESS
     assert detail_calls == [777]
+
+
+@pytest.mark.django_db
+def test_note_branches_records_exact_api_count_even_when_db_has_more():
+    day = timezone.localdate() - timedelta(days=3)
+    Store.objects.create(source_id=2, label="گرگان")
+    customer = Customer.objects.create(source_id=998, first_name="تست", last_name="گرگان", mobile="09121111112")
+    store = Store.objects.get(source_id=2)
+    created_dt = timezone.make_aware(datetime.combine(day, datetime.min.time()), timezone.get_current_timezone())
+    for i in range(4):
+        PosSale.objects.create(
+            source_id=8000 + i,
+            customer=customer,
+            store=store,
+            store_source_id=2,
+            sales_line=SalesLine.GORGAN,
+            created_at=created_dt + timedelta(hours=i),
+        )
+    service = SyncService(SyncRun.KIND_HOURLY)
+    service._note_branches(day, ["gorgan"], PosDaySync.STATUS_COMPLETE, 1, {"gorgan": 2})
+    mark = PosDaySync.objects.get(day=day, branch="gorgan")
+    assert mark.api_count == 2
+    activity = pos_range_activity(day, day)["days"][0]["branches"]
+    gorgan = next(row for row in activity if row["key"] == "gorgan")
+    assert gorgan["state"] == "mismatch"
+
 
 

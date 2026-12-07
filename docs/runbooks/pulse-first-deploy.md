@@ -197,7 +197,7 @@ docker compose exec pulse-scheduler python manage.py pulse_fetch_covers
 **روی مک** (به‌جای `SERVER` آدرس سرور را بگذارید):
 
 ```bash
-scp /Users/rezasoltani/Documents/elinor-iq-v2/backups/pulse-covers-2026-11-09.tar.gz root@SERVER:/opt/elinor-iq/backups/
+scp /Users/rezasoltani/Documents/elinor-iq/backups/pulse-covers-2026-11-09.tar.gz root@SERVER:/opt/elinor-iq/backups/
 ```
 
 حجم فایل حدود ۱۳۵ مگابایت است (۳۰۸ کاور). اگر کاورهای مرحله‌ی ۵ کامل گرفته شده باشند، این مرحله فقط پشتیبان است و ضرری ندارد.

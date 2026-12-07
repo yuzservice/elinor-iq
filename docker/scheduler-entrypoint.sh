@@ -18,6 +18,7 @@ while true; do
     python manage.py calls_daily --if-due || echo "Call Center daily job failed; will retry next interval."
     python manage.py products_daily --if-due || echo "Products daily job failed; will retry next interval."
     python manage.py sales_daily_summary --if-due || echo "Sales daily summary failed; will retry next interval."
+    python manage.py sync_elinor_hourly --nightly || echo "Nightly 7-day sync recheck failed; will retry next interval."
   fi
   # Stock is off unless PRODUCTS_STOCK_ENABLED=true (owner decision 2026-11-11); the command also refuses when off.
   case "${PRODUCTS_STOCK_ENABLED:-false}" in

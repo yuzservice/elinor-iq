@@ -1,4 +1,4 @@
-# ELINOR IQ V2 — System Architecture Overview
+# ELINOR IQ — System Architecture Overview
 
 **Document status:** Verified against source code and configuration files.  
 **Location:** `docs/architecture/SYSTEM_OVERVIEW.md`  
@@ -8,7 +8,7 @@
 
 ## 1. Executive Summary & Purpose
 
-ELINOR IQ V2 is a unified retail intelligence, customer analytics, and multi-channel reporting platform built for Elinor Boutique. It integrates historical and operational retail data across online e-commerce channels (website and Shopino marketplace) and physical retail stores (Sari, Gorgan, Capri). 
+ELINOR IQ is a unified retail intelligence, customer analytics, and multi-channel reporting platform built for Elinor Boutique. It integrates historical and operational retail data across online e-commerce channels (website and Shopino marketplace) and physical retail stores (Sari, Gorgan, Capri). 
 
 The system provides:
 1. Unified customer identity resolution and Customer 360 profiles.
@@ -122,7 +122,7 @@ The deployment architecture is fully containerized via `docker-compose.yml` and 
 
 ## 4. Data Ingestion Architecture & Upstream Relationships
 
-ELINOR IQ V2 maintains two distinct ingestion pipelines: a high-speed batch historical importer and an incremental live API synchronizer.
+ELINOR IQ maintains two distinct ingestion pipelines: a high-speed batch historical importer and an incremental live API synchronizer.
 
 ```
 ┌──────────────────────────────────────────────┐
@@ -158,7 +158,7 @@ The upstream source is a monolithic MariaDB 10.6 database named `elinor_new`.
 Key structural differences and mappings:
 1. **Separation of Sales Tables**:
    - In upstream MariaDB, online e-commerce sales reside in `orders` / `order_items`. Physical store sales reside in `mini_orders` / `mini_order_items`.
-   - In ELINOR IQ V2, this architectural separation is deliberately preserved. Online orders map to `Order` (`orders`), while physical store sales map to `PosSale` (`pos_sales`) and `PosSaleItem` (`pos_sale_items`). There is no artificial merge of POS headers into the online `orders` table.
+   - In ELINOR IQ, this architectural separation is deliberately preserved. Online orders map to `Order` (`orders`), while physical store sales map to `PosSale` (`pos_sales`) and `PosSaleItem` (`pos_sale_items`). There is no artificial merge of POS headers into the online `orders` table.
 2. **Unified Customer Master**:
    - Both online `orders.customer_id` and POS `mini_orders.customer_id` reference upstream `customers.id`.
    - V2 mirrors this in `apps.customers.models.Customer`, indexing records by `source_id = customers.id`. Both `Order.customer` and `PosSale.customer` point to this shared master entity.
@@ -218,7 +218,7 @@ Key structural differences and mappings:
 
 ```
 ┌────────────────────────┐        ┌────────────────────────┐        ┌────────────────────────┐
-│  Upstream Elinor API   │◄───────┤    ELINOR IQ V2        ├───────►│  Client Web Browsers   │
+│  Upstream Elinor API   │◄───────┤    ELINOR IQ           ├───────►│  Client Web Browsers   │
 │(api.elinorboutique.com)│  HTTPS │  (Reverse Proxy / Nginx)│  HTTPS │  (React 18 Dashboard)  │
 └────────────────────────┘        └────────────────────────┘        └────────────────────────┘
 ```
