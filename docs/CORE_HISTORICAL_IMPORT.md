@@ -1,4 +1,4 @@
-# ELINOR IQ v2 — Core Historical Import
+# ELINOR IQ — Core Historical Import
 
 **Status:** complete. Inventory, procurement, loyalty, campaigns, invoices/payments, and CMS were not imported.
 

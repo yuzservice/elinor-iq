@@ -1,10 +1,10 @@
-# ELINOR IQ V2 — Module Registry
+# ELINOR IQ — Module Registry
 
 **Document status:** Verified against source code and application architecture.  
 **Location:** `docs/modules/MODULE_REGISTRY.md`  
 **Last updated:** 2026-10-22  
 
-This registry catalogs the core architectural modules of ELINOR IQ V2. Each entry documents the module's responsibilities, primary source code paths, database models, services, APIs, frontend touchpoints, inter-module dependencies, and traceability status.
+This registry catalogs the core architectural modules of ELINOR IQ. Each entry documents the module's responsibilities, primary source code paths, database models, services, APIs, frontend touchpoints, inter-module dependencies, and traceability status.
 
 ---
 
@@ -255,9 +255,8 @@ This registry catalogs the core architectural modules of ELINOR IQ V2. Each entr
   - `backend/apps/integrations/elinor/dump_import/timezone_repair.py`
   - `backend/apps/integrations/elinor/management/commands/import_elinor_core.py`
   - `backend/apps/integrations/elinor/management/commands/fix_dump_timestamps.py`
-  - `backend/apps/integrations/elinor/management/commands/sync_elinor_hourly.py`
+  - `backend/apps/integrations/elinor/management/commands/sync_elinor_hourly.py` (supports `--nightly` 7-day force recheck)
   - `backend/apps/integrations/elinor/management/commands/sync_elinor_pos.py`
-  - `backend/apps/integrations/elinor/management/commands/repair_pos_sync.py`
   - `backend/apps/integrations/elinor/management/commands/import_elinor_gateway_payments.py`
 - **Primary Database Models:**
   - `SyncRun` (`sync_runs` table): Tracks sync batches, status (`RUNNING`, `SUCCESS`, `FAILED`, `PAUSED`), timestamps, request counters, and JSON execution reports.

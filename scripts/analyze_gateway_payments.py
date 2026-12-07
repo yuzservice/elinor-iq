@@ -4,7 +4,7 @@ import re
 from collections import Counter, defaultdict
 from datetime import datetime
 
-SOURCE = "/Users/rezasoltani/Documents/elinor-iq-v2/source/elinor_new13-septamber-2026.sql"
+SOURCE = "/Users/rezasoltani/Documents/elinor-iq/source/elinor_new13-septamber-2026.sql"
 ORDER_TYPE = "Modules\\\\Order\\\\Entities\\\\Order"
 
 

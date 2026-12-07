@@ -1,4 +1,4 @@
-# Elinor IQ V2 — Knowledge Base
+# Elinor IQ — Knowledge Base
 
 ## Existing Documentation
 - [[CORE_HISTORICAL_IMPORT]]

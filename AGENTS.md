@@ -1,4 +1,4 @@
-# ELINOR IQ V2: rules for every AI assistant and engineer
+# ELINOR IQ: rules for every AI assistant and engineer
 
 This file is the single source of project rules for any tool (Codex, Claude, Cursor, a person). `CLAUDE.md` only points here.
 Knowledge lives in this repo, not in chat history or account memory.

@@ -451,7 +451,7 @@ export function SettingsPage() {
               <CoverageTable report={coverage ?? data.sync.week} custom={Boolean(coverage)} />
 
               <p className="text-xs leading-6 text-faint">
-                تأیید شده یعنی تعداد ذخیره‌شده با تعداد سفارش‌هایی که API برای همان روز و شعبه برگردانده برابر است. همگام‌سازی خودکار فقط امروز و دیروز را می‌خواند. اگر در یک ماه گذشته روزی غیر از تأیید شده باشد — اختلاف، نیمه‌کاره یا خوانده‌نشده — همان روز هم دوباره خوانده می‌شود. روزهای قدیمی‌تر فقط با همگام‌سازی دستی همان تاریخ به‌روز می‌شوند.
+                تأیید شده یعنی تعداد ذخیره‌شده با تعداد سفارش‌هایی که API برای همان روز و شعبه برگردانده برابر است. همگام‌سازی ساعتی به‌طور خودکار امروز و دیروز را می‌خواند و هر روزِ غیرتأییدشده (اختلاف، نیمه‌کاره یا خوانده‌نشده) در ۳۰ روز گذشته را دوباره بررسی می‌کند. همچنین شب‌ها ۷ روز اخیر برای ثبت تغییرات و ویرایش‌های بعدی بازخوانی می‌شود. روزهای قدیمی‌تر فقط با همگام‌سازی دستی همان بازه به‌روز می‌شوند.
               </p>
             </section>
 
@@ -512,7 +512,7 @@ export function SettingsPage() {
                 <h2 className="text-[15px] font-bold text-ink">پشتیبان‌گیری و مشخصات سیستم</h2>
                 <p className="text-xs leading-6 text-muted">{data.backup.note}</p>
                 <div className="pt-1">
-                  <Field label="محصول" value="ELINOR IQ v2" ltr />
+                  <Field label="محصول" value="ELINOR IQ" ltr />
                   <Field label="پایگاه داده" value="PostgreSQL 16" ltr />
                   <Field label="نرخ مجاز API" value="۴۵ درخواست / دقیقه" />
                 </div>
