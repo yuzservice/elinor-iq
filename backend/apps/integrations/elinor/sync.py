@@ -52,7 +52,7 @@ HOURLY_ONLINE_DETAILS_LIMIT = int(getattr(settings, "ELINOR_SYNC_HOURLY_ONLINE_D
 HOURLY_POS_LOOKBACK_DAYS = int(getattr(settings, "ELINOR_SYNC_HOURLY_POS_DAYS", "3"))
 HOURLY_POS_MAX_SALES = int(getattr(settings, "ELINOR_SYNC_HOURLY_POS_MAX_SALES", "300"))
 RECENT_SYNC_DAYS = 2
-REPAIR_LOOKBACK_DAYS = 3
+REPAIR_LOOKBACK_DAYS = 30
 COVERAGE_BRANCHES = ("online", "sari", "gorgan")
 SYNC_STALE_MINUTES = 20
 
@@ -499,10 +499,7 @@ class SyncService:
             repaired = repair_stored_customer_profiles()
             if repaired:
                 logger.info("Filled %s customer profiles from stored API payloads.", repaired)
-            repaired_syncs = repair_mismatched_pos_day_syncs()
-            if repaired_syncs:
-                logger.info("Repaired %s truncated POS day sync records.", repaired_syncs)
-            # Today and yesterday first. Then unhealthy days in the past month,
+            # Today and yesterday first. Then unhealthy days in the past 30 days,
             # newest first, so an old mismatch cannot spend the run.
             if pos_days and self.client.requests_made < MAX_REQUESTS_PER_RUN:
                 if self._reconcile_coverage(
@@ -512,10 +509,10 @@ class SyncService:
                     days=pos_days,
                 ):
                     return self.run
-
-            self._sync_orders(online_start, online_end, fetch_details=False)
-            if self.run.status == SyncRun.STATUS_PAUSED:
-                return self.run
+            elif not pos_days:
+                self._sync_orders(online_start, online_end, fetch_details=False)
+                if self.run.status == SyncRun.STATUS_PAUSED:
+                    return self.run
 
             details_limit = min(
                 HOURLY_ONLINE_DETAILS_LIMIT,
@@ -568,10 +565,10 @@ class SyncService:
         page = 1
         last_page = 1
         last_created = None
-        seen = 0
+        seen_ids = set()
         while page <= last_page:
             if self.client.requests_made >= MAX_REQUESTS_PER_RUN:
-                self._last_online_seen = seen
+                self._last_online_seen = len(seen_ids)
                 self._finish(
                     SyncRun.STATUS_PAUSED,
                     error="Paused while fetching online orders to respect Elinor API rate limits.",
@@ -588,13 +585,14 @@ class SyncService:
             logger.info("orders_light page %s/%s (%s rows)", page, last_page, len(rows))
             for row in rows:
                 self._upsert_light_order(row)
+                source_id = as_int(row.get("id"), default=None)
                 created = parse_datetime(row.get("created_at"))
-                if count_on is None or (created and timezone.localtime(created).date() == count_on):
-                    seen += 1
+                if source_id and (count_on is None or (created and timezone.localtime(created).date() == count_on)):
+                    seen_ids.add(source_id)
                 last_created = created or last_created
             page += 1
             self._persist_progress()
-        self._last_online_seen = seen
+        self._last_online_seen = len(seen_ids)
 
         if fetch_details:
             pending = Order.objects.filter(created_at__gte=start, created_at__lt=end).order_by("source_id")
@@ -679,12 +677,13 @@ class SyncService:
                     row.branch: row.sales_upserted
                     for row in PosDaySync.objects.filter(day=day, branch__in=self._active_pos_branches())
                 }
-                self._day_branch_seen = {
+                self._day_branch_prev_seen = {
                     branch: prev_marks.get(branch, 0)
                     for branch in self._active_pos_branches()
                 }
             else:
-                self._day_branch_seen = {branch: 0 for branch in self._active_pos_branches()}
+                self._day_branch_prev_seen = {branch: 0 for branch in self._active_pos_branches()}
+            self._day_branch_seen_ids = {branch: set() for branch in self._active_pos_branches()}
             day_end = day + timedelta(days=1)
             last_page = page
             previous_ids = set()
@@ -727,11 +726,7 @@ class SyncService:
                     len(rows),
                     payload.get("total"),
                 )
-                stopped_mid_page = False
                 for row in rows:
-                    if max_sales is not None and processed >= max_sales:
-                        stopped_mid_page = True
-                        break
                     store_source_id = as_int(row.get("store_id"), default=0)
                     if self.pos_store_ids is not None and store_source_id not in self.pos_store_ids:
                         continue
@@ -739,9 +734,10 @@ class SyncService:
                         (key for key, store_id in POS_BRANCH_STORE_IDS.items() if store_id == store_source_id),
                         "",
                     )
+                    source_id = as_int(row.get("id"), default=None)
                     row_day = local_row_day(row)
-                    if branch_key and (row_day is None or row_day == day):
-                        self._day_branch_seen[branch_key] = self._day_branch_seen.get(branch_key, 0) + 1
+                    if source_id and branch_key and (row_day is None or row_day == day):
+                        self._day_branch_seen_ids.setdefault(branch_key, set()).add(source_id)
                     needs_details = self._pos_details_needed(row)
                     sale = self._upsert_pos_header(row)
                     if not sale:
@@ -754,17 +750,13 @@ class SyncService:
                         except Exception as exc:
                             self.failures += 1
                             logger.warning("POS %s details failed: %s", sale.source_id, exc)
-                if stopped_mid_page:
-                    self._pause_pos_day(cursor, day, start_date, end_date, page, day_count)
-                    logger.info("POS day %s paused on page %s after %s sales; will resume.", day.isoformat(), page, day_count)
-                    return False
                 page += 1
                 self._persist_progress()
-                if max_sales is not None and processed >= max_sales:
+                if max_sales is not None and processed >= max_sales and page <= last_page:
                     self._pause_pos_day(cursor, day, start_date, end_date, page, day_count)
                     logger.info("POS day %s page %s is next; sales cap reached.", day.isoformat(), page)
                     return False
-                if self.client.requests_made >= MAX_REQUESTS_PER_RUN:
+                if self.client.requests_made >= MAX_REQUESTS_PER_RUN and page <= last_page:
                     self._pause_pos_day(cursor, day, start_date, end_date, page, day_count)
                     self._finish(
                         SyncRun.STATUS_PAUSED,
@@ -773,7 +765,7 @@ class SyncService:
                     return True
 
             logger.info("POS day %s upserted %s sales", day.isoformat(), day_count)
-            self._note_pos_day(day, PosDaySync.STATUS_COMPLETE, next_page=1, sales=day_count, seen=self._day_branch_seen)
+            self._note_pos_day(day, PosDaySync.STATUS_COMPLETE, next_page=1, sales=day_count, seen=self._current_day_branch_seen())
             day += timedelta(days=1)
             self._save_pos_cursor(cursor, day, start_date, end_date, next_page=1)
 
@@ -804,22 +796,8 @@ class SyncService:
             paused = self._sync_pos_sales(day, day, max_sales=day_cap)
             if paused or self.run.status != SyncRun.STATUS_RUNNING:
                 return True
-            if self._coverage_still_partial(day, self._active_pos_branches()):
-                return False
             paused = self._sync_online_days(day, day)
             if paused or self.run.status != SyncRun.STATUS_RUNNING:
-                return True
-            if self._coverage_still_partial(day, ["online"]):
-                return False
-        return False
-
-    def _coverage_still_partial(self, day, branches):
-        if self._pos_day_is_open(day):
-            return False
-        marks = {row.branch: row for row in PosDaySync.objects.filter(day=day, branch__in=branches)}
-        for branch in branches:
-            mark = marks.get(branch)
-            if mark is None or mark.status != PosDaySync.STATUS_COMPLETE:
                 return True
         return False
 
@@ -898,17 +876,22 @@ class SyncService:
         counts = seen if seen is not None else {branch: sales for branch in branches}
         self._note_branches(day, branches, status, next_page, counts)
 
+    def _current_day_branch_seen(self):
+        branches = self._active_pos_branches()
+        prev = getattr(self, "_day_branch_prev_seen", {})
+        seen_ids = getattr(self, "_day_branch_seen_ids", {})
+        return {
+            branch: int(prev.get(branch, 0)) + len(seen_ids.get(branch, ()))
+            for branch in branches
+        }
+
     def _note_branches(self, day, branches, status, next_page, seen):
         now = timezone.now()
         for branch in branches:
             seen_count = int(seen.get(branch, 0))
-            stored = branch_stored_count(day, branch)
             if status == PosDaySync.STATUS_COMPLETE:
-                # If a day was read in partial chunks, seen_count could be lower than
-                # records already safely stored in database from earlier chunks.
-                # Never truncate api_count below stored sales count for completed days.
-                api_count = max(seen_count, stored)
-                upserted = max(seen_count, stored)
+                api_count = seen_count
+                upserted = seen_count
             else:
                 api_count = None
                 upserted = seen_count
@@ -926,7 +909,7 @@ class SyncService:
 
     def _pause_pos_day(self, cursor, day, start_date, end_date, page, sales):
         self._save_pos_cursor(cursor, day, start_date, end_date, next_page=page)
-        self._note_pos_day(day, PosDaySync.STATUS_PARTIAL, next_page=page, sales=sales, seen=self._day_branch_seen)
+        self._note_pos_day(day, PosDaySync.STATUS_PARTIAL, next_page=page, sales=sales, seen=self._current_day_branch_seen())
 
     def _pos_details_needed(self, row):
         if self.force_pos:

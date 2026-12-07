@@ -1,4 +1,4 @@
-# ELINOR IQ V2 — Feature Verification Matrix
+# ELINOR IQ — Feature Verification Matrix
 
 **Document status:** Verified against source code, test definitions, and architectural documentation.  
 **Location:** `docs/implementation-status/FEATURE_MATRIX.md`  

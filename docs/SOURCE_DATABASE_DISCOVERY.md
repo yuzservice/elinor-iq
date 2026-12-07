@@ -1,6 +1,6 @@
-# ELINOR IQ v2 — Source Database Discovery
+# ELINOR IQ — Source Database Discovery
 
-**Phase:** read-only analysis. No data was imported into ELINOR IQ v2 PostgreSQL. The dump file was not modified. No source tables were created, altered, updated, or deleted.
+**Phase:** read-only analysis. No data was imported into ELINOR IQ PostgreSQL. The dump file was not modified. No source tables were created, altered, updated, or deleted.
 
 **Dump file actually used:** `source/elinor_new13-septamber-2026.sql` (5.4 GB).  
 The path `source/elinor_source.sql` does not exist in this workspace.
@@ -518,13 +518,13 @@ Do not import inventory tables for current sales/customer analytics. `store_item
 
 ## 12. Not-needed-currently tables
 
-Unrelated to current ELINOR IQ v2 scope (sales history, product sales, customer reports, Customer 360):
+Unrelated to current ELINOR IQ scope (sales history, product sales, customer reports, Customer 360):
 
 `actions`, `activity_log`, `advertisement_positions`, `advertisements`, `agencies`, `announcements`, `attribute_category`, `brand_category`, `comments`, `contacts`, `customer_role_shipping`, `f_a_q_categories`, `f_a_qs`, `failed_jobs`, `group_charges`, `instagram_posts`, `jobs`, `listen_charges`, `menu_groups`, `menu_items`, `migrations`, `model_has_permissions`, `model_has_roles`, `model_views`, `notifications`, `pages`, `password_resets`, `permissions`, `personal_access_tokens`, `popups`, `post_categories`, `posts`, `product_comments`, `role_has_permissions`, `roles`, `shipping_excels`, `shippables`, `site_views`, `sliders`, `sms_tokens`, `stories`, `support_request_answers`, `support_requests`, `views`, `z_trash_cities2`.
 
 ---
 
-## 13. Proposed ELINOR IQ v2 target model
+## 13. Proposed ELINOR IQ target model
 
 The minimal model in the brief is enough, with one explicit sales-line enum and one stock-location lookup that is **not** a sales fact.
 
