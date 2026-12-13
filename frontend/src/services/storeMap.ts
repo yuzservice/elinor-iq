@@ -164,10 +164,13 @@ export const storeMapService = {
       body: JSON.stringify({ branch, date, shifts }),
     }),
   commissionRates: () => api<CommissionRatesResponse>("/store-map/commission/rates/"),
-  saveCommissionRates: (rates: { staff_id: number; line_id: number; rate_percent: number }[]) =>
+  saveCommissionRates: (
+    rates: { staff_id: number; line_id: number; rate_percent: number }[],
+    cashier_rates?: { staff_id: number; rate: number }[],
+  ) =>
     api<CommissionRatesResponse>("/store-map/commission/rates/", {
       method: "PUT",
-      body: JSON.stringify({ rates }),
+      body: JSON.stringify(cashier_rates !== undefined ? { rates, cashier_rates } : { rates }),
     }),
   saveCommissionOverride: (posItemId: number, staffId: number | null, note = "") =>
     api<{ pos_item_id: number; staff_id: number | null; staff_name: string | null; note: string }>(

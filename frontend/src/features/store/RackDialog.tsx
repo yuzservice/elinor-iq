@@ -5,7 +5,7 @@ import { toEnDigits, toFaDigits } from "../../lib/dates";
 import { storeMapService, type SlotUpdate } from "../../services/storeMap";
 import { STATUS } from "../products/display";
 import { SAVE_TEXT, type SaveStatus } from "./autosave";
-import { conicColors, elementLabel, elements, firstEmpty, inkOn, placed, placedProducts, slotFor, slotProducts, type Element } from "./geometry";
+import { elementLabel, elements, firstEmpty, placed, placedProducts, slotFor, slotProducts, type Element } from "./geometry";
 import type { MapProduct, Rack, Template } from "./types";
 
 type Props = {
@@ -28,7 +28,7 @@ const rad = (deg: number) => (deg * Math.PI) / 180;
 
 function Swatch({ product, size = 26 }: { product: MapProduct | null; size?: number }) {
   return (
-    <span className="flex-none rounded-[7px]" style={{ width: size, height: size, ...(product ? { background: product.color ?? "var(--accent)", border: "1px solid var(--border)" } : { border: "1px dashed var(--text-faint)" }) }} />
+    <span className="flex-none rounded-[7px]" style={{ width: size, height: size, ...(product ? { background: "#f3f3f3", border: "1px solid var(--map-wall)" } : { border: "1px dashed var(--text-faint)" }) }} />
   );
 }
 
@@ -62,7 +62,7 @@ function LineDrawing({ rack, t, selected, setSelected, readOnly }: { rack: Rack;
             {p.kind === "half" ? (
               <span aria-hidden="true" className="absolute inset-y-0 left-[calc(50%-2px)] flex w-1 flex-col overflow-hidden rounded-sm">
                 {has ? items.map((item) => (
-                  <span key={item.id} className="flex-1" style={{ background: on ? "var(--accent)" : item.color ?? "var(--accent)" }} />
+                  <span key={item.id} className="flex-1" style={{ background: on ? "var(--accent)" : "#f3f3f3" }} />
                 )) : <span className="flex-1" style={{ background: on ? "var(--accent)" : "var(--text-faint)" }} />}
               </span>
             ) : null}
@@ -74,11 +74,11 @@ function LineDrawing({ rack, t, selected, setSelected, readOnly }: { rack: Rack;
                     data-product-id={item.id}
                     className="flex min-w-0 flex-1 items-center justify-center px-1"
                     style={{
-                      background: `color-mix(in srgb, ${item.color ?? "var(--accent)"} 38%, transparent)`,
-                      borderInlineEnd: idx < items.length - 1 ? "1px solid rgba(255,255,255,.35)" : undefined,
+                      background: "#f3f3f3",
+                      borderInlineEnd: idx < items.length - 1 ? "1px solid rgba(15,23,42,.18)" : undefined,
                     }}
                   >
-                    <span className="truncate text-xs font-semibold text-ink">{toFaDigits(item.short_code)}</span>
+                    <span className="truncate text-xs font-semibold text-[#0f172a]">{toFaDigits(item.short_code)}</span>
                   </span>
                 ))}
               </span>
@@ -127,9 +127,9 @@ function HubDrawing({ rack, t, selected, setSelected, readOnly }: { rack: Rack; 
                   title={has ? names : undefined}
                   className="absolute z-[2] h-[26px] min-w-[40px] max-w-[120px] cursor-pointer rounded-lg px-[7px] font-[inherit] text-[11.5px] font-bold"
                   style={{ left: c * r + s * off, top: -s * r + c * off, transform: "translate(-50%, -50%)", boxSizing: "border-box",
-                    background: has ? conicColors(items, "var(--accent)") : "var(--elevated)",
-                    color: items.length === 1 ? inkOn(items[0].color) : "var(--text-secondary)",
-                    border: `2px ${has ? "solid" : "dashed"} ${on ? "var(--accent)" : has ? "color-mix(in srgb, var(--text) 25%, transparent)" : "var(--text-faint)"}`,
+                    background: has ? "#f3f3f3" : "var(--elevated)",
+                    color: has ? "#0f172a" : "var(--text-secondary)",
+                    border: `2px ${has ? "solid" : "dashed"} ${on ? "var(--accent)" : has ? "var(--map-wall)" : "var(--text-faint)"}`,
                     boxShadow: on ? "0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent)" : undefined }}>
                   {items.length >= 2 ? (
                     <span className="block truncate rounded bg-[var(--map-chip)] px-1 text-[10.5px] text-ink">

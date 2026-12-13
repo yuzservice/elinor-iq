@@ -128,7 +128,7 @@ def test_staff_stores_cashiers(env):
 
 def test_cashier_commission_counts_only_qualifying_invoices_inside_shift(env):
     manager = _client(User.ROLE_MANAGER)
-    staff = StoreCommissionStaff.objects.create(name="مریم", branch=SalesLine.SARI, cashier_ids=[7])
+    staff = StoreCommissionStaff.objects.create(name="مریم", branch=SalesLine.SARI, cashier_ids=[7], cashier_rate=2500)
     assert _shift(manager, staff).status_code == 200
 
     # Counted: three qualifying invoices by cashier 7 inside the shift.
@@ -145,12 +145,13 @@ def test_cashier_commission_counts_only_qualifying_invoices_inside_shift(env):
 
     report = manager.get(REPORT_URL, {"branch": "SARI", "from": "2026-12-02", "to": "2026-12-02"}).json()
     assert report["summary"]["invoices"] == 3
+    assert report["summary"]["commission"] == 7500
     assert report["summary"]["staff_count"] == 1
-    assert "commission" not in report["summary"]
     row = report["staff_rows"][0]
     assert row["staff_id"] == staff.id
     assert row["invoices"] == 3
-    assert "commission" not in row and "cashier_rate" not in row
+    assert row["cashier_rate"] == 2500.0
+    assert row["commission"] == 7500
     assert row["by_cashier"][0]["name"] == "حدیث عمران"
     assert row["by_cashier"][0]["invoices"] == 3
 
@@ -159,6 +160,16 @@ def test_cashier_commission_counts_only_qualifying_invoices_inside_shift(env):
         {"branch": "SARI", "from": "2026-12-02", "to": "2026-12-02", "hour_from": "11:00", "hour_to": "12:00"},
     ).json()
     assert windowed["summary"]["invoices"] == 1
+    assert windowed["summary"]["commission"] == 2500
+
+    # Rates endpoint saves cashier_rate alongside line rates.
+    rates_res = manager.put(
+        "/api/store-map/commission/rates/",
+        {"rates": [], "cashier_rates": [{"staff_id": staff.id, "rate": 3000}]},
+        format="json",
+    )
+    assert rates_res.status_code == 200
+    assert rates_res.json()["staff"][0]["cashier_rate"] == 3000.0
 
 
 def test_shared_cashier_is_credited_to_one_staff(env):

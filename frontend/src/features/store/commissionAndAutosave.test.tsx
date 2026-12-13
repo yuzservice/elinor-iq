@@ -99,6 +99,43 @@ describe("RatesMatrixCard & RackCommissionView per-unit multiplier", () => {
     expect(host.textContent).toContain("عددی نامنفی");
   });
 
+  it("renders and saves the cashier (صندوق) rate column", async () => {
+    mocks.commissionRates.mockResolvedValue({
+      staff: [{ id: 1, name: "حدیث", branch: "SARI", line_ids: [], cashier_ids: [7], cashier_rate: 1500 }],
+      lines: [{ id: 10, name: "مانتو" }],
+      rates: [{ staff_id: 1, line_id: 10, rate_percent: 0 }],
+    });
+    mocks.saveCommissionRates.mockResolvedValue({
+      staff: [{ id: 1, name: "حدیث", branch: "SARI", line_ids: [], cashier_ids: [7], cashier_rate: 3000 }],
+      lines: [{ id: 10, name: "مانتو" }],
+      rates: [{ staff_id: 1, line_id: 10, rate_percent: 0 }],
+    });
+
+    await act(async () => {
+      root.render(<RatesMatrixCard />);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(host.textContent).toContain("(تومان / فاکتور)");
+    const cashierInput = host.querySelector<HTMLInputElement>("input[aria-label='حدیث - صندوق']")!;
+    expect(cashierInput.value).toBe("1500");
+
+    act(() => setInputValue(cashierInput, "۳٬۰۰۰"));
+    const saveBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("ذخیره ضرایب"))!;
+    await act(async () => {
+      saveBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.saveCommissionRates).toHaveBeenCalledWith(
+      [{ staff_id: 1, line_id: 10, rate_percent: 0 }],
+      [{ staff_id: 1, rate: 3000 }],
+    );
+  });
+
   it("shows unit * rate = commission breakdown without percent signs", async () => {
     const data: RackCommissionResponse = {
       branch: "SARI",

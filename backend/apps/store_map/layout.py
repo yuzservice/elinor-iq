@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.products.models import Color, Product, ProductMetrics, Variant
+from apps.products.models import Product, ProductMetrics
 
 from .codes import display_title, short_code
 from .errors import Blocked, Conflict, Invalid  # noqa: F401 (re-exported for the views)
@@ -22,38 +22,17 @@ TEHRAN = ZoneInfo("Asia/Tehran")
 
 
 def product_cards(product_ids):
-    """{id: {id, title, short_code, color, status}} for the given products, in three queries."""
+    """{id: {id, title, short_code, color, status}} for the given products, in two queries."""
     ids = {pid for pid in product_ids if pid}
     if not ids:
         return {}
     statuses = dict(ProductMetrics.objects.filter(product_id__in=ids).values_list("product_id", "status"))
-    colors = {}
-    variants = (
-        Variant.objects.filter(product_id__in=ids, deleted_at__isnull=True)
-        .exclude(color__code="")
-        .exclude(color__isnull=True)
-        .order_by("product_id", "id")
-        .values_list("product_id", "color__code")
-    )
-    for pid, code in variants:
-        colors.setdefault(pid, code)
-    # Many variants carry only a colour name: match it to the colour table by name.
-    named = {}
-    for pid, name in (
-        Variant.objects.filter(product_id__in=ids - colors.keys(), deleted_at__isnull=True).exclude(color_name="")
-        .order_by("product_id", "id").values_list("product_id", "color_name")
-    ):
-        named.setdefault(pid, name.strip())
-    if named:
-        hexes = dict(Color.objects.filter(name__in=set(named.values())).exclude(code="").values_list("name", "code"))
-        colors.update({pid: hexes[name] for pid, name in named.items() if name in hexes})
-    colors = {pid: code if code.startswith("#") else f"#{code}" for pid, code in colors.items()}
     return {
         p.id: {
             "id": p.id,
             "title": display_title(p.title) or str(p.id),
             "short_code": short_code(p.id, p.title),
-            "color": colors.get(p.id),
+            "color": None,
             "status": statuses.get(p.id),
         }
         for p in Product.objects.filter(id__in=ids).only("id", "title")

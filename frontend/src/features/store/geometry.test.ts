@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  ZOOM, applyCreated, applyTemplateResult, armCodes, byId, clampRack, codeFs, conicColors, copyRack, elementLabel, elements, filledRacks, findRacks, firstEmpty, fitPieces,
-  fitZoom, footprint, freeAngle, hubOrigin, inkOn, minStore, newRack, nextCode, nextEmpty, nextRotation, overlapping, placed, placedProducts, showsCode, sides, slotFor,
+  ZOOM, applyCreated, applyTemplateResult, armCodes, byId, clampRack, codeFs, copyRack, elementLabel, elements, filledRacks, findRacks, firstEmpty, fitPieces,
+  fitZoom, footprint, freeAngle, hubOrigin, minStore, newRack, nextCode, nextEmpty, nextRotation, overlapping, placed, placedProducts, showsCode, sides, slotFor,
   slotProducts, stepRadius, tipLabelTransform, toDoc, toTemplateDoc,
 } from "./geometry";
 import type { Layout, MapProduct, Rack, Slot, Template, TemplateArm, TemplatePiece } from "./types";
@@ -97,10 +97,6 @@ describe("hub drawing helpers", () => {
 
   it("keeps codes readable", () => {
     expect([codeFs(4), codeFs(11.4), codeFs(30)]).toEqual([9, 11, 14]);
-    expect(inkOn("#ffffff")).toBe("#0a0e14");
-    expect(inkOn("#f9a8d4")).toBe("#0a0e14");
-    expect(inkOn("#1e3a8a")).toBe("#fff");
-    expect(inkOn(null)).toBe("#fff");
     const p = { kind: "full" as const };
     expect(showsCode(p, true, 40, 12, true)).toBe(true);
     expect(showsCode(p, true, 40, 12, false)).toBe(false);
@@ -194,14 +190,11 @@ describe("multi-product slots", () => {
   const p1 = product(1, "وست جین زنانه ۷۵۵۶", "7556", "#111111");
   const p2 = product(2, "پلوشرت کبریتی آستین بلند زنانه 7220", "7220", "#abcdef");
 
-  it("normalizes single and multiple slot products, counts items and builds conic swatches", () => {
+  it("normalizes single and multiple slot products and counts items", () => {
     expect(slotProducts(undefined)).toEqual([]);
     expect(slotProducts({ id: 1, piece_id: 11, arm_id: null, step: null, product: p1 })).toEqual([p1]);
     expect(slotProducts({ id: 1, piece_id: 11, arm_id: null, step: null, products: [], product: null })).toEqual([]);
     expect(slotProducts({ id: 1, piece_id: 11, arm_id: null, step: null, products: [p1, p2], product: p1 })).toEqual([p1, p2]);
-    expect(conicColors([])).toBe("transparent");
-    expect(conicColors([p1])).toBe("#111111");
-    expect(conicColors([p1, p2])).toBe("conic-gradient(#111111 0.00% 50.00%, #abcdef 50.00% 100.00%)");
   });
 
   it("formats arm codes, slot occupancy and search across multi-product slots", () => {

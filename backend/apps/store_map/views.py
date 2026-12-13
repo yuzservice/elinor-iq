@@ -425,7 +425,7 @@ def commission_rates(request):
     if not store_commission_manage_access(request.user):
         return DENIED
     try:
-        saved = save_rates(request.data.get("rates"), request.user)
+        saved = save_rates(request.data.get("rates"), request.user, request.data.get("cashier_rates"))
     except Invalid as error:
         return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
     return Response(saved)
