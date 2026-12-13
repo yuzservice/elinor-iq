@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   commissionRates: vi.fn(),
   saveCommissionRates: vi.fn(),
   commissionShifts: vi.fn(),
+  previewCommissionShifts: vi.fn(),
   products: vi.fn(),
 }));
 
@@ -22,6 +23,7 @@ vi.mock("../../services/storeMap", () => ({
     commissionRates: mocks.commissionRates,
     saveCommissionRates: mocks.saveCommissionRates,
     commissionShifts: mocks.commissionShifts,
+    previewCommissionShifts: mocks.previewCommissionShifts,
     products: mocks.products,
   },
 }));
@@ -45,6 +47,8 @@ beforeEach(() => {
   mocks.commissionRates.mockReset();
   mocks.saveCommissionRates.mockReset();
   mocks.commissionShifts.mockReset();
+  mocks.previewCommissionShifts.mockReset();
+  mocks.previewCommissionShifts.mockResolvedValue({ branch: "SARI", date: "2026-12-04", has_sales: false, by_staff: {} });
   mocks.products.mockReset();
   mocks.products.mockResolvedValue({ results: [], page: 1, pages: 1 });
 });
@@ -298,5 +302,56 @@ describe("ShiftsPanel product-category lines", () => {
     expect(host.textContent).toContain("۱ رگال · ۱ دسته محصول");
     const accInput = host.querySelector<HTMLInputElement>("input[aria-label='درصد سهم اکسسوری']");
     expect(accInput?.value).toBe("100");
+  });
+
+  it("shows live debounced commission preview for draft shifts", async () => {
+    mocks.commissionShifts.mockResolvedValue({
+      branch: "SARI",
+      date: "2026-12-04",
+      shifts: [],
+      staff: [
+        { id: 1, name: "ظاهری", branch: "SARI", default_hour_from: "10:00", default_hour_to: "18:00", line_ids: [10] },
+      ],
+      lines: [{ id: 10, name: "رگال چپ", category_ids: [] }],
+      racks: [{ id: 1, code: "R1", commission_line_id: 10 }],
+    });
+    mocks.previewCommissionShifts.mockResolvedValue({
+      branch: "SARI",
+      date: "2026-12-04",
+      has_sales: true,
+      by_staff: {
+        "1": {
+          staff_id: 1,
+          units: 12,
+          revenue_share: 10_000_000,
+          rack_commission: 24_000,
+          invoices: 5,
+          cashier_commission: 10_000,
+          total_commission: 34_000,
+        },
+      },
+    });
+
+    await act(async () => {
+      root.render(<ShiftsPanel />);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const addBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("+ افزودن کارمند"))!;
+    act(() => addBtn.click());
+
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.previewCommissionShifts).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain("۱۲ عدد");
+    expect(host.textContent).toContain("۲۴٬۰۰۰ تومان");
+    expect(host.textContent).toContain("۵ فاکتور");
+    expect(host.textContent).toContain("۳۴٬۰۰۰ تومان");
   });
 });

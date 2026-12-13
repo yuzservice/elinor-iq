@@ -22,8 +22,8 @@ from .commission import TEHRAN, _cashier_names, parse_branch, parse_dates, parse
 from .models import StoreCommissionStaff, StoreStaffShift
 
 
-def cashier_commission_report(params, today=None):
-    """Per-staff cashier invoice counts for one branch over [from, to] and [hour_from, hour_to)."""
+def cashier_commission_report(params, today=None, override_shifts=None):
+    """Per-staff cashier invoice counts for one branch over [from, to] and [hour_from, hour_to]."""
     branch_key, _lines = parse_branch(params.get("branch"))
     if branch_key is None:
         return None
@@ -49,7 +49,19 @@ def cashier_commission_report(params, today=None):
 
     # Staff shift windows on this branch, per Tehran date (presence decides who is credited).
     shifts_by_date = defaultdict(list)
-    if staff_by_id:
+    if override_shifts is not None:
+        for row in override_shifts:
+            sid = row["staff_id"]
+            if sid in staff_by_id:
+                shifts_by_date[date_from].append(
+                    {
+                        "staff_id": sid,
+                        "name": staff_by_id[sid].name,
+                        "minute_from": row["minute_from"],
+                        "minute_to": row["minute_to"],
+                    }
+                )
+    elif staff_by_id:
         for shift in (
             StoreStaffShift.objects.filter(
                 branch=branch_key,

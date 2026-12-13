@@ -208,7 +208,7 @@ def list_shifts(branch, raw_date=None):
     }
 
 
-def save_shifts(branch, raw_date, shifts_data, user):
+def _validate_shifts_payload(branch, raw_date, shifts_data):
     target_date = _parse_date(raw_date, None)
     if target_date is None:
         raise Invalid("تاریخ شیفت نامعتبر است.")
@@ -291,6 +291,11 @@ def save_shifts(branch, raw_date, shifts_data, user):
             "rack_ids": rack_ids,
             "is_warehouse": is_wh,
         })
+    return target_date, cleaned
+
+
+def save_shifts(branch, raw_date, shifts_data, user):
+    target_date, cleaned = _validate_shifts_payload(branch, raw_date, shifts_data)
 
     with transaction.atomic():
         StoreStaffShift.objects.filter(branch=branch, date=target_date).delete()
@@ -463,7 +468,7 @@ def _active_racks_for_product(pid, product_slots, slot_rack):
     return {slot_rack[sid] for sid in product_slots.get(pid, ()) if sid in slot_rack}
 
 
-def rack_commission_report(params, today=None):
+def rack_commission_report(params, today=None, override_shifts=None):
     """Compute rack-attributed POS sales & commission over [from, to] and [hour_from, hour_to) in Tehran time."""
     branch_key, lines = parse_branch(params.get("branch"))
     if branch_key is None or branch_key == "ALL":
@@ -546,27 +551,61 @@ def rack_commission_report(params, today=None):
             racks_by_line[r.commission_line_id].append(r)
 
     shifts_by_date = defaultdict(list)
-    for sh in (
-        StoreStaffShift.objects.filter(
-            branch=branch_key,
-            date__gte=date_from,
-            date__lte=date_to,
-            staff__deleted_at__isnull=True,
-        )
-        .select_related("staff")
-        .prefetch_related("racks", "lines", "staff__lines", "line_allocations__line")
-    ):
-        rw = _shift_rack_weights(sh, racks_by_line)
-        shifts_by_date[sh.date].append({
-            "staff_id": sh.staff_id,
-            "staff_name": sh.staff.name,
-            "minute_from": sh.minute_from,
-            "minute_to": sh.minute_to,
-            "is_warehouse": sh.is_warehouse,
-            "rack_ids": set(rw.keys()),
-            "rack_weights": rw,
-            "line_weights": _shift_line_weights(sh),
-        })
+    if override_shifts is not None:
+        draft_staff_ids = {row["staff_id"] for row in override_shifts}
+        draft_staff_map = {
+            s.id: s
+            for s in StoreCommissionStaff.objects.filter(id__in=draft_staff_ids, deleted_at__isnull=True).prefetch_related("lines")
+        }
+        for row in override_shifts:
+            st_obj = draft_staff_map.get(row["staff_id"])
+            if st_obj is None:
+                continue
+            if row["allocs"]:
+                lw = {lid: float(sp) for lid, sp in row["allocs"]}
+            else:
+                lw = {lid: 100.0 for lid in row["line_ids"]}
+                if not lw and row["use_staff_lines"]:
+                    lw = {l.id: 100.0 for l in st_obj.lines.all() if l.deleted_at is None}
+            rw = {}
+            for lid, w in lw.items():
+                for r in racks_by_line.get(lid, ()):
+                    rw[r.id] = max(rw.get(r.id, 0.0), w)
+            for rid in row["rack_ids"]:
+                if rid in racks_by_id and racks_by_id[rid].deleted_at is None:
+                    rw.setdefault(rid, 100.0)
+            shifts_by_date[date_from].append({
+                "staff_id": st_obj.id,
+                "staff_name": st_obj.name,
+                "minute_from": row["minute_from"],
+                "minute_to": row["minute_to"],
+                "is_warehouse": row["is_warehouse"],
+                "rack_ids": set(rw.keys()),
+                "rack_weights": rw,
+                "line_weights": lw,
+            })
+    else:
+        for sh in (
+            StoreStaffShift.objects.filter(
+                branch=branch_key,
+                date__gte=date_from,
+                date__lte=date_to,
+                staff__deleted_at__isnull=True,
+            )
+            .select_related("staff")
+            .prefetch_related("racks", "lines", "staff__lines", "line_allocations__line")
+        ):
+            rw = _shift_rack_weights(sh, racks_by_line)
+            shifts_by_date[sh.date].append({
+                "staff_id": sh.staff_id,
+                "staff_name": sh.staff.name,
+                "minute_from": sh.minute_from,
+                "minute_to": sh.minute_to,
+                "is_warehouse": sh.is_warehouse,
+                "rack_ids": set(rw.keys()),
+                "rack_weights": rw,
+                "line_weights": _shift_line_weights(sh),
+            })
 
     staff_map = {
         s.id: s.name
@@ -863,4 +902,82 @@ def rack_commission_report(params, today=None):
         "summary": {k: round(v) if k != "total_units" else v for k, v in summary.items()},
         "staff_rows": staff_rows,
         "unracked_items": unracked_items,
+    }
+
+
+def preview_shifts(branch, raw_date, shifts_data):
+    """Dry-run rack + cashier commission preview for unsaved daily shifts without writing to DB."""
+    from .cashier_commission import cashier_commission_report
+
+    target_date, cleaned = _validate_shifts_payload(branch, raw_date, shifts_data)
+    date_iso = target_date.isoformat()
+    params = {"branch": branch, "from": date_iso, "to": date_iso, "include_unracked": "0"}
+
+    rack_rep = rack_commission_report(params, override_shifts=cleaned)
+    cashier_rep = cashier_commission_report({"branch": branch, "from": date_iso, "to": date_iso}, override_shifts=cleaned)
+
+    has_sales = bool(
+        (rack_rep and rack_rep["summary"].get("total_units", 0) > 0)
+        or (cashier_rep and cashier_rep["summary"].get("invoices", 0) > 0)
+    )
+
+    by_staff = {}
+    for row in cleaned:
+        sid = row["staff_id"]
+        by_staff.setdefault(
+            str(sid),
+            {
+                "staff_id": sid,
+                "units": 0.0,
+                "revenue_share": 0,
+                "rack_commission": 0,
+                "invoices": 0,
+                "cashier_commission": 0,
+                "total_commission": 0,
+            },
+        )
+
+    if rack_rep:
+        for r in rack_rep.get("staff_rows", []):
+            entry = by_staff.setdefault(
+                str(r["staff_id"]),
+                {
+                    "staff_id": r["staff_id"],
+                    "units": 0.0,
+                    "revenue_share": 0,
+                    "rack_commission": 0,
+                    "invoices": 0,
+                    "cashier_commission": 0,
+                    "total_commission": 0,
+                },
+            )
+            entry["units"] = r["units"]
+            entry["revenue_share"] = r["revenue_share"]
+            entry["rack_commission"] = r["commission"]
+
+    if cashier_rep:
+        for c in cashier_rep.get("staff_rows", []):
+            entry = by_staff.setdefault(
+                str(c["staff_id"]),
+                {
+                    "staff_id": c["staff_id"],
+                    "units": 0.0,
+                    "revenue_share": 0,
+                    "rack_commission": 0,
+                    "invoices": 0,
+                    "cashier_commission": 0,
+                    "total_commission": 0,
+                },
+            )
+            entry["invoices"] = c["invoices"]
+            entry["cashier_commission"] = c.get("commission", 0)
+
+    for entry in by_staff.values():
+        entry["total_commission"] = entry["rack_commission"] + entry["cashier_commission"]
+
+    return {
+        "branch": branch,
+        "date": date_iso,
+        "has_sales": has_sales,
+        "by_staff": by_staff,
     }
