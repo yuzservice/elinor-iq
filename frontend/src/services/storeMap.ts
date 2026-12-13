@@ -12,6 +12,7 @@ import type {
   RackCommissionResponse,
   RackLinesResponse,
   ServerRack,
+  ShiftsPreviewResponse,
   ShiftsResponse,
   Slot,
   TemplateResult,
@@ -161,6 +162,23 @@ export const storeMapService = {
   ) =>
     api<ShiftsResponse>(queryPath("/store-map/commission/shifts/", { branch }), {
       method: "PUT",
+      body: JSON.stringify({ branch, date, shifts }),
+    }),
+  previewCommissionShifts: (
+    branch: string,
+    date: string,
+    shifts: {
+      staff_id: number;
+      hour_from: string;
+      hour_to: string;
+      is_warehouse: boolean;
+      use_staff_lines: boolean;
+      line_allocations: { line_id: number; share_percent: number }[];
+      rack_ids: number[];
+    }[],
+  ) =>
+    api<ShiftsPreviewResponse>(queryPath("/store-map/commission/shifts/preview/", { branch }), {
+      method: "POST",
       body: JSON.stringify({ branch, date, shifts }),
     }),
   commissionRates: () => api<CommissionRatesResponse>("/store-map/commission/rates/"),

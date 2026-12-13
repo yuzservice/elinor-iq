@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { JalaliDateField } from "../../components/JalaliDatePicker";
 import { formatJalali, toEnDigits, toFaDigits } from "../../lib/dates";
-import { tehranTodayIso } from "../../lib/format";
+import { formatNumber, formatToman, tehranTodayIso } from "../../lib/format";
 import { visibleStoreLines } from "../../lib/salesLines";
 import { storeMapService } from "../../services/storeMap";
 import { LINES } from "../products/display";
-import type { ShiftsResponse } from "./types";
+import type { ShiftsPreviewResponse, ShiftsResponse } from "./types";
 
 const CARD = "rounded-[18px] border border-line bg-surface p-4 sm:p-5";
 const INP = "min-h-[36px] rounded-[10px] border border-line bg-elevated px-2.5 text-[12.5px] text-ink outline-none focus:border-accent";
@@ -46,6 +46,8 @@ export function ShiftsPanel() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
+  const [preview, setPreview] = useState<ShiftsPreviewResponse | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   const toDraft = (s: ShiftsResponse["shifts"][number]): DraftShift => {
     const allocs = (s.line_allocations && s.line_allocations.length
@@ -81,6 +83,65 @@ export function ShiftsPanel() {
   useEffect(() => {
     void load(branch, date);
   }, [branch, date, load]);
+
+  useEffect(() => {
+    if (loading || !drafts.length || !storeMapService.previewCommissionShifts) {
+      setPreview(null);
+      setPreviewLoading(false);
+      return;
+    }
+    let payload: Parameters<NonNullable<typeof storeMapService.previewCommissionShifts>>[2];
+    try {
+      payload = drafts.map((d) => {
+        if (!d.hour_from || !d.hour_to || d.hour_from >= d.hour_to) {
+          throw new Error("invalid_hours");
+        }
+        if (!d.is_warehouse && !d.allocations.length && !d.rack_ids.length) {
+          throw new Error("empty_scope");
+        }
+        return {
+          staff_id: d.staff_id,
+          hour_from: d.hour_from,
+          hour_to: d.hour_to,
+          is_warehouse: d.is_warehouse,
+          use_staff_lines: false,
+          line_allocations: d.allocations.map((a) => {
+            const num = Number(toEnDigits((a.share_percent || "100").trim()));
+            if (Number.isNaN(num) || num < 0 || num > 100) {
+              throw new Error("invalid_share");
+            }
+            return { line_id: a.line_id, share_percent: num };
+          }),
+          rack_ids: d.rack_ids,
+        };
+      });
+    } catch {
+      setPreview(null);
+      setPreviewLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setPreviewLoading(true);
+    const timer = window.setTimeout(() => {
+      void storeMapService
+        .previewCommissionShifts?.(branch, date, payload)
+        .then((res) => {
+          if (!cancelled) setPreview(res);
+        })
+        .catch(() => {
+          if (!cancelled) setPreview(null);
+        })
+        .finally(() => {
+          if (!cancelled) setPreviewLoading(false);
+        });
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [branch, date, drafts, loading]);
 
   const coverageCounts = (sh: DraftShift) => {
     const lineSet = new Set(sh.allocations.map((a) => a.line_id));
@@ -405,6 +466,45 @@ export function ShiftsPanel() {
                           </button>
                         );
                       })}
+                    </div>
+                  ) : null}
+
+                  {previewLoading || preview ? (
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/80 bg-surface/80 px-3 py-2 text-[11.5px]">
+                      {previewLoading ? (
+                        <span className="text-muted">در حال محاسبه پیش‌نمایش عملکرد...</span>
+                      ) : preview && !preview.has_sales ? (
+                        <span className="text-muted">هنوز فروشی برای این روز ثبت نشده است.</span>
+                      ) : preview ? (
+                        (() => {
+                          const p = preview.by_staff[String(sh.staff_id)];
+                          if (!p) return null;
+                          const hasCashier = p.invoices > 0 || p.cashier_commission > 0;
+                          return (
+                            <>
+                              <div className="flex flex-wrap items-center gap-3 text-muted">
+                                <span>
+                                  پیش‌نمایش عملکرد:
+                                  <strong className="ms-1 text-ink">{formatNumber(p.units)} عدد</strong>
+                                  {" · "}
+                                  <span className="text-ink">{formatToman(p.rack_commission)}</span>
+                                </span>
+                                {hasCashier ? (
+                                  <span>
+                                    صندوق:
+                                    <strong className="ms-1 text-ink">{formatNumber(p.invoices)} فاکتور</strong>
+                                    {" · "}
+                                    <span className="text-ink">{formatToman(p.cashier_commission)}</span>
+                                  </span>
+                                ) : null}
+                              </div>
+                              <div className="font-bold text-accent">
+                                جمع: {formatToman(p.total_commission)}
+                              </div>
+                            </>
+                          );
+                        })()
+                      ) : null}
                     </div>
                   ) : null}
                 </div>

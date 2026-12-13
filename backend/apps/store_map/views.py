@@ -42,6 +42,7 @@ from .rack_commission import (
     list_rack_lines,
     list_rates,
     list_shifts,
+    preview_shifts,
     rack_commission_report,
     save_item_override,
     save_rack_lines,
@@ -414,6 +415,20 @@ def commission_shifts(request):
     except Invalid as error:
         return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
     return Response(saved)
+
+
+@api_view(["POST"])
+def commission_shifts_preview(request):
+    if not store_commission_manage_access(request.user):
+        return DENIED
+    branch = _branch(request)
+    if branch is None:
+        return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        preview = preview_shifts(branch, request.data.get("date"), request.data.get("shifts"))
+    except Invalid as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(preview)
 
 
 @api_view(["GET", "PUT"])

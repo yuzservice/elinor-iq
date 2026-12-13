@@ -190,6 +190,23 @@ export type ShiftsResponse = {
   racks: { id: number; code: string; commission_line_id: number | null }[];
 };
 
+export type ShiftPreviewStaffRow = {
+  staff_id: number;
+  units: number;
+  revenue_share: number;
+  rack_commission: number;
+  invoices: number;
+  cashier_commission: number;
+  total_commission: number;
+};
+
+export type ShiftsPreviewResponse = {
+  branch: string;
+  date: string;
+  has_sales: boolean;
+  by_staff: Record<string, ShiftPreviewStaffRow>;
+};
+
 export type RackLinesResponse = {
   branch: string;
   branches: CommissionBranch[];
