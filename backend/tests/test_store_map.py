@@ -279,7 +279,7 @@ def test_assignment_writes_history_that_survives_rack_delete(designer, saved, pr
     patch = lambda pid: designer.patch(f"/api/store-map/slots/{slot}/", {"product_id": pid}, format="json")  # noqa: E731
     first = patch(product.id)
     assert first.status_code == 200
-    assert first.data["product"] == {"id": product.id, "title": "وست جین زنانه ۷۵۵۶", "short_code": "7556", "color": "#111111", "status": "driver"}
+    assert first.data["product"] == {"id": product.id, "title": "وست جین زنانه ۷۵۵۶", "short_code": "7556", "color": None, "status": "driver"}
     assert first.data["piece_id"] == saved["pieces"]["a"]
     assert patch(product.id).status_code == 200  # same product: no new history row
     assert patch(other.id).status_code == 200 and patch(None).status_code == 200
@@ -318,7 +318,7 @@ def test_product_search_is_paginated_and_skips_drafts(designer):
     assert [r["short_code"] for r in found] == ["5501"]
 
 
-def test_product_colour_falls_back_to_the_colour_name(db):
+def test_product_cards_returns_neutral_color(db):
     from apps.store_map.layout import product_cards
 
     Color.objects.create(source_id=2, name="کرم", code="#e1dbdb")
@@ -326,7 +326,7 @@ def test_product_colour_falls_back_to_the_colour_name(db):
     Variant.objects.create(source_id=200, product=named, color_name="کرم")
     bare = Product.objects.create(source_id=21, title="شال", status="available")
     cards = product_cards([named.id, bare.id])
-    assert cards[named.id]["color"] == "#e1dbdb" and cards[bare.id]["color"] is None
+    assert cards[named.id]["color"] is None and cards[bare.id]["color"] is None
     assert cards[bare.id]["short_code"] == str(bare.id) and cards[bare.id]["status"] is None
 
 

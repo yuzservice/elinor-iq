@@ -1,10 +1,10 @@
 /** The store floor. Every rack is drawn from its template: line racks as a spine plus pieces (multiple garments split a
- * piece into side-by-side color bars), hub racks as a post with arms and conic-colored dots. Hover, keyboard focus, or
+ * piece into side-by-side segments), hub racks as a post with arms and neutral dots. Hover, keyboard focus, or
  * touch long-press reveals a viewport-safe card with full non-truncated product titles; tap opens RackDialog on that slot. */
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { toFaDigits } from "../../lib/dates";
 import {
-  CELL, STORE_MAX, ZOOM, along, armCodes, clampRack, codeFs, conicColors, footprint, hubOrigin, minStore,
+  CELL, STORE_MAX, ZOOM, along, armCodes, clampRack, codeFs, footprint, hubOrigin, minStore,
   placed, showsCode, sides, slotFor, slotProducts, snap, stepRadius, tipLabelTransform, type Element, type Templates,
 } from "./geometry";
 import type { Layout, Rack, Template, TemplatePiece } from "./types";
@@ -57,12 +57,12 @@ function LinePieces({
     const has = items.length > 0;
     const a0 = (p.offset_cm / len) * 100, w = p.kind === "full" ? ((p.length_cm ?? 0) / len) * 100 : 0;
     const half = p.kind === "half";
-    const line = has ? "rgba(255,255,255,.55)" : "var(--map-empty-line)";
+    const line = has ? "rgba(15,23,42,.22)" : "var(--map-empty-line)";
     const base: CSSProperties = half
-      ? { position: "absolute", borderRadius: 2, background: has ? "transparent" : "var(--map-empty-line)", zIndex: 2 }
+      ? { position: "absolute", borderRadius: 2, background: has ? "#f3f3f3" : "var(--map-empty-line)", zIndex: 2 }
       : {
         position: "absolute", boxSizing: "border-box", border: `1px solid ${line}`, borderRadius: 3,
-        background: has ? "transparent" : "var(--map-empty)", display: has ? "flex" : undefined,
+        background: has ? "#f3f3f3" : "var(--map-empty)", display: has ? "flex" : undefined,
         flexDirection: vertical ? "column" : "row", overflow: has ? "hidden" : undefined,
       };
     const flipped = rack.rotation === 180 || rack.rotation === 270;
@@ -84,7 +84,7 @@ function LinePieces({
     const halfChipStyle: CSSProperties = {
       position: "absolute", whiteSpace: "nowrap", fontSize: codeFs(Z * 0.26), fontWeight: 700, color: "var(--text)",
       pointerEvents: "none", padding: "1px 4px", borderRadius: 5, background: "var(--map-chip)",
-      border: `1px solid ${items[0]?.color ?? "var(--map-wall)"}`, lineHeight: "14px",
+      border: "1px solid var(--map-wall)", lineHeight: "14px",
       ...(vertical ? { top: "50%", transform: "translateY(-50%)", ...(outer ? { right: -3 } : { left: -3 }) } : { left: "50%", transform: "translateX(-50%)", ...(outer ? { top: -3 } : { bottom: -3 }) }),
     };
 
@@ -98,7 +98,7 @@ function LinePieces({
         {half && has ? (
           <span aria-hidden="true" style={{ position: "absolute", inset: 0, display: "flex", flexDirection: vertical ? "row" : "column", borderRadius: 2, overflow: "hidden", pointerEvents: "none" }}>
             {items.map((item) => (
-              <span key={item.id} style={{ flex: 1, background: item.color ?? "var(--accent)" }} />
+              <span key={item.id} style={{ flex: 1, background: "#f3f3f3" }} />
             ))}
           </span>
         ) : null}
@@ -112,15 +112,15 @@ function LinePieces({
               key={item.id}
               style={{
                 flex: 1, minWidth: 0, minHeight: 0, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden",
-                background: `${item.color ?? "#3b82f6"}cc`,
-                borderInlineEnd: !vertical && idx < items.length - 1 ? "1px solid rgba(255,255,255,.45)" : undefined,
-                borderBottom: vertical && idx < items.length - 1 ? "1px solid rgba(255,255,255,.45)" : undefined,
+                background: "#f3f3f3",
+                borderInlineEnd: !vertical && idx < items.length - 1 ? "1px solid rgba(15,23,42,.2)" : undefined,
+                borderBottom: vertical && idx < items.length - 1 ? "1px solid rgba(15,23,42,.2)" : undefined,
               }}
             >
               {show ? (
                 <span style={{
-                  whiteSpace: "nowrap", fontSize: codeFs(Math.min(thick * 0.55, segLen / 4.4)), fontWeight: 800, letterSpacing: "-.2px", color: "#fff",
-                  textShadow: "0 0 3px #000, 0 1px 2px #000", pointerEvents: "none", writingMode: vertical ? "vertical-rl" : undefined,
+                  whiteSpace: "nowrap", fontSize: codeFs(Math.min(thick * 0.55, segLen / 4.4)), fontWeight: 800, letterSpacing: "-.2px", color: "#0f172a",
+                  pointerEvents: "none", writingMode: vertical ? "vertical-rl" : undefined,
                 }}>
                   {toFaDigits(item.short_code)}
                 </span>
@@ -173,8 +173,8 @@ function HubArms({
                   style={{
                     position: "absolute", left: x - dot / 2, top: y - dot / 2, width: dot, height: dot, borderRadius: "50%", boxSizing: "border-box", zIndex: 2,
                     cursor: interactive ? "pointer" : undefined,
-                    background: items.length ? conicColors(items) : "var(--map-floor)",
-                    border: `1px solid ${items.length ? "rgba(255,255,255,.65)" : "var(--text-faint)"}`,
+                    background: items.length ? "#f3f3f3" : "var(--map-floor)",
+                    border: `1px solid ${items.length ? "var(--map-wall)" : "var(--text-faint)"}`,
                   }}
                 />
               );

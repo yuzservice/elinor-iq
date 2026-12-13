@@ -321,7 +321,11 @@ def save_shifts(branch, raw_date, shifts_data, user):
 
 
 def list_rates():
-    staff = list(StoreCommissionStaff.objects.filter(deleted_at__isnull=True).order_by("name", "id"))
+    staff = list(
+        StoreCommissionStaff.objects.filter(deleted_at__isnull=True)
+        .prefetch_related("lines")
+        .order_by("name", "id")
+    )
     lines = list(StoreCommissionLine.objects.filter(deleted_at__isnull=True).order_by("name", "id"))
     rates = list(
         StoreCommissionRate.objects.filter(
@@ -330,7 +334,17 @@ def list_rates():
         ).values("staff_id", "line_id", "rate_percent")
     )
     return {
-        "staff": [{"id": s.id, "name": s.name, "branch": s.branch} for s in staff],
+        "staff": [
+            {
+                "id": s.id,
+                "name": s.name,
+                "branch": s.branch,
+                "line_ids": [l.id for l in s.lines.all() if l.deleted_at is None],
+                "cashier_ids": [int(cid) for cid in (s.cashier_ids or [])],
+                "cashier_rate": float(s.cashier_rate or 0),
+            }
+            for s in staff
+        ],
         "lines": [{"id": l.id, "name": l.name, "category_ids": list(l.category_ids or [])} for l in lines],
         "rates": [
             {"staff_id": r["staff_id"], "line_id": r["line_id"], "rate_percent": float(r["rate_percent"])}
@@ -339,7 +353,7 @@ def list_rates():
     }
 
 
-def save_rates(rates_data, user):
+def save_rates(rates_data, user, cashier_rates_data=None):
     if not isinstance(rates_data, list):
         raise Invalid("لیست ضرایب نامعتبر است.")
     valid_staff = {s.id for s in StoreCommissionStaff.objects.filter(deleted_at__isnull=True)}
@@ -362,12 +376,35 @@ def save_rates(rates_data, user):
             raise Invalid("ضریب پورسانت باید عددی نامنفی و معتبر باشد.")
         cleaned.append((sid, lid, rate.quantize(Decimal("0.01"))))
 
+    cleaned_cashier = []
+    if cashier_rates_data is not None:
+        if not isinstance(cashier_rates_data, list):
+            raise Invalid("لیست ضرایب صندوق نامعتبر است.")
+        for item in cashier_rates_data:
+            if not isinstance(item, dict):
+                raise Invalid("ساختار ضریب صندوق نامعتبر است.")
+            sid = item.get("staff_id")
+            if isinstance(sid, bool) or not isinstance(sid, int) or sid not in valid_staff:
+                raise Invalid("کارمند نامعتبر است.")
+            try:
+                rate = Decimal(str(item.get("rate", item.get("cashier_rate", 0))))
+            except Exception as exc:
+                raise Invalid("ضریب پورسانت صندوق نامعتبر است.") from exc
+            if not rate.is_finite() or rate < 0:
+                raise Invalid("ضریب پورسانت صندوق باید عددی نامنفی و معتبر باشد.")
+            cleaned_cashier.append((sid, rate.quantize(Decimal("0.01"))))
+
     with transaction.atomic():
         for sid, lid, rate in cleaned:
             StoreCommissionRate.objects.update_or_create(
                 staff_id=sid,
                 line_id=lid,
                 defaults={"rate_percent": rate, "updated_by": user},
+            )
+        for sid, rate in cleaned_cashier:
+            StoreCommissionStaff.objects.filter(id=sid, deleted_at__isnull=True).update(
+                cashier_rate=rate,
+                updated_by=user,
             )
     return list_rates()
 

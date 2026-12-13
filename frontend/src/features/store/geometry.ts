@@ -220,13 +220,6 @@ export function slotProducts(slot: Slot | undefined): MapProduct[] {
   return slot.product ? [slot.product] : [];
 }
 
-export function conicColors(products: MapProduct[], fallback = "var(--accent)"): string {
-  if (!products.length) return "transparent";
-  if (products.length === 1) return products[0].color ?? fallback;
-  const step = 100 / products.length;
-  return `conic-gradient(${products.map((p, i) => `${p.color ?? fallback} ${(i * step).toFixed(2)}% ${((i + 1) * step).toFixed(2)}%`).join(", ")})`;
-}
-
 export function placed(rack: Rack, t: Template | undefined): [number, number] {
   if (!t) return [0, 0];
   const els = elements(t);
@@ -291,18 +284,6 @@ export function armCodes(rack: Rack, arm: TemplateArm): string[] {
     const items = slotProducts(slot);
     return items.length ? items.map((p) => toFaDigits(p.short_code)).join(" · ") : "—";
   });
-}
-
-/** Text colour that stays readable on a product colour: dark ink on light colours, white otherwise. */
-export function inkOn(hex: string | null | undefined): string {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? "");
-  if (!m) return "#fff";
-  const n = parseInt(m[1], 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#0a0e14" : "#fff";
 }
 
 /** Code font size, readable at the default zoom: 9–14 px. */

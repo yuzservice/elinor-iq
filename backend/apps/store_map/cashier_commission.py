@@ -111,11 +111,20 @@ def cashier_commission_report(params, today=None):
     cashier_acc = {}
     for staff_id, cashier_id in credit.values():
         staff = staff_by_id[staff_id]
+        rate = float(staff.cashier_rate or 0)
         bucket = staff_acc.setdefault(
             staff_id,
-            {"staff_id": staff_id, "name": staff.name, "invoices": 0, "by_cashier": {}},
+            {
+                "staff_id": staff_id,
+                "name": staff.name,
+                "invoices": 0,
+                "cashier_rate": rate,
+                "commission": 0,
+                "by_cashier": {},
+            },
         )
         bucket["invoices"] += 1
+        bucket["commission"] = round(bucket["invoices"] * rate)
         per_cashier = bucket["by_cashier"].setdefault(
             cashier_id,
             {"id": cashier_id, "name": names.get(cashier_id, f"صندوق {cashier_id}"), "invoices": 0},
@@ -130,7 +139,7 @@ def cashier_commission_report(params, today=None):
         }
         for bucket in staff_acc.values()
     ]
-    staff_rows.sort(key=lambda row: (-row["invoices"], row["staff_id"]))
+    staff_rows.sort(key=lambda row: (-row["commission"], -row["invoices"], row["staff_id"]))
 
     visible_cashiers = set(wanted_cashiers)
     if filter_staff_id is not None:
@@ -153,6 +162,7 @@ def cashier_commission_report(params, today=None):
         ],
         "summary": {
             "invoices": sum(row["invoices"] for row in staff_rows),
+            "commission": sum(row["commission"] for row in staff_rows),
             "staff_count": len(staff_rows),
             "cashiers": len([cid for cid in visible_cashiers if cashier_acc.get(cid)]),
         },
