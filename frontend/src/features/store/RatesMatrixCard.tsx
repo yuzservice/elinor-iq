@@ -8,6 +8,15 @@ const CARD = "rounded-[18px] border border-line bg-surface p-4 sm:p-5";
 const BTN =
   "min-h-[36px] cursor-pointer rounded-[10px] border-0 bg-accent px-4 text-[12.5px] font-bold text-on-accent disabled:opacity-45";
 
+const GRADE_OPTIONS = [
+  { value: "", label: "—", defaultTarget: 0 },
+  { value: "A", label: "A (۳–۴ م)", defaultTarget: 3_500_000 },
+  { value: "B", label: "B (۲–۳ م)", defaultTarget: 2_500_000 },
+  { value: "C", label: "C (۱–۲ م)", defaultTarget: 1_500_000 },
+  { value: "D", label: "D (۰.۵–۱ م)", defaultTarget: 750_000 },
+];
+const GRADE_DEFAULT_TARGETS = new Set(GRADE_OPTIONS.map((g) => g.defaultTarget));
+
 function parseRate(raw: string, label: string): number {
   const clean = toEnDigits((raw ?? "0").trim()).replace(/[,٬\s]/g, "");
   const num = Number(clean || "0");
@@ -21,6 +30,8 @@ export function RatesMatrixCard({ refreshKey }: { refreshKey?: unknown }) {
   const [data, setData] = useState<CommissionRatesResponse | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [cashierValues, setCashierValues] = useState<Record<number, string>>({});
+  const [grades, setGrades] = useState<Record<number, string>>({});
+  const [targets, setTargets] = useState<Record<number, string>>({});
   const [branchFilter, setBranchFilter] = useState("");
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -35,13 +46,19 @@ export function RatesMatrixCard({ refreshKey }: { refreshKey?: unknown }) {
         next[`${r.staff_id}:${r.line_id}`] = String(r.rate_percent);
       }
       const nextCashier: Record<number, string> = {};
+      const nextGrades: Record<number, string> = {};
+      const nextTargets: Record<number, string> = {};
       for (const s of res.staff) {
         if (s.cashier_rate !== undefined) {
           nextCashier[s.id] = String(s.cashier_rate);
         }
+        nextGrades[s.id] = s.grade ?? "";
+        nextTargets[s.id] = String(s.monthly_target_commission ?? 0);
       }
       setValues(next);
       setCashierValues(nextCashier);
+      setGrades(nextGrades);
+      setTargets(nextTargets);
       setDirty(false);
     } catch (err) {
       setMsg({ text: (err as Error).message, bad: true });
@@ -70,6 +87,24 @@ export function RatesMatrixCard({ refreshKey }: { refreshKey?: unknown }) {
   const hasCashierColumn = Boolean(
     data?.staff.some((s) => s.cashier_rate !== undefined || s.cashier_ids !== undefined),
   );
+  const hasTargetColumns = Boolean(
+    data?.staff.some((s) => s.grade !== undefined || s.monthly_target_commission !== undefined),
+  );
+
+  const handleGradeChange = (staffId: number, nextGrade: string) => {
+    setGrades((cur) => ({ ...cur, [staffId]: nextGrade }));
+    const opt = GRADE_OPTIONS.find((g) => g.value === nextGrade);
+    if (opt) {
+      setTargets((cur) => {
+        const currentNum = Number(toEnDigits((cur[staffId] ?? "0").trim()).replace(/[,٬\s]/g, "") || "0");
+        if (currentNum === 0 || GRADE_DEFAULT_TARGETS.has(currentNum)) {
+          return { ...cur, [staffId]: String(opt.defaultTarget) };
+        }
+        return cur;
+      });
+    }
+    setDirty(true);
+  };
 
   const save = async () => {
     if (!data) return;
@@ -84,11 +119,24 @@ export function RatesMatrixCard({ refreshKey }: { refreshKey?: unknown }) {
         }
       }
 
-      if (hasCashierColumn) {
-        const cashierPayload = data.staff.map((s) => ({
-          staff_id: s.id,
-          rate: parseRate(cashierValues[s.id] ?? "0", `${s.name} / صندوق`),
-        }));
+      const cashierPayload = hasCashierColumn
+        ? data.staff.map((s) => ({
+            staff_id: s.id,
+            rate: parseRate(cashierValues[s.id] ?? "0", `${s.name} / صندوق`),
+          }))
+        : undefined;
+
+      const targetsPayload = hasTargetColumns
+        ? data.staff.map((s) => ({
+            staff_id: s.id,
+            grade: grades[s.id] ?? "",
+            monthly_target_commission: Math.round(parseRate(targets[s.id] ?? "0", `${s.name} / تارگت`)),
+          }))
+        : undefined;
+
+      if (targetsPayload !== undefined) {
+        await storeMapService.saveCommissionRates(payload, cashierPayload, targetsPayload);
+      } else if (cashierPayload !== undefined) {
         await storeMapService.saveCommissionRates(payload, cashierPayload);
       } else {
         await storeMapService.saveCommissionRates(payload);
@@ -113,8 +161,8 @@ export function RatesMatrixCard({ refreshKey }: { refreshKey?: unknown }) {
         <div>
           <h2 className="m-0 text-[15px] font-bold text-ink">ضریب پورسانت (کارمند × دسته‌بندی و صندوق)</h2>
           <p className="m-0 mt-0.5 text-[12px] text-muted">
-            مبلغ پورسانت به ازای هر عدد فروش در دسته‌ها و هر فاکتور برای صندوقداران (تومان). خانه‌های پررنگ‌تر، نقش‌های
-            پیش‌فرض هر کارمند هستند.
+            مبلغ پورسانت به ازای هر عدد فروش در دسته‌ها و هر فاکتور برای صندوقداران (تومان). گرید و تارگت ماهانه برای
+            پیگیری پیشرفت در گزارش پورسانت استفاده می‌شود.
           </p>
         </div>
 
@@ -162,6 +210,13 @@ export function RatesMatrixCard({ refreshKey }: { refreshKey?: unknown }) {
           <thead>
             <tr className="border-b border-line bg-elevated/60 text-muted">
               <th className="sticky right-0 z-10 bg-elevated px-3 py-2.5 font-semibold">کارمند</th>
+              <th className="min-w-[115px] px-2.5 py-2.5 text-center font-semibold">گرید</th>
+              <th className="min-w-[135px] px-2.5 py-2.5 text-center font-semibold">
+                <div className="flex flex-col items-center gap-0.5">
+                  <span className="text-ink">تارگت ماهانه</span>
+                  <span className="text-[10.5px] font-normal text-faint">(تومان)</span>
+                </div>
+              </th>
               {data.lines.map((l) => (
                 <th key={l.id} className="min-w-[120px] px-3 py-2.5 text-center font-semibold">
                   <div className="flex flex-col items-center gap-0.5">
@@ -202,6 +257,37 @@ export function RatesMatrixCard({ refreshKey }: { refreshKey?: unknown }) {
                   <td className="sticky right-0 z-10 bg-surface px-3 py-2">
                     <div className="font-semibold text-ink">{s.name}</div>
                     <div className="text-[10.5px] text-faint">{branchName}</div>
+                  </td>
+
+                  <td className="px-2 py-2 text-center">
+                    <select
+                      aria-label={`${s.name} - گرید`}
+                      value={grades[s.id] ?? ""}
+                      onChange={(e) => handleGradeChange(s.id, e.target.value)}
+                      className="min-h-[34px] w-24 rounded-lg border border-line/70 bg-elevated/60 px-2 text-center text-[12px] font-semibold text-ink outline-none focus:border-accent"
+                    >
+                      {GRADE_OPTIONS.map((g) => (
+                        <option key={g.value || "none"} value={g.value}>
+                          {g.label}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+
+                  <td className="px-2 py-2 text-center">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      dir="ltr"
+                      aria-label={`${s.name} - تارگت`}
+                      value={targets[s.id] ?? "0"}
+                      onChange={(e) => {
+                        setTargets((cur) => ({ ...cur, [s.id]: e.target.value }));
+                        setDirty(true);
+                      }}
+                      placeholder={toFaDigits("0")}
+                      className="min-h-[34px] w-28 rounded-lg border border-line/70 bg-elevated/40 px-2 text-center text-[12.5px] text-ink outline-none focus:border-accent"
+                    />
                   </td>
 
                   {data.lines.map((l) => {

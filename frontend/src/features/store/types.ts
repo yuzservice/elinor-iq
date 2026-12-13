@@ -222,6 +222,8 @@ export type CommissionRatesResponse = {
     line_ids?: number[];
     cashier_ids?: number[];
     cashier_rate?: number;
+    grade?: string;
+    monthly_target_commission?: number;
   }[];
   lines: { id: number; name: string; category_ids?: number[] }[];
   rates: { staff_id: number; line_id: number; rate_percent: number }[];
@@ -241,6 +243,11 @@ export type RackCommissionStaffRow = {
   name: string;
   revenue_share: number;
   commission: number;
+  cashier_commission?: number;
+  total_commission?: number;
+  grade?: string;
+  monthly_target_commission?: number;
+  target_progress_percent?: number | null;
   units: number;
   by_line: RackCommissionStaffLine[];
   by_rack: { rack_code: string; revenue_share: number; units: number }[];

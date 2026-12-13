@@ -69,12 +69,19 @@ export function RackCommissionView({
                   <th className="px-3 py-2 font-semibold">تعداد سهم</th>
                   <th className="px-3 py-2 font-semibold">سهم فروش</th>
                   <th className="px-3 py-2 font-semibold">پورسانت</th>
+                  <th className="px-3 py-2 font-semibold">گرید و تارگت</th>
                   <th className="px-3 py-2 font-semibold">رگال‌ها و دسته‌های مؤثر</th>
                 </tr>
               </thead>
               <tbody>
                 {staff_rows.map((row) => {
                   const isOpen = expandedStaff === row.staff_id;
+                  const totalComm = row.total_commission ?? (row.commission + (row.cashier_commission ?? 0));
+                  const cashierComm = row.cashier_commission ?? 0;
+                  const target = row.monthly_target_commission ?? 0;
+                  const pct = row.target_progress_percent ?? (target > 0 ? Math.round((totalComm / target) * 1000) / 10 : null);
+                  const barWidth = pct != null ? Math.min(100, Math.max(0, pct)) : 0;
+                  const barTone = pct != null && pct >= 100 ? "bg-sage" : pct != null && pct >= 60 ? "bg-accent" : "bg-amber-500";
                   return (
                     <Fragment key={row.staff_id}>
                       <tr
@@ -82,12 +89,47 @@ export function RackCommissionView({
                         className="cursor-pointer border-b border-line/60 hover:bg-hover/50"
                       >
                         <td className="px-3 py-2.5 font-bold text-ink">
-                          {isOpen ? "▾ " : "▸ "}
-                          {row.name}
+                          <div className="flex items-center gap-1.5">
+                            <span>
+                              {isOpen ? "▾ " : "▸ "}
+                              {row.name}
+                            </span>
+                            {row.grade ? (
+                              <span className="rounded bg-accent/15 px-1.5 py-px text-[10.5px] font-bold text-accent">
+                                گرید {row.grade}
+                              </span>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="px-3 py-2.5 text-ink">{formatNumber(row.units)} عدد</td>
                         <td className="px-3 py-2.5 font-semibold text-ink">{formatToman(row.revenue_share)}</td>
-                        <td className="px-3 py-2.5 font-extrabold text-sage">{formatToman(row.commission)}</td>
+                        <td className="px-3 py-2.5">
+                          <div className="font-extrabold text-sage">{formatToman(totalComm)}</div>
+                          {cashierComm > 0 ? (
+                            <div className="text-[10.5px] text-muted">
+                              رگال {formatNumber(row.commission)} + صندوق {formatNumber(cashierComm)}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="min-w-[180px] px-3 py-2.5">
+                          {target > 0 && pct != null ? (
+                            <div className="flex flex-col gap-1">
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="text-muted">
+                                  از {formatToman(target)}
+                                </span>
+                                <span className={`font-bold ${pct >= 100 ? "text-sage" : "text-ink"}`}>
+                                  {formatNumber(pct)}٪
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+                                <div className={`h-full rounded-full ${barTone}`} style={{ width: `${barWidth}%` }} />
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-faint">تارگت ثبت نشده</span>
+                          )}
+                        </td>
                         <td className="px-3 py-2.5 text-[11.5px] text-muted">
                           {row.by_rack.slice(0, 6).map((r) => toFaDigits(r.rack_code)).join("، ")}
                           {row.by_rack.length > 6 ? ` (+${toFaDigits(row.by_rack.length - 6)})` : ""}
@@ -95,7 +137,7 @@ export function RackCommissionView({
                       </tr>
                       {isOpen ? (
                         <tr className="border-b border-line bg-elevated/40">
-                          <td colSpan={5} className="p-3">
+                          <td colSpan={6} className="p-3">
                             <div className="grid gap-3 md:grid-cols-2">
                               <div>
                                 <div className="mb-1.5 text-[11.5px] font-semibold text-muted">تفکیک بر اساس دسته‌بندی (تعداد × ضریب)</div>
