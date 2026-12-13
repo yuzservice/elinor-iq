@@ -20,6 +20,7 @@ from .codes import display_title, latin_digits, short_code
 from .commission import (
     MINUTES_PER_DAY,
     TEHRAN,
+    _cashier_names,
     _fmt_minutes,
     _parse_clock,
     _parse_date,
@@ -155,6 +156,7 @@ def _serialize_shift(shift, racks_by_line, category_line_ids=()):
         "hour_from": _fmt_minutes(shift.minute_from),
         "hour_to": _fmt_minutes(shift.minute_to),
         "is_warehouse": shift.is_warehouse,
+        "is_cashier": shift.is_cashier,
         "use_staff_lines": shift.use_staff_lines,
         "line_ids": [a["line_id"] for a in line_allocations],
         "line_allocations": line_allocations,
@@ -181,6 +183,9 @@ def list_shifts(branch, raw_date=None):
     )
     lines = list(StoreCommissionLine.objects.filter(deleted_at__isnull=True).order_by("name", "id"))
     category_line_ids = {l.id for l in lines if l.category_ids}
+    staff_list = _branch_staff(branch)
+    all_cashier_ids = {int(cid) for s in staff_list for cid in (s.cashier_ids or [])}
+    c_names = _cashier_names(all_cashier_ids) if all_cashier_ids else {}
     return {
         "branch": branch,
         "date": target_date.isoformat(),
@@ -193,8 +198,10 @@ def list_shifts(branch, raw_date=None):
                 "default_hour_from": _fmt_minutes(s.default_minute_from),
                 "default_hour_to": _fmt_minutes(s.default_minute_to),
                 "line_ids": [l.id for l in s.lines.all() if l.deleted_at is None],
+                "cashier_ids": [int(cid) for cid in (s.cashier_ids or [])],
+                "cashiers": [{"id": int(cid), "name": c_names.get(int(cid), f"صندوق {cid}")} for cid in (s.cashier_ids or [])],
             }
-            for s in _branch_staff(branch)
+            for s in staff_list
         ],
         "lines": [{"id": l.id, "name": l.name, "category_ids": list(l.category_ids or [])} for l in lines],
         "racks": [
@@ -215,7 +222,8 @@ def _validate_shifts_payload(branch, raw_date, shifts_data):
     if not isinstance(shifts_data, list):
         raise Invalid("لیست شیفت‌ها نامعتبر است.")
 
-    valid_staff = {s.id for s in StoreCommissionStaff.objects.filter(deleted_at__isnull=True)}
+    staff_objs = {s.id: s for s in StoreCommissionStaff.objects.filter(deleted_at__isnull=True)}
+    valid_staff = set(staff_objs)
     valid_racks = {r.id for r in _branch_racks(branch)}
     valid_lines = set(StoreCommissionLine.objects.filter(deleted_at__isnull=True).values_list("id", flat=True))
 
@@ -277,9 +285,10 @@ def _validate_shifts_payload(branch, raw_date, shifts_data):
             allocs = [(lid, Decimal("100.00")) for lid in line_ids]
 
         is_wh = bool(item.get("is_warehouse"))
-        use_staff_lines = bool(item.get("use_staff_lines", not bool(rack_ids or line_ids)))
-        if not use_staff_lines and not rack_ids and not line_ids and not is_wh:
-            raise Invalid("برای هر کارمند دسته رگال، رگال یا نقش «مسئول انبار» را مشخص کنید.")
+        is_cashier = bool(item["is_cashier"]) if "is_cashier" in item else bool(staff_objs[sid].cashier_ids)
+        use_staff_lines = bool(item.get("use_staff_lines", not bool(rack_ids or line_ids or is_cashier)))
+        if not use_staff_lines and not rack_ids and not line_ids and not is_wh and not is_cashier:
+            raise Invalid("برای هر کارمند دسته رگال، رگال، صندوق یا نقش «مسئول انبار» را مشخص کنید.")
 
         cleaned.append({
             "staff_id": sid,
@@ -290,6 +299,7 @@ def _validate_shifts_payload(branch, raw_date, shifts_data):
             "allocs": allocs,
             "rack_ids": rack_ids,
             "is_warehouse": is_wh,
+            "is_cashier": is_cashier,
         })
     return target_date, cleaned
 
@@ -308,6 +318,7 @@ def save_shifts(branch, raw_date, shifts_data, user):
                 minute_to=row["minute_to"],
                 use_staff_lines=row["use_staff_lines"],
                 is_warehouse=row["is_warehouse"],
+                is_cashier=row["is_cashier"],
                 updated_by=user,
             )
             if row["line_ids"]:
