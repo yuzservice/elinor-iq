@@ -354,4 +354,86 @@ describe("ShiftsPanel product-category lines", () => {
     expect(host.textContent).toContain("۵ فاکتور");
     expect(host.textContent).toContain("۳۴٬۰۰۰ تومان");
   });
+
+  it("auto-fills target from grade and saves staff_targets in RatesMatrixCard", async () => {
+    mocks.commissionRates.mockResolvedValue({
+      staff: [{ id: 1, name: "مریم", branch: "SARI", cashier_ids: [], cashier_rate: 0, grade: "", monthly_target_commission: 0 }],
+      lines: [{ id: 10, name: "مانتو" }],
+      rates: [{ staff_id: 1, line_id: 10, rate_percent: 1000 }],
+    });
+    mocks.saveCommissionRates.mockResolvedValue({
+      staff: [{ id: 1, name: "مریم", branch: "SARI", cashier_ids: [], cashier_rate: 0, grade: "A", monthly_target_commission: 3_500_000 }],
+      lines: [{ id: 10, name: "مانتو" }],
+      rates: [{ staff_id: 1, line_id: 10, rate_percent: 1000 }],
+    });
+
+    await act(async () => {
+      root.render(<RatesMatrixCard />);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const gradeSelect = host.querySelector<HTMLSelectElement>("select[aria-label='مریم - گرید']")!;
+    act(() => setInputValue(gradeSelect, "A"));
+
+    const targetInput = host.querySelector<HTMLInputElement>("input[aria-label='مریم - تارگت']")!;
+    expect(targetInput.value).toBe("3500000");
+
+    const saveBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("ذخیره ضرایب"))!;
+    await act(async () => {
+      saveBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.saveCommissionRates).toHaveBeenCalledWith(
+      [{ staff_id: 1, line_id: 10, rate_percent: 1000 }],
+      [{ staff_id: 1, rate: 0 }],
+      [{ staff_id: 1, grade: "A", monthly_target_commission: 3_500_000 }],
+    );
+  });
+
+  it("displays grade and total commission target progress in RackCommissionView", async () => {
+    const data: RackCommissionResponse = {
+      branch: "SARI",
+      branches: [{ key: "SARI", label: "ساری" }],
+      range: { from: "2026-12-03", to: "2026-12-03", hour_from: "00:00", hour_to: "24:00" },
+      summary: {
+        total_revenue: 50_000_000,
+        total_commission: 1_000_000,
+        total_units: 100,
+        racked_revenue: 50_000_000,
+        warehouse_revenue: 0,
+        override_revenue: 0,
+        unassigned_revenue: 0,
+      },
+      staff_rows: [
+        {
+          staff_id: 1,
+          name: "مریم",
+          units: 100,
+          revenue_share: 50_000_000,
+          commission: 1_000_000,
+          cashier_commission: 400_000,
+          total_commission: 1_400_000,
+          grade: "A",
+          monthly_target_commission: 3_500_000,
+          target_progress_percent: 40,
+          by_line: [],
+          by_rack: [],
+        },
+      ],
+      unracked_items: [],
+    };
+
+    await act(async () => {
+      root.render(<RackCommissionView data={data} loading={false} error="" />);
+    });
+
+    expect(host.textContent).toContain("گرید A");
+    expect(host.textContent).toContain("۱٬۴۰۰٬۰۰۰ تومان");
+    expect(host.textContent).toContain("از ۳٬۵۰۰٬۰۰۰ تومان");
+    expect(host.textContent).toContain("۴۰٪");
+  });
 });

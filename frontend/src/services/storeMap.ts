@@ -185,10 +185,15 @@ export const storeMapService = {
   saveCommissionRates: (
     rates: { staff_id: number; line_id: number; rate_percent: number }[],
     cashier_rates?: { staff_id: number; rate: number }[],
+    staff_targets?: { staff_id: number; grade: string; monthly_target_commission: number }[],
   ) =>
     api<CommissionRatesResponse>("/store-map/commission/rates/", {
       method: "PUT",
-      body: JSON.stringify(cashier_rates !== undefined ? { rates, cashier_rates } : { rates }),
+      body: JSON.stringify({
+        rates,
+        ...(cashier_rates !== undefined ? { cashier_rates } : {}),
+        ...(staff_targets !== undefined ? { staff_targets } : {}),
+      }),
     }),
   saveCommissionOverride: (posItemId: number, staffId: number | null, note = "") =>
     api<{ pos_item_id: number; staff_id: number | null; staff_name: string | null; note: string }>(

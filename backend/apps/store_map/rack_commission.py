@@ -347,6 +347,8 @@ def list_rates():
                 "line_ids": [l.id for l in s.lines.all() if l.deleted_at is None],
                 "cashier_ids": [int(cid) for cid in (s.cashier_ids or [])],
                 "cashier_rate": float(s.cashier_rate or 0),
+                "grade": s.grade or "",
+                "monthly_target_commission": int(s.monthly_target_commission or 0),
             }
             for s in staff
         ],
@@ -358,7 +360,7 @@ def list_rates():
     }
 
 
-def save_rates(rates_data, user, cashier_rates_data=None):
+def save_rates(rates_data, user, cashier_rates_data=None, staff_targets_data=None):
     if not isinstance(rates_data, list):
         raise Invalid("لیست ضرایب نامعتبر است.")
     valid_staff = {s.id for s in StoreCommissionStaff.objects.filter(deleted_at__isnull=True)}
@@ -399,6 +401,27 @@ def save_rates(rates_data, user, cashier_rates_data=None):
                 raise Invalid("ضریب پورسانت صندوق باید عددی نامنفی و معتبر باشد.")
             cleaned_cashier.append((sid, rate.quantize(Decimal("0.01"))))
 
+    cleaned_targets = []
+    if staff_targets_data is not None:
+        if not isinstance(staff_targets_data, list):
+            raise Invalid("لیست تارگت کارمندان نامعتبر است.")
+        for item in staff_targets_data:
+            if not isinstance(item, dict):
+                raise Invalid("ساختار تارگت کارمند نامعتبر است.")
+            sid = item.get("staff_id")
+            if isinstance(sid, bool) or not isinstance(sid, int) or sid not in valid_staff:
+                raise Invalid("کارمند نامعتبر است.")
+            grade = str(item.get("grade") or "").strip().upper()
+            if grade not in {"", "A", "B", "C", "D"}:
+                raise Invalid("گرید کارمند باید یکی از مقادیر A، B، C، D یا خالی باشد.")
+            try:
+                target = int(round(float(item.get("monthly_target_commission") or 0)))
+            except Exception as exc:
+                raise Invalid("مبلغ تارگت نامعتبر است.") from exc
+            if target < 0:
+                raise Invalid("مبلغ تارگت باید عددی نامنفی باشد.")
+            cleaned_targets.append((sid, grade, target))
+
     with transaction.atomic():
         for sid, lid, rate in cleaned:
             StoreCommissionRate.objects.update_or_create(
@@ -409,6 +432,12 @@ def save_rates(rates_data, user, cashier_rates_data=None):
         for sid, rate in cleaned_cashier:
             StoreCommissionStaff.objects.filter(id=sid, deleted_at__isnull=True).update(
                 cashier_rate=rate,
+                updated_by=user,
+            )
+        for sid, grade, target in cleaned_targets:
+            StoreCommissionStaff.objects.filter(id=sid, deleted_at__isnull=True).update(
+                grade=grade,
+                monthly_target_commission=target,
                 updated_by=user,
             )
     return list_rates()
@@ -607,10 +636,11 @@ def rack_commission_report(params, today=None, override_shifts=None):
                 "line_weights": _shift_line_weights(sh),
             })
 
-    staff_map = {
-        s.id: s.name
+    staff_objs = {
+        s.id: s
         for s in StoreCommissionStaff.objects.filter(deleted_at__isnull=True)
     }
+    staff_map = {sid: s.name for sid, s in staff_objs.items()}
     rate_map = {
         (r.staff_id, r.line_id): float(r.rate_percent)
         for r in StoreCommissionRate.objects.filter(staff__deleted_at__isnull=True, line__deleted_at__isnull=True)
@@ -854,8 +884,37 @@ def rack_commission_report(params, today=None, override_shifts=None):
                 rb["revenue_share"] += per_rack_rev
                 rb["units"] += per_rack_qty
 
+    cashier_by_staff = {}
+    if override_shifts is None:
+        from .cashier_commission import cashier_commission_report
+
+        cashier_params = {
+            "branch": branch_key,
+            "from": date_from.isoformat(),
+            "to": date_to.isoformat(),
+            "hour_from": label_from,
+            "hour_to": label_to,
+        }
+        if filter_staff_id is not None:
+            cashier_params["staff_id"] = str(filter_staff_id)
+        cashier_rep = cashier_commission_report(cashier_params, today=today)
+        if cashier_rep:
+            for cr in cashier_rep.get("staff_rows", []):
+                cashier_by_staff[cr["staff_id"]] = int(cr.get("commission") or 0)
+                if cr["staff_id"] not in staff_acc and (cr.get("commission") or 0) > 0:
+                    _staff_bucket(cr["staff_id"])
+
     staff_rows = []
     for bucket in staff_acc.values():
+        sid = bucket["staff_id"]
+        st_obj = staff_objs.get(sid)
+        grade = st_obj.grade if st_obj else ""
+        target = int(st_obj.monthly_target_commission or 0) if st_obj else 0
+        rack_comm = round(bucket["commission"])
+        cashier_comm = cashier_by_staff.get(sid, 0)
+        total_comm = rack_comm + cashier_comm
+        progress_pct = round((total_comm / target) * 100, 1) if target > 0 else None
+
         by_line = sorted(
             [
                 {
@@ -880,15 +939,20 @@ def rack_commission_report(params, today=None, override_shifts=None):
             key=lambda x: (-x["revenue_share"], x["rack_code"]),
         )
         staff_rows.append({
-            "staff_id": bucket["staff_id"],
+            "staff_id": sid,
             "name": bucket["name"],
             "revenue_share": round(bucket["revenue_share"]),
-            "commission": round(bucket["commission"]),
+            "commission": rack_comm,
+            "cashier_commission": cashier_comm,
+            "total_commission": total_comm,
+            "grade": grade,
+            "monthly_target_commission": target,
+            "target_progress_percent": progress_pct,
             "units": round(bucket["units"], 2),
             "by_line": by_line,
             "by_rack": by_rack,
         })
-    staff_rows.sort(key=lambda x: (-x["commission"], -x["revenue_share"], x["staff_id"]))
+    staff_rows.sort(key=lambda x: (-x["total_commission"], -x["commission"], -x["revenue_share"], x["staff_id"]))
 
     return {
         "branch": branch_key,
