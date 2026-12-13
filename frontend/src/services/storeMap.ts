@@ -155,6 +155,7 @@ export const storeMapService = {
       hour_from: string;
       hour_to: string;
       is_warehouse: boolean;
+      is_cashier?: boolean;
       use_staff_lines: boolean;
       line_allocations: { line_id: number; share_percent: number }[];
       rack_ids: number[];
@@ -172,6 +173,7 @@ export const storeMapService = {
       hour_from: string;
       hour_to: string;
       is_warehouse: boolean;
+      is_cashier?: boolean;
       use_staff_lines: boolean;
       line_allocations: { line_id: number; share_percent: number }[];
       rack_ids: number[];

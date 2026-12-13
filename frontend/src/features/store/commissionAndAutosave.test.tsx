@@ -436,4 +436,61 @@ describe("ShiftsPanel product-category lines", () => {
     expect(host.textContent).toContain("از ۳٬۵۰۰٬۰۰۰ تومان");
     expect(host.textContent).toContain("۴۰٪");
   });
+
+  it("shows and toggles the cashier (صندوق) category for cashier staff in ShiftsPanel", async () => {
+    mocks.commissionShifts.mockResolvedValue({
+      branch: "SARI",
+      date: "2026-12-04",
+      shifts: [],
+      staff: [
+        {
+          id: 2,
+          name: "حدیث",
+          branch: "SARI",
+          default_hour_from: "09:30",
+          default_hour_to: "22:30",
+          line_ids: [],
+          cashier_ids: [7],
+          cashiers: [{ id: 7, name: "صندوق ۱" }],
+        },
+      ],
+      lines: [{ id: 10, name: "مانتو", category_ids: [] }],
+      racks: [],
+    });
+
+    await act(async () => {
+      root.render(<ShiftsPanel />);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const addBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("+ افزودن کارمند"))!;
+    act(() => addBtn.click());
+
+    expect(host.textContent).toContain("صندوق ۱");
+    const cashierBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("صندوق"))!;
+    expect(cashierBtn.getAttribute("aria-pressed")).toBe("true");
+
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.previewCommissionShifts).toHaveBeenCalledWith(
+      "SARI",
+      expect.any(String),
+      [
+        expect.objectContaining({
+          staff_id: 2,
+          is_cashier: true,
+          line_allocations: [],
+        }),
+      ],
+    );
+
+    act(() => cashierBtn.click());
+    expect(cashierBtn.getAttribute("aria-pressed")).toBe("false");
+  });
 });

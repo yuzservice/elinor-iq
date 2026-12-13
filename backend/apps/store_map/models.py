@@ -226,6 +226,7 @@ class StoreStaffShift(models.Model):
     lines = models.ManyToManyField(StoreCommissionLine, blank=True, related_name="staff_shifts")
     racks = models.ManyToManyField(Rack, blank=True, related_name="staff_shifts")
     is_warehouse = models.BooleanField(default=False)
+    is_cashier = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

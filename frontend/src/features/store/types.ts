@@ -172,6 +172,7 @@ export type StaffShiftItem = {
   hour_from: string;
   hour_to: string;
   is_warehouse: boolean;
+  is_cashier?: boolean;
   use_staff_lines: boolean;
   line_ids: number[];
   line_allocations?: ShiftLineAllocation[];
@@ -185,7 +186,16 @@ export type ShiftsResponse = {
   branch: string;
   date: string;
   shifts: StaffShiftItem[];
-  staff: { id: number; name: string; branch: string; default_hour_from: string; default_hour_to: string; line_ids: number[] }[];
+  staff: {
+    id: number;
+    name: string;
+    branch: string;
+    default_hour_from: string;
+    default_hour_to: string;
+    line_ids: number[];
+    cashier_ids?: number[];
+    cashiers?: { id: number; name: string }[];
+  }[];
   lines: { id: number; name: string; category_ids?: number[] }[];
   racks: { id: number; code: string; commission_line_id: number | null }[];
 };

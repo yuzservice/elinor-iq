@@ -52,7 +52,7 @@ def cashier_commission_report(params, today=None, override_shifts=None):
     if override_shifts is not None:
         for row in override_shifts:
             sid = row["staff_id"]
-            if sid in staff_by_id:
+            if sid in staff_by_id and row.get("is_cashier", True):
                 shifts_by_date[date_from].append(
                     {
                         "staff_id": sid,
@@ -68,6 +68,7 @@ def cashier_commission_report(params, today=None, override_shifts=None):
                 date__gte=date_from,
                 date__lte=date_to,
                 staff_id__in=staff_by_id.keys(),
+                is_cashier=True,
             )
             .select_related("staff")
             .order_by("minute_from", "staff_id", "id")

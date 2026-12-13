@@ -20,6 +20,7 @@ type DraftShift = {
   hour_from: string;
   hour_to: string;
   is_warehouse: boolean;
+  is_cashier: boolean;
   allocations: DraftAlloc[];
   rack_ids: number[];
   showExtraRacks?: boolean;
@@ -49,17 +50,22 @@ export function ShiftsPanel() {
   const [preview, setPreview] = useState<ShiftsPreviewResponse | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
 
-  const toDraft = (s: ShiftsResponse["shifts"][number]): DraftShift => {
+  const toDraft = (
+    s: ShiftsResponse["shifts"][number],
+    staffList: ShiftsResponse["staff"] = [],
+  ): DraftShift => {
     const allocs = (s.line_allocations && s.line_allocations.length
       ? s.line_allocations
       : s.line_ids.map((id) => ({ line_id: id, share_percent: 100 }))
     ).map((a) => ({ line_id: a.line_id, share_percent: String(a.share_percent) }));
+    const staffObj = staffList.find((st) => st.id === s.staff_id);
     return {
       key: nextKey(),
       staff_id: s.staff_id,
       hour_from: s.hour_from,
       hour_to: s.hour_to,
       is_warehouse: s.is_warehouse,
+      is_cashier: s.is_cashier ?? Boolean(staffObj?.cashier_ids?.length),
       allocations: allocs,
       rack_ids: s.rack_ids,
       showExtraRacks: s.rack_ids.length > 0,
@@ -72,7 +78,7 @@ export function ShiftsPanel() {
     try {
       const res = await storeMapService.commissionShifts(b, d);
       setCatalog({ staff: res.staff, lines: res.lines, racks: res.racks });
-      setDrafts(res.shifts.map(toDraft));
+      setDrafts(res.shifts.map((s) => toDraft(s, res.staff)));
     } catch (err) {
       setMessage({ text: (err as Error).message || "خطا در دریافت عملکرد روزانه", bad: true });
     } finally {
@@ -96,7 +102,7 @@ export function ShiftsPanel() {
         if (!d.hour_from || !d.hour_to || d.hour_from >= d.hour_to) {
           throw new Error("invalid_hours");
         }
-        if (!d.is_warehouse && !d.allocations.length && !d.rack_ids.length) {
+        if (!d.is_warehouse && !d.is_cashier && !d.allocations.length && !d.rack_ids.length) {
           throw new Error("empty_scope");
         }
         return {
@@ -104,6 +110,7 @@ export function ShiftsPanel() {
           hour_from: d.hour_from,
           hour_to: d.hour_to,
           is_warehouse: d.is_warehouse,
+          is_cashier: d.is_cashier,
           use_staff_lines: false,
           line_allocations: d.allocations.map((a) => {
             const num = Number(toEnDigits((a.share_percent || "100").trim()));
@@ -167,6 +174,7 @@ export function ShiftsPanel() {
         hour_from: fallbackStaff.default_hour_from || "09:30",
         hour_to: fallbackStaff.default_hour_to || "22:30",
         is_warehouse: false,
+        is_cashier: Boolean(fallbackStaff.cashier_ids?.length),
         allocations: fallbackStaff.line_ids.map((id) => ({ line_id: id, share_percent: "100" })),
         rack_ids: [],
         showExtraRacks: false,
@@ -183,7 +191,7 @@ export function ShiftsPanel() {
         setMessage({ text: `در تاریخ ${formatJalali(prevDate)} عملکردی ثبت نشده است.`, bad: true });
         return;
       }
-      setDrafts(res.shifts.map(toDraft));
+      setDrafts(res.shifts.map((s) => toDraft(s, res.staff)));
       setMessage({ text: `عملکرد ${formatJalali(prevDate)} کپی شد. برای ثبت نهایی «ذخیره» را بزنید.`, bad: false });
     } catch (err) {
       setMessage({ text: (err as Error).message, bad: true });
@@ -200,6 +208,7 @@ export function ShiftsPanel() {
       staff_id: newStaffId,
       hour_from: st?.default_hour_from || "09:30",
       hour_to: st?.default_hour_to || "22:30",
+      is_cashier: Boolean(st?.cashier_ids?.length),
       allocations: st ? st.line_ids.map((id) => ({ line_id: id, share_percent: "100" })) : [],
     });
   };
@@ -251,6 +260,7 @@ export function ShiftsPanel() {
         hour_from: d.hour_from,
         hour_to: d.hour_to,
         is_warehouse: d.is_warehouse,
+        is_cashier: d.is_cashier,
         use_staff_lines: false,
         line_allocations: d.allocations.map((a) => {
           const num = Number(toEnDigits((a.share_percent || "100").trim()));
@@ -262,7 +272,7 @@ export function ShiftsPanel() {
         rack_ids: d.rack_ids,
       }));
       const res = await storeMapService.saveCommissionShifts(branch, date, payload);
-      setDrafts(res.shifts.map(toDraft));
+      setDrafts(res.shifts.map((s) => toDraft(s, res.staff)));
       setMessage({ text: `عملکرد روزانه ${formatJalali(date)} ذخیره شد.`, bad: false });
     } catch (err) {
       setMessage({ text: (err as Error).message || "خطا در ذخیره عملکرد روزانه", bad: true });
@@ -325,13 +335,15 @@ export function ShiftsPanel() {
         ) : (
           <div className="mt-4 flex flex-col gap-3">
             {drafts.map((sh) => {
+              const staffObj = catalog.staff.find((s) => s.id === sh.staff_id);
+              const hasCashierOption = Boolean(staffObj?.cashier_ids?.length) || sh.is_cashier;
+              const cashierNames = staffObj?.cashiers?.map((c) => c.name).filter(Boolean) ?? [];
               const cov = coverageCounts(sh);
-              const covLabel =
-                cov.racks > 0 && cov.categoryLines > 0
-                  ? `${toFaDigits(cov.racks)} رگال · ${toFaDigits(cov.categoryLines)} دسته محصول`
-                  : cov.categoryLines > 0
-                    ? `${toFaDigits(cov.categoryLines)} دسته محصول`
-                    : `${toFaDigits(cov.racks)} رگال تحت پوشش`;
+              const covParts: string[] = [];
+              if (cov.racks > 0) covParts.push(`${toFaDigits(cov.racks)} رگال`);
+              if (cov.categoryLines > 0) covParts.push(`${toFaDigits(cov.categoryLines)} دسته محصول`);
+              if (sh.is_cashier) covParts.push("صندوق");
+              const covLabel = covParts.length ? covParts.join(" · ") : "۰ رگال تحت پوشش";
               return (
                 <div key={sh.key} className="rounded-[14px] border border-line bg-elevated/60 p-3.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -392,10 +404,34 @@ export function ShiftsPanel() {
 
                   <div className="mt-3 border-t border-line/70 pt-2.5">
                     <div className="mb-1.5 text-[11.5px] font-semibold text-muted">
-                      دسته‌بندی رگال‌ها و محصولات در اختیار و درصد سهم فروش (مستقل؛ ۱۰۰٪ = عدد کامل فروش بدون تقسیم بین نفرات):
+                      دسته‌بندی رگال‌ها، محصولات و صندوق در اختیار و درصد سهم فروش (مستقل؛ ۱۰۰٪ = عدد کامل فروش بدون تقسیم بین نفرات):
                     </div>
-                    {catalog.lines.length ? (
+                    {catalog.lines.length || hasCashierOption ? (
                       <div className="flex flex-wrap gap-2">
+                        {hasCashierOption ? (
+                          <div
+                            className={`flex items-center gap-1.5 rounded-xl border px-2 py-1 ${
+                              sh.is_cashier ? "border-accent bg-accent/10" : "border-line bg-surface"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              aria-pressed={sh.is_cashier}
+                              onClick={() => updateDraft(sh.key, { is_cashier: !sh.is_cashier })}
+                              className={`cursor-pointer border-0 bg-transparent px-1 text-[12px] font-semibold ${
+                                sh.is_cashier ? "text-ink" : "text-muted hover:text-ink"
+                              }`}
+                            >
+                              {sh.is_cashier ? "✓ " : "+ "}
+                              صندوق
+                              {cashierNames.length ? (
+                                <span className="ms-1 rounded bg-elevated px-1.5 py-px text-[10px] font-normal text-accent">
+                                  {cashierNames.join("، ")}
+                                </span>
+                              ) : null}
+                            </button>
+                          </div>
+                        ) : null}
                         {catalog.lines.map((l) => {
                           const alloc = sh.allocations.find((a) => a.line_id === l.id);
                           const active = Boolean(alloc);
