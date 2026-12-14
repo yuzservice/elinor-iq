@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ZOOM, applyCreated, applyTemplateResult, armCodes, byId, clampRack, codeFs, copyRack, elementLabel, elements, filledRacks, findRacks, firstEmpty, fitPieces,
   fitZoom, footprint, freeAngle, hubOrigin, minStore, newRack, nextCode, nextEmpty, nextRotation, overlapping, placed, placedProducts, showsCode, sides, slotFor,
-  slotProducts, stepRadius, tipLabelTransform, toDoc, toTemplateDoc,
+  slotItemCode, slotProducts, stepRadius, tipLabelTransform, toDoc, toTemplateDoc,
 } from "./geometry";
 import type { Layout, MapProduct, Rack, Slot, Template, TemplateArm, TemplatePiece } from "./types";
 
@@ -212,5 +212,57 @@ describe("multi-product slots", () => {
     expect(findRacks([lineRack], "7220")).toEqual(new Set(["l1"]));
     expect(findRacks([lineRack], "پلوشرت")).toEqual(new Set(["l1"]));
     expect(filledRacks([lineRack], LINE, { pieceId: 11 }).map((x) => x.key)).toEqual(["l1"]);
+  });
+});
+
+describe("variant map code formatting", () => {
+  it("formats mother product as short_code only and variants as short_code + short variant name", () => {
+    expect(slotItemCode(product(1, "کت یقه ایستاده زنانه ۴۲۴۱", "4241"))).toBe("۴۲۴۱");
+    expect(
+      slotItemCode({
+        title: "کت یقه ایستاده زنانه ۴۲۴۱",
+        short_code: "4241",
+        variant_id: 12,
+        variant_label: "کت یقه ایستاده زنانه ۴۲۴۱ | الینور کرم · کرم",
+        variant_short: "کرم",
+      }),
+    ).toBe("۴۲۴۱ کرم");
+    expect(
+      slotItemCode({
+        title: "کت یقه ایستاده زنانه ۴۲۴۱",
+        short_code: "4241",
+        variant_id: 12,
+        variant_label: "کت یقه ایستاده زنانه ۴۲۴۱ | الینور کرم · کرم",
+      }),
+    ).toBe("۴۲۴۱ کرم");
+    expect(
+      slotItemCode({
+        title: "هودی",
+        short_code: "4237",
+        variant_id: 15,
+        variant_label: "مشکی · M",
+      }),
+    ).toBe("۴۲۳۷ مشکی M");
+
+    const hubWithVariant = rack("hv", 2, 0, 0, [
+      {
+        id: 30,
+        piece_id: null,
+        arm_id: 21,
+        step: 0,
+        product: {
+          id: 1,
+          title: "کت یقه ایستاده زنانه ۴۲۴۱",
+          short_code: "4241",
+          color: null,
+          status: "normal",
+          variant_id: 12,
+          variant_label: "کت یقه ایستاده زنانه ۴۲۴۱ | الینور کرم · کرم",
+          variant_short: "کرم",
+        },
+      },
+      { id: 31, piece_id: null, arm_id: 21, step: 1, product: null },
+    ]);
+    expect(armCodes(hubWithVariant, CROSS.arms[0])).toEqual(["۴۲۴۱ کرم", "—"]);
   });
 });

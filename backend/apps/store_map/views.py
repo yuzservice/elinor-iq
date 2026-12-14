@@ -10,12 +10,12 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from apps.accounts.permissions import store_commission_access, store_commission_manage_access, store_map_access
-from apps.products.models import Product, ProductMetrics
+from apps.products.models import Product, ProductMetrics, Variant
 from apps.sales.models import SalesLine
 from apps.sales.semantics import visible_sales_lines
 
 from .cashier_commission import cashier_commission_report
-from .codes import HIDDEN_STATUSES, search_filter
+from .codes import HIDDEN_STATUSES, latin_digits, search_filter
 from .commission import (
     commission_report,
     delete_commission_line,
@@ -170,6 +170,15 @@ def _missing_products(pids):
     return None
 
 
+def _variant_items_match(items):
+    requested_items = [item for item in items if item.get("variant_id") is not None]
+    requested = {item["variant_id"]: item["product_id"] for item in requested_items}
+    if not requested:
+        return True
+    found = dict(Variant.objects.filter(id__in=requested, deleted_at__isnull=True).values_list("id", "product_id"))
+    return all(found.get(item["variant_id"]) == item["product_id"] for item in requested_items)
+
+
 @api_view(["PATCH"])
 def slot_product(request, slot_id):
     if not _allowed(request, "edit"):
@@ -180,7 +189,23 @@ def slot_product(request, slot_id):
         return Response({"detail": "تأیید کالای به‌زودی نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
     action = data.get("action")
     kwargs = {}
-    if "product_ids" in data:
+    if "items" in data:
+        raw = data.get("items")
+        if not isinstance(raw, list) or any(
+            not isinstance(item, dict)
+            or not _is_int(item.get("product_id"))
+            or (item.get("variant_id") is not None and not _is_int(item.get("variant_id")))
+            for item in raw
+        ):
+            return Response({"detail": "فهرست کالاها نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+        items = [{"product_id": item["product_id"], "variant_id": item.get("variant_id")} for item in raw]
+        pids = list({item["product_id"] for item in items})
+        if err := _missing_products(pids):
+            return err
+        if not _variant_items_match(items):
+            return Response({"detail": "تنوع انتخاب‌شده برای این کالا معتبر نیست."}, status=status.HTTP_400_BAD_REQUEST)
+        kwargs["items"] = items
+    elif "product_ids" in data:
         raw = data.get("product_ids")
         if not isinstance(raw, list) or not all(_is_int(pid) for pid in raw):
             return Response({"detail": "لیست کالا نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
@@ -192,20 +217,30 @@ def slot_product(request, slot_id):
         if action not in ("add", "remove"):
             return Response({"detail": "عملیات نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
         product_id = data.get("product_id")
+        variant_id = data.get("variant_id")
         if not _is_int(product_id):
             return Response({"detail": "کالا نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+        if variant_id is not None and not _is_int(variant_id):
+            return Response({"detail": "تنوع نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
         if action == "add":
             if err := _missing_products([product_id]):
                 return err
-        kwargs.update(action=action, product_id=product_id)
+        if variant_id is not None and not Variant.objects.filter(id=variant_id, product_id=product_id, deleted_at__isnull=True).exists():
+            return Response({"detail": "تنوع انتخاب‌شده برای این کالا معتبر نیست."}, status=status.HTTP_400_BAD_REQUEST)
+        kwargs.update(action=action, product_id=product_id, variant_id=variant_id)
     else:
         product_id = data.get("product_id")
+        variant_id = data.get("variant_id")
         if product_id is not None:
             if not _is_int(product_id):
                 return Response({"detail": "کالا نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
             if err := _missing_products([product_id]):
                 return err
-        kwargs["product_id"] = product_id
+            if variant_id is not None and (not _is_int(variant_id) or not _variant_items_match([{"product_id": product_id, "variant_id": variant_id}])):
+                return Response({"detail": "تنوع انتخاب‌شده برای این کالا معتبر نیست."}, status=status.HTTP_400_BAD_REQUEST)
+        elif variant_id is not None:
+            return Response({"detail": "برای انتخاب تنوع، محصول مادر لازم است."}, status=status.HTTP_400_BAD_REQUEST)
+        kwargs.update(product_id=product_id, variant_id=variant_id)
 
     try:
         payload = set_slot_products(slot_id, request.user, confirmed_upcoming_id=upcoming_id, **kwargs)
@@ -236,8 +271,8 @@ def upcoming_products(request):
                 return _error(branch, Invalid("این کالا در همین فروشگاه روی رگال است."))
             StoreUpcomingProduct.objects.get_or_create(branch=branch, product_id=pid)
     ids = list(StoreUpcomingProduct.objects.filter(branch=branch).order_by("-id").values_list("product_id", flat=True))
-    cards = product_cards(ids)
-    return Response({"results": [cards[pid] for pid in ids if pid in cards]})
+    cards = product_cards([(pid, None) for pid in ids])
+    return Response({"results": [cards[(pid, None)] for pid in ids if (pid, None) in cards]})
 
 
 @api_view(["GET"])
@@ -270,20 +305,61 @@ def upcoming_product(request, product_id):
 @api_view(["GET"])
 def products(request):
     """Popup search: active local products by title or number (Persian or Latin digits), newest first; with no query,
-    the 200 most recently sold products."""
+    the 200 most recently sold products. Supports optional `stock_flag` (e.g. 'charge') and `status` filters."""
     if not _allowed(request, "edit"):
         return DENIED
-    rows = Product.objects.exclude(status__in=HIDDEN_STATUSES).filter(search_filter(request.query_params.get("q")))
-    recent = ProductMetrics.objects.filter(last_sale_date__isnull=False).order_by("-last_sale_date").values_list("product_id", flat=True)
-    ordered = rows.order_by("-id") if request.query_params.get("q") else rows.filter(id__in=recent[:200]).order_by("-id")
+    q = request.query_params.get("q")
+    stock_flag = (request.query_params.get("stock_flag") or "").strip()
+    status_filter = (request.query_params.get("status") or "").strip()
+    rows = Product.objects.exclude(status__in=HIDDEN_STATUSES).filter(search_filter(q))
+    if stock_flag:
+        flagged = list(
+            ProductMetrics.objects.filter(stock_flag=stock_flag)
+            .order_by("-speed_28", "-product_id")
+            .values_list("product_id", flat=True)[:200]
+        )
+        rows = rows.filter(id__in=flagged)
+    if status_filter:
+        by_status = ProductMetrics.objects.filter(status=status_filter).values_list("product_id", flat=True)
+        rows = rows.filter(id__in=by_status)
+    if q or stock_flag or status_filter:
+        ordered = rows.order_by("-id")
+    else:
+        recent = ProductMetrics.objects.filter(last_sale_date__isnull=False).order_by("-last_sale_date").values_list("product_id", flat=True)
+        ordered = rows.filter(id__in=recent[:200]).order_by("-id")
     page = Paginator(ordered.values_list("id", flat=True), 20).get_page(request.query_params.get("page") or 1)
-    cards = product_cards(list(page.object_list))
+    cards = product_cards([(pid, None) for pid in page.object_list])
     return Response({
-        "results": [cards[pid] for pid in page.object_list if pid in cards],
+        "results": [cards[(pid, None)] for pid in page.object_list if (pid, None) in cards],
         "page": page.number,
         "pages": page.paginator.num_pages,
         "count": page.paginator.count,
     })
+
+
+@api_view(["GET"])
+def product_variants(request, product_id):
+    if not _allowed(request, "edit"):
+        return DENIED
+    product = Product.objects.exclude(status__in=HIDDEN_STATUSES).filter(id=product_id).first()
+    if product is None:
+        return Response({"detail": "این کالا پیدا نشد."}, status=status.HTTP_404_NOT_FOUND)
+    query = str(request.query_params.get("q") or "").strip()
+    rows = Variant.objects.filter(product_id=product_id, deleted_at__isnull=True).select_related("color").order_by("name", "size", "id")
+    if query:
+        from django.db.models import Q
+        latin = latin_digits(query)
+        rows = rows.filter(Q(name__icontains=query) | Q(title__icontains=query) | Q(size__icontains=query) | Q(size__icontains=latin) | Q(color_name__icontains=query) | Q(sku__icontains=query) | Q(sku__icontains=latin) | Q(barcode__icontains=query) | Q(barcode__icontains=latin))
+    results = [
+        {
+            "id": row.id,
+            "label": " · ".join(part for part in [row.title or row.name, row.color_name or (row.color.name if row.color_id else ""), row.size, row.sku] if part) or f"تنوع {row.source_id}",
+            "size": row.size,
+            "color": row.color_name or (row.color.name if row.color_id else ""),
+        }
+        for row in rows[:200]
+    ]
+    return Response({"results": results})
 
 
 @api_view(["GET"])
@@ -378,15 +454,23 @@ def layout_historical(request):
     slots = request.data.get("slots")
     if not isinstance(slots, list):
         return Response({"detail": "لیست جایگاه‌ها نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
-    all_pids = []
+    all_pids, all_variant_items = [], []
     for item in slots:
-        if not isinstance(item, dict) or not isinstance(item.get("product_ids"), list):
+        if not isinstance(item, dict) or (not isinstance(item.get("product_ids"), list) and not isinstance(item.get("items"), list)):
             return Response({"detail": "ساختار جایگاه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
-        if any(not _is_int(pid) for pid in item["product_ids"]):
-            return Response({"detail": "شناسه کالا نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
-        all_pids.extend(item["product_ids"])
+        if isinstance(item.get("items"), list):
+            if any(not isinstance(entry, dict) or not _is_int(entry.get("product_id")) or (entry.get("variant_id") is not None and not _is_int(entry.get("variant_id"))) for entry in item["items"]):
+                return Response({"detail": "شناسه کالا یا تنوع نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+            all_pids.extend(entry["product_id"] for entry in item["items"])
+            all_variant_items.extend(entry for entry in item["items"] if entry.get("variant_id") is not None)
+        else:
+            if any(not _is_int(pid) for pid in item["product_ids"]):
+                return Response({"detail": "شناسه کالا نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+            all_pids.extend(item["product_ids"])
     if err := _missing_products(list(dict.fromkeys(all_pids))):
         return err
+    if not _variant_items_match(all_variant_items):
+        return Response({"detail": "تنوع انتخاب‌شده برای این کالا معتبر نیست."}, status=status.HTTP_400_BAD_REQUEST)
     raw_inc = request.data.get("include_layout", True)
     include_layout = raw_inc if isinstance(raw_inc, bool) else str(raw_inc).strip().lower() not in {"0", "false", "no"}
     try:

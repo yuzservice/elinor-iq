@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.products.models import Product, ProductMetrics
+from apps.products.models import Product, ProductMetrics, Variant
 
 from .codes import display_title, short_code
 from .errors import Blocked, Conflict, Invalid  # noqa: F401 (re-exported for the views)
@@ -21,22 +21,47 @@ TEHRAN = ZoneInfo("Asia/Tehran")
 # ---------------------------------------------------------------- read
 
 
-def product_cards(product_ids):
-    """{id: {id, title, short_code, color, status}} for the given products, in two queries."""
-    ids = {pid for pid in product_ids if pid}
+def product_cards(product_items):
+    """Cards keyed by (product_id, optional variant_id) for layout assignments."""
+    keys = {(pid, vid) for pid, vid in product_items if pid}
+    ids = {pid for pid, _ in keys}
     if not ids:
         return {}
     statuses = dict(ProductMetrics.objects.filter(product_id__in=ids).values_list("product_id", "status"))
-    return {
-        p.id: {
+    products = {p.id: p for p in Product.objects.filter(id__in=ids).only("id", "title")}
+    variant_ids = {vid for _, vid in keys if vid}
+    variants = {
+        v.id: v for v in Variant.objects.filter(id__in=variant_ids).select_related("color")
+    }
+    cards = {}
+    for pid, vid in keys:
+        p = products.get(pid)
+        if p is None:
+            continue
+        v = variants.get(vid) if vid else None
+        if vid and v is None:
+            continue
+        variant_parts = [
+            (v.title or v.name).strip() if v else "",
+            (v.color_name or (v.color.name if v.color_id and v.color else "")).strip() if v else "",
+            (v.size or "").strip() if v else "",
+        ]
+        variant_label = " · ".join(part for part in variant_parts if part)
+        variant_short = " ".join(part for part in variant_parts[1:] if part)
+        if v and not variant_short:
+            raw_v = (v.name or v.title or "").strip()
+            variant_short = raw_v.split("|")[-1].strip() if "|" in raw_v else raw_v
+        card = {
             "id": p.id,
             "title": display_title(p.title) or str(p.id),
             "short_code": short_code(p.id, p.title),
             "color": None,
             "status": statuses.get(p.id),
         }
-        for p in Product.objects.filter(id__in=ids).only("id", "title")
-    }
+        if v:
+            card.update(variant_id=v.id, variant_label=variant_label, variant_short=variant_short or None)
+        cards[(pid, vid)] = card
+    return cards
 
 
 def slot_payload(slot, cards):
@@ -57,13 +82,13 @@ def rack_slots(racks):
     assigned = list(
         SlotProduct.objects.filter(slot__in=slots)
         .order_by("slot_id", "position", "id")
-        .values_list("slot_id", "product_id")
+        .values_list("slot_id", "product_id", "variant_id")
     )
-    cards = product_cards([pid for _, pid in assigned])
+    cards = product_cards([(pid, vid) for _, pid, vid in assigned])
     by_slot = {}
-    for sid, pid in assigned:
-        if pid in cards:
-            by_slot.setdefault(sid, []).append(cards[pid])
+    for sid, pid, vid in assigned:
+        if (pid, vid) in cards:
+            by_slot.setdefault(sid, []).append(cards[(pid, vid)])
     by_rack = {}
     for slot in slots:
         by_rack.setdefault(slot.rack_id, []).append(slot_payload(slot, by_slot.get(slot.id, [])))
@@ -72,22 +97,23 @@ def rack_slots(racks):
 
 def _replay_slot_events(events):
     state = {}
-    for sid, reason, old_pid, new_pid in events:
+    for sid, reason, old_pid, old_vid, new_pid, new_vid in events:
         items = state.setdefault(sid, [])
+        old_key, new_key = (old_pid, old_vid), (new_pid, new_vid)
         if reason == "slot_removed":
             items.clear()
         elif reason == "clear":
-            if old_pid in items:
-                items.remove(old_pid)
+            if old_key in items:
+                items.remove(old_key)
         elif reason == "assign":
-            if old_pid is not None and old_pid in items:
-                idx = items.index(old_pid)
-                if new_pid is not None and new_pid not in items:
-                    items[idx] = new_pid
+            if old_pid is not None and old_key in items:
+                idx = items.index(old_key)
+                if new_pid is not None and new_key not in items:
+                    items[idx] = new_key
                 else:
                     items.pop(idx)
-            elif new_pid is not None and new_pid not in items:
-                items.append(new_pid)
+            elif new_pid is not None and new_key not in items:
+                items.append(new_key)
     return state
 
 
@@ -100,7 +126,9 @@ def slot_products_at(slot_ids, target_dt, *, max_id=None):
     qs = SlotProductHistory.objects.filter(slot_id__in=ids, at__lte=target_dt)
     if max_id is not None:
         qs = qs.filter(id__lte=max_id)
-    events = qs.order_by("at", "id").values_list("slot_id", "reason", "old_product_id", "new_product_id")
+    events = qs.order_by("at", "id").values_list(
+        "slot_id", "reason", "old_product_id", "old_variant_id", "new_product_id", "new_variant_id"
+    )
     replayed = _replay_slot_events(events)
     for sid, items in replayed.items():
         state[sid] = items
@@ -114,11 +142,11 @@ def rack_slots_at(racks, target_dt):
         .order_by("rack_id", "id")
     )
     by_slot_ids = slot_products_at([s.id for s in slots], target_dt)
-    all_pids = {pid for pids in by_slot_ids.values() for pid in pids}
-    cards = product_cards(all_pids)
+    all_items = {item for items in by_slot_ids.values() for item in items}
+    cards = product_cards(all_items)
     by_rack = {}
     for slot in slots:
-        items = [cards[pid] for pid in by_slot_ids.get(slot.id, []) if pid in cards]
+        items = [cards[item] for item in by_slot_ids.get(slot.id, []) if item in cards]
         by_rack.setdefault(slot.rack_id, []).append(slot_payload(slot, items))
     return by_rack
 
@@ -373,7 +401,7 @@ def save_layout(branch, data, user):
 MAX_SLOT_PRODUCTS = 15
 
 
-def set_slot_products(slot_id, user, *, action=None, product_id=None, product_ids=None, confirmed_upcoming_id=None):
+def set_slot_products(slot_id, user, *, action=None, product_id=None, product_ids=None, items=None, variant_id=None, confirmed_upcoming_id=None):
     """Add, remove or replace products on a live slot; every change writes history row(s)."""
     with transaction.atomic():
         layout_id = RackSlot.objects.filter(id=slot_id).values_list("rack__layout_id", flat=True).first()
@@ -384,45 +412,58 @@ def set_slot_products(slot_id, user, *, action=None, product_id=None, product_id
         if slot is None:
             return None
         current = list(SlotProduct.objects.filter(slot=slot).order_by("position", "id"))
-        old_ids = [row.product_id for row in current]
-        by_pid = {row.product_id: row for row in current}
+        old_ids = [(row.product_id, row.variant_id) for row in current]
+        by_pid = {key: row for key, row in zip(old_ids, current)}
+        selected = (product_id, variant_id)
 
         if action == "add":
-            if product_id not in by_pid and len(old_ids) >= MAX_SLOT_PRODUCTS:
+            if selected not in by_pid and len(old_ids) >= MAX_SLOT_PRODUCTS:
                 raise Invalid(f"در هر جایگاه حداکثر {MAX_SLOT_PRODUCTS} کالا قرار می‌گیرد.")
-            target_ids = old_ids if product_id in by_pid else [*old_ids, product_id]
+            target_ids = old_ids if selected in by_pid else [*old_ids, selected]
         elif action == "remove":
-            target_ids = [pid for pid in old_ids if pid != product_id]
+            target_ids = [key for key in old_ids if key != selected]
+        elif items is not None:
+            target_ids = list(dict.fromkeys((item["product_id"], item.get("variant_id")) for item in items))
+            if len(target_ids) > MAX_SLOT_PRODUCTS:
+                raise Invalid(f"در هر جایگاه حداکثر {MAX_SLOT_PRODUCTS} کالا قرار می‌گیرد.")
         elif product_ids is not None:
-            target_ids = list(dict.fromkeys(product_ids))
+            target_ids = list(dict.fromkeys((pid, None) for pid in product_ids))
             if len(target_ids) > MAX_SLOT_PRODUCTS:
                 raise Invalid(f"در هر جایگاه حداکثر {MAX_SLOT_PRODUCTS} کالا قرار می‌گیرد.")
         else:
-            target_ids = [] if product_id is None else [product_id]
+            target_ids = [] if product_id is None else [selected]
 
-        upcoming = StoreUpcomingProduct.objects.filter(branch=layout.branch, product_id__in=set(target_ids) - set(old_ids))
+        target_product_ids = {pid for pid, _ in target_ids}
+        old_product_ids = {pid for pid, _ in old_ids}
+        upcoming = StoreUpcomingProduct.objects.filter(branch=layout.branch, product_id__in=target_product_ids - old_product_ids)
         if upcoming.exclude(product_id=confirmed_upcoming_id).exists():
             raise Invalid("رگال کردن کالای به‌زودی نیاز به تأیید خروج از فهرست دارد.")
 
         if target_ids != old_ids:
             if len(old_ids) == 1 and len(target_ids) == 1:
                 row = current[0]
-                row.product_id, row.position, row.assigned_by = target_ids[0], 0, user
+                row.product_id, row.variant_id = target_ids[0]
+                row.position, row.assigned_by = 0, user
                 row.save()
-                SlotProductHistory.objects.create(slot=slot, old_product_id=old_ids[0], new_product_id=target_ids[0],
+                SlotProductHistory.objects.create(slot=slot, old_product_id=old_ids[0][0], old_variant_id=old_ids[0][1],
+                                                  new_product_id=target_ids[0][0], new_variant_id=target_ids[0][1],
                                                   reason="assign", user=user)
             else:
                 target_set = set(target_ids)
                 for row in current:
-                    if row.product_id not in target_set:
+                    key = (row.product_id, row.variant_id)
+                    if key not in target_set:
                         row.delete()
-                        SlotProductHistory.objects.create(slot=slot, old_product_id=row.product_id, new_product_id=None,
+                        SlotProductHistory.objects.create(slot=slot, old_product_id=row.product_id, old_variant_id=row.variant_id,
+                                                          new_product_id=None, new_variant_id=None,
                                                           reason="clear", user=user)
-                for pos, pid in enumerate(target_ids):
-                    row = by_pid.get(pid)
+                for pos, key in enumerate(target_ids):
+                    row = by_pid.get(key)
                     if row is None:
-                        SlotProduct.objects.create(slot=slot, product_id=pid, position=pos, assigned_by=user)
-                        SlotProductHistory.objects.create(slot=slot, old_product_id=None, new_product_id=pid,
+                        pid, vid = key
+                        SlotProduct.objects.create(slot=slot, product_id=pid, variant_id=vid, position=pos, assigned_by=user)
+                        SlotProductHistory.objects.create(slot=slot, old_product_id=None, old_variant_id=None,
+                                                          new_product_id=pid, new_variant_id=vid,
                                                           reason="assign", user=user)
                     elif row.position != pos:
                         row.position = pos
@@ -430,7 +471,7 @@ def set_slot_products(slot_id, user, *, action=None, product_id=None, product_id
 
         upcoming.delete()
         cards = product_cards(target_ids)
-    return slot_payload(slot, [cards[pid] for pid in target_ids if pid in cards])
+    return slot_payload(slot, [cards[key] for key in target_ids if key in cards])
 
 
 def set_slot_product(slot_id, product_id, user):
@@ -449,8 +490,8 @@ def layout_history(branch, *, date_from=None, date_to=None, limit=80):
     if date_to is not None:
         qs = qs.filter(at__lt=date_to)
     rows = list(qs[: max(limit * 10, 400)])
-    pids = {pid for row in rows for pid in (row.old_product_id, row.new_product_id) if pid}
-    cards = product_cards(pids)
+    keys = {(pid, vid) for row in rows for pid, vid in ((row.old_product_id, row.old_variant_id), (row.new_product_id, row.new_variant_id)) if pid}
+    cards = product_cards(keys)
 
     groups = []
     index = {}
@@ -474,91 +515,43 @@ def layout_history(branch, *, date_from=None, date_to=None, limit=80):
             groups.append(group)
         group["edits"] += 1
         if len(group["changes"]) < 6:
-            old_card = cards.get(row.old_product_id)
-            new_card = cards.get(row.new_product_id)
-            group["changes"].append({
+            old_card = cards.get((row.old_product_id, row.old_variant_id))
+            new_card = cards.get((row.new_product_id, row.new_variant_id))
+            change = {
                 "rack_code": row.slot.rack.code,
                 "slot_id": row.slot_id,
                 "reason": row.reason,
                 "old_code": old_card["short_code"] if old_card else None,
                 "new_code": new_card["short_code"] if new_card else None,
-            })
+            }
+            if old_card and old_card.get("variant_label"):
+                change["old_variant"] = old_card["variant_label"]
+            if new_card and new_card.get("variant_label"):
+                change["new_variant"] = new_card["variant_label"]
+            group["changes"].append(change)
     return groups
 
 
 def _slot_diff_events(slot_id, old_ids, target_ids, user, *, source, at_dt):
     if target_ids == old_ids:
         return []
-    if len(old_ids) == 1 and len(target_ids) == 1:
-        return [
-            SlotProductHistory(
-                slot_id=slot_id,
-                old_product_id=old_ids[0],
-                new_product_id=target_ids[0],
-                reason="assign",
-                source=source,
-                user=user,
-                at=at_dt,
-            )
-        ]
-
-    target_set = set(target_ids)
-    old_set = set(old_ids)
-    after_set_diff = [pid for pid in old_ids if pid in target_set] + [pid for pid in target_ids if pid not in old_set]
+    old_set, target_set = set(old_ids), set(target_ids)
+    after_set_diff = [key for key in old_ids if key in target_set] + [key for key in target_ids if key not in old_set]
     rows = []
-    if after_set_diff == target_ids:
-        for pid in old_ids:
-            if pid not in target_set:
-                rows.append(
-                    SlotProductHistory(
-                        slot_id=slot_id,
-                        old_product_id=pid,
-                        new_product_id=None,
-                        reason="clear",
-                        source=source,
-                        user=user,
-                        at=at_dt,
-                    )
-                )
-        for pid in target_ids:
-            if pid not in old_set:
-                rows.append(
-                    SlotProductHistory(
-                        slot_id=slot_id,
-                        old_product_id=None,
-                        new_product_id=pid,
-                        reason="assign",
-                        source=source,
-                        user=user,
-                        at=at_dt,
-                    )
-                )
-        return rows
-
-    for pid in old_ids:
-        rows.append(
-            SlotProductHistory(
-                slot_id=slot_id,
-                old_product_id=pid,
-                new_product_id=None,
-                reason="clear",
-                source=source,
-                user=user,
-                at=at_dt,
-            )
-        )
-    for pid in target_ids:
-        rows.append(
-            SlotProductHistory(
-                slot_id=slot_id,
-                old_product_id=None,
-                new_product_id=pid,
-                reason="assign",
-                source=source,
-                user=user,
-                at=at_dt,
-            )
-        )
+    clear_keys = [key for key in old_ids if key not in target_set] if after_set_diff == target_ids else old_ids
+    assign_keys = [key for key in target_ids if key not in old_set] if after_set_diff == target_ids else target_ids
+    for pid, vid in clear_keys:
+        rows.append(SlotProductHistory(
+            slot_id=slot_id, old_product_id=pid, old_variant_id=vid,
+            new_product_id=None, new_variant_id=None, reason="clear",
+            source=source, user=user, at=at_dt,
+        ))
+    for pid, vid in assign_keys:
+        rows.append(SlotProductHistory(
+            slot_id=slot_id, old_product_id=None, old_variant_id=None,
+            new_product_id=pid, new_variant_id=vid, reason="assign",
+            source=source, user=user, at=at_dt,
+        ))
     return rows
 
 
@@ -569,9 +562,9 @@ def _historical_slot_payloads(slot_ids, target_dt):
         return []
     slots = list(RackSlot.objects.filter(id__in=ids).order_by("id"))
     by_slot_ids = slot_products_at(ids, target_dt)
-    cards = product_cards({pid for pids in by_slot_ids.values() for pid in pids})
+    cards = product_cards({key for items in by_slot_ids.values() for key in items})
     return [
-        slot_payload(slot, [cards[pid] for pid in by_slot_ids.get(slot.id, []) if pid in cards])
+        slot_payload(slot, [cards[key] for key in by_slot_ids.get(slot.id, []) if key in cards])
         for slot in slots
     ]
 
@@ -587,15 +580,27 @@ def save_historical_slots(branch, target_dt, slots_items, user, *, source="backf
     cleaned = {}
     for item in slots_items:
         sid = item.get("slot_id")
+        raw_items = item.get("items")
         pids = item.get("product_ids")
         if isinstance(sid, bool) or not isinstance(sid, int):
             raise Invalid("جایگاه نامعتبر است.")
-        if not isinstance(pids, list) or any(isinstance(p, bool) or not isinstance(p, int) for p in pids):
+        if raw_items is not None:
+            if not isinstance(raw_items, list) or any(
+                not isinstance(entry, dict)
+                or isinstance(entry.get("product_id"), bool)
+                or not isinstance(entry.get("product_id"), int)
+                or (entry.get("variant_id") is not None and (isinstance(entry.get("variant_id"), bool) or not isinstance(entry.get("variant_id"), int)))
+                for entry in raw_items
+            ):
+                raise Invalid("لیست کالا نامعتبر است.")
+            unique_items = list(dict.fromkeys((entry["product_id"], entry.get("variant_id")) for entry in raw_items))
+        elif isinstance(pids, list) and all(not isinstance(p, bool) and isinstance(p, int) for p in pids):
+            unique_items = list(dict.fromkeys((pid, None) for pid in pids))
+        else:
             raise Invalid("لیست کالا نامعتبر است.")
-        unique_pids = list(dict.fromkeys(pids))
-        if len(unique_pids) > MAX_SLOT_PRODUCTS:
+        if len(unique_items) > MAX_SLOT_PRODUCTS:
             raise Invalid(f"در هر جایگاه حداکثر {MAX_SLOT_PRODUCTS} کالا قرار می‌گیرد.")
-        cleaned[sid] = unique_pids
+        cleaned[sid] = unique_items
 
     if not cleaned:
         return {"written": 0, "layout": layout_payload(layout, at=target_dt)} if include_layout else {"written": 0, "slots": []}
@@ -660,7 +665,7 @@ def repair_historical_backfill_overlap(branch=None, *, apply=False):
             rows = list(
                 SlotProductHistory.objects.filter(slot__rack__layout=layout)
                 .order_by("at", "id")
-                .values_list("id", "slot_id", "at", "reason", "old_product_id", "new_product_id", "user_id")
+                .values_list("id", "slot_id", "at", "reason", "old_product_id", "old_variant_id", "new_product_id", "new_variant_id", "user_id")
             )
             if not rows:
                 continue
@@ -679,10 +684,10 @@ def repair_historical_backfill_overlap(branch=None, *, apply=False):
 
                 slot_ids = sorted({r[1] for r in up_to})
                 intended = _replay_slot_events(
-                    [(r[1], r[3], r[4], r[5]) for r in up_to if r[2] == target_at or r[0] <= per_slot_cut.get(r[1], 0)]
+                    [(r[1], r[3], r[4], r[5], r[6], r[7]) for r in up_to if r[2] == target_at or r[0] <= per_slot_cut.get(r[1], 0)]
                 )
-                actual = _replay_slot_events([(r[1], r[3], r[4], r[5]) for r in up_to])
-                user_id = next((r[6] for r in reversed(up_to) if r[2] == target_at and r[6] is not None), None)
+                actual = _replay_slot_events([(r[1], r[3], r[4], r[5], r[6], r[7]) for r in up_to])
+                user_id = next((r[8] for r in reversed(up_to) if r[2] == target_at and r[8] is not None), None)
 
                 fix_rows = []
                 fixed_slots = set()
@@ -700,13 +705,13 @@ def repair_historical_backfill_overlap(branch=None, *, apply=False):
                     if apply:
                         created = SlotProductHistory.objects.bulk_create(fix_rows)
                         for obj in created:
-                            rows.append((obj.id, obj.slot_id, obj.at, obj.reason, obj.old_product_id, obj.new_product_id, obj.user_id))
+                            rows.append((obj.id, obj.slot_id, obj.at, obj.reason, obj.old_product_id, obj.old_variant_id, obj.new_product_id, obj.new_variant_id, obj.user_id))
                         rows.sort(key=lambda r: (r[2], r[0]))
                     else:
                         # Simulate in-memory for dry-run accuracy across multiple chronological snapshots.
                         max_sim_id = max(r[0] for r in rows)
                         for idx, obj in enumerate(fix_rows, start=1):
-                            rows.append((max_sim_id + idx, obj.slot_id, obj.at, obj.reason, obj.old_product_id, obj.new_product_id, obj.user_id))
+                            rows.append((max_sim_id + idx, obj.slot_id, obj.at, obj.reason, obj.old_product_id, obj.old_variant_id, obj.new_product_id, obj.new_variant_id, obj.user_id))
                         rows.sort(key=lambda r: (r[2], r[0]))
                     branch_summary["snapshots"].append({
                         "at": target_at.astimezone(TEHRAN).strftime("%Y-%m-%d %H:%M"),

@@ -111,7 +111,7 @@ export function StorePage() {
   const [slotSaveStatus, setSlotSaveStatus] = useState<{ status: SaveStatus; message?: string }>({ status: "idle" });
   const pendingSlotSavesRef = useRef(0);
   const pendingMetaSavesRef = useRef(0);
-  const failedHistoricalRef = useRef<Record<number, { rackKey: string; atIso: string; productIds: number[] }>>({});
+  const failedHistoricalRef = useRef<Record<number, { rackKey: string; atIso: string; items: { product_id: number; variant_id?: number | null }[] }>>({});
   const slotSerial = useRef(createSerial()).current;
   const [commissionLines, setCommissionLines] = useState<{ id: number; name: string }[]>([]);
   const layoutRef = useRef<Layout | null>(null);
@@ -233,10 +233,10 @@ export function StorePage() {
     const failedEntries = Object.entries(failedHistoricalRef.current);
     if (!failedEntries.length) return;
     setSlotSaveStatus({ status: "saving" });
-    const byAt = new Map<string, { slot_id: number; product_ids: number[] }[]>();
+    const byAt = new Map<string, { slot_id: number; items: { product_id: number; variant_id?: number | null }[] }[]>();
     for (const [sid, item] of failedEntries) {
       const list = byAt.get(item.atIso) ?? [];
-      list.push({ slot_id: Number(sid), product_ids: item.productIds });
+      list.push({ slot_id: Number(sid), items: item.items });
       byAt.set(item.atIso, list);
     }
     try {
@@ -460,13 +460,19 @@ export function StorePage() {
         });
       };
 
+      const itemKey = (p: MapProduct) => `${p.id}:${p.variant_id ?? ""}`;
       let nextItems = beforeItems;
       if ("action" in update) {
-        if (update.action === "add" && optimisticProduct && !beforeItems.some((p) => p.id === update.product_id)) {
+        const key = `${update.product_id}:${update.variant_id ?? ""}`;
+        if (update.action === "add" && optimisticProduct && !beforeItems.some((p) => itemKey(p) === key)) {
           nextItems = [...beforeItems, optimisticProduct];
         } else if (update.action === "remove") {
-          nextItems = beforeItems.filter((p) => p.id !== update.product_id);
+          nextItems = beforeItems.filter((p) => itemKey(p) !== key);
         }
+      } else if ("items" in update) {
+        const map = new Map(beforeItems.map((p) => [itemKey(p), p]));
+        if (optimisticProduct) map.set(itemKey(optimisticProduct), optimisticProduct);
+        nextItems = update.items.map((item) => map.get(`${item.product_id}:${item.variant_id ?? ""}`)).filter((p): p is MapProduct => !!p);
       } else if ("product_ids" in update) {
         const map = new Map(beforeItems.map((p) => [p.id, p]));
         if (optimisticProduct) map.set(optimisticProduct.id, optimisticProduct);
@@ -481,10 +487,10 @@ export function StorePage() {
 
       if (historyDate && !previewAt) {
         const atIso = `${historyDate}T${historyTime || "09:00"}:00+03:30`;
-        const targetIds = nextItems.map((p) => p.id);
+        const targetItems = nextItems.map((p) => ({ product_id: p.id, variant_id: p.variant_id ?? null }));
         try {
           const res = await slotSerial(() =>
-            storeMapService.saveHistorical(BRANCH, atIso, [{ slot_id: slotId, product_ids: targetIds }], true),
+            storeMapService.saveHistorical(BRANCH, atIso, [{ slot_id: slotId, items: targetItems }], true),
           );
           delete failedHistoricalRef.current[slotId];
           const syncedSlot =
@@ -493,7 +499,7 @@ export function StorePage() {
           if (syncedSlot) putSlot(syncedSlot);
           if (historyOpen) void loadHistory(historyDate);
         } catch (err) {
-          failedHistoricalRef.current[slotId] = { rackKey, atIso, productIds: targetIds };
+          failedHistoricalRef.current[slotId] = { rackKey, atIso, items: targetItems };
           setSlotSaveStatus({ status: "error", message: (err as Error).message });
           throw err;
         } finally {
@@ -893,6 +899,7 @@ export function StorePage() {
           template={openTemplate}
           readOnly={access === "view" || Boolean(previewAt)}
           plannedProduct={planningEnabled ? plannedProduct : null}
+          upcoming={planningEnabled ? upcoming : undefined}
           upcomingIds={planningEnabled ? upcomingIds : undefined}
           layoutDateLabel={previewAt || historyDate ? formatJalali(previewAt || historyDate, "long") : "نمای زنده (امروز)"}
           initialElementKey={open?.elKey}

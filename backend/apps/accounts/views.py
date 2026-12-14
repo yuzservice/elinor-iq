@@ -1,4 +1,4 @@
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -24,7 +24,13 @@ def login_view(request):
             {"detail": "ورود نامعتبر است."},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    user = authenticate(request, username=username, password=password)
+    User = get_user_model()
+    canonical = (
+        User.objects.filter(username=username).values_list("username", flat=True).first()
+        or User.objects.filter(username__iexact=username).order_by("id").values_list("username", flat=True).first()
+        or username
+    )
+    user = authenticate(request, username=canonical, password=password)
     if user is None or not user.is_active:
         return Response(
             {"detail": "نام کاربری یا رمز عبور نادرست است."},

@@ -485,27 +485,31 @@ def save_item_override(pos_item_id, data, user):
 # ---------------------------------------------------------------- rack commission engine
 
 
-def _apply_history_event(slot_items, product_slots, slot_rack, reason, old_pid, new_pid, slot_id):
+def _apply_history_event(slot_items, product_slots, slot_rack, reason, old_pid, old_vid, new_pid, new_vid, slot_id):
     items = slot_items[slot_id]
+    old_key, new_key = (old_pid, old_vid), (new_pid, new_vid)
     if reason == "slot_removed":
-        for pid in items:
-            product_slots[pid].discard(slot_id)
+        for key in items:
+            product_slots[key].discard(slot_id)
         items.clear()
     elif reason == "clear":
-        if old_pid in items:
-            items.remove(old_pid)
-            product_slots[old_pid].discard(slot_id)
+        if old_key in items:
+            items.remove(old_key)
+            product_slots[old_key].discard(slot_id)
     elif reason == "assign":
-        if old_pid is not None and old_pid in items:
-            items.remove(old_pid)
-            product_slots[old_pid].discard(slot_id)
-        if new_pid is not None and new_pid not in items:
-            items.append(new_pid)
-            product_slots[new_pid].add(slot_id)
+        if old_pid is not None and old_key in items:
+            items.remove(old_key)
+            product_slots[old_key].discard(slot_id)
+        if new_pid is not None and new_key not in items:
+            items.append(new_key)
+            product_slots[new_key].add(slot_id)
 
 
-def _active_racks_for_product(pid, product_slots, slot_rack):
-    return {slot_rack[sid] for sid in product_slots.get(pid, ()) if sid in slot_rack}
+def _active_racks_for_product(pid, variant_id, product_slots, slot_rack):
+    keys = {(pid, None)}
+    if variant_id is not None:
+        keys.add((pid, variant_id))
+    return {slot_rack[sid] for key in keys for sid in product_slots.get(key, ()) if sid in slot_rack}
 
 
 def rack_commission_report(params, today=None, override_shifts=None):
@@ -551,6 +555,7 @@ def rack_commission_report(params, today=None, override_shifts=None):
                 "pos_sale_id",
                 "pos_sale__created_at",
                 "product_id",
+                "variant_id",
                 "quantity",
                 "amount",
             )
@@ -575,13 +580,13 @@ def rack_commission_report(params, today=None, override_shifts=None):
         events = list(
             SlotProductHistory.objects.filter(slot_id__in=slot_rack.keys(), at__lt=end_dt)
             .order_by("at", "id")
-            .values_list("at", "slot_id", "reason", "old_product_id", "new_product_id")
+            .values_list("at", "slot_id", "reason", "old_product_id", "old_variant_id", "new_product_id", "new_variant_id")
         )
     ev_idx = 0
     ev_len = len(events)
     while ev_idx < ev_len and events[ev_idx][0] < start_dt:
-        _, sid, reason, old_pid, new_pid = events[ev_idx]
-        _apply_history_event(slot_items, product_slots, slot_rack, reason, old_pid, new_pid, sid)
+        _, sid, reason, old_pid, old_vid, new_pid, new_vid = events[ev_idx]
+        _apply_history_event(slot_items, product_slots, slot_rack, reason, old_pid, old_vid, new_pid, new_vid, sid)
         ev_idx += 1
 
     # 2. Load shifts, rates, lines/categories, overrides, and product titles
@@ -721,8 +726,8 @@ def rack_commission_report(params, today=None, override_shifts=None):
     for row in pos_items:
         sold_at = row["pos_sale__created_at"]
         while ev_idx < ev_len and events[ev_idx][0] <= sold_at:
-            _, sid, reason, old_pid, new_pid = events[ev_idx]
-            _apply_history_event(slot_items, product_slots, slot_rack, reason, old_pid, new_pid, sid)
+            _, sid, reason, old_pid, old_vid, new_pid, new_vid = events[ev_idx]
+            _apply_history_event(slot_items, product_slots, slot_rack, reason, old_pid, old_vid, new_pid, new_vid, sid)
             ev_idx += 1
 
         pid = row["product_id"]
@@ -739,7 +744,7 @@ def rack_commission_report(params, today=None, override_shifts=None):
         minute_of_day = local_dt.hour * 60 + local_dt.minute
         day_shifts = [s for s in shifts_by_date.get(local_date, []) if s["minute_from"] <= minute_of_day < s["minute_to"]]
 
-        active_racks = _active_racks_for_product(pid, product_slots, slot_rack)
+        active_racks = _active_racks_for_product(pid, row.get("variant_id"), product_slots, slot_rack)
         cat_matched_lines = pid_lines.get(pid, [])
         ov = overrides.get(row["id"])
 

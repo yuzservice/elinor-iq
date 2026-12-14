@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as R
 import { toFaDigits } from "../../lib/dates";
 import {
   CELL, STORE_MAX, ZOOM, along, armCodes, clampRack, codeFs, footprint, hubOrigin, minStore,
-  placed, showsCode, sides, slotFor, slotProducts, snap, stepRadius, tipLabelTransform, type Element, type Templates,
+  placed, showsCode, sides, slotFor, slotItemCode, slotProducts, snap, stepRadius, tipLabelTransform, type Element, type Templates,
 } from "./geometry";
 import type { Layout, Rack, Template, TemplatePiece } from "./types";
 
@@ -98,18 +98,19 @@ function LinePieces({
         {half && has ? (
           <span aria-hidden="true" style={{ position: "absolute", inset: 0, display: "flex", flexDirection: vertical ? "row" : "column", borderRadius: 2, overflow: "hidden", pointerEvents: "none" }}>
             {items.map((item) => (
-              <span key={item.id} style={{ flex: 1, background: "#f3f3f3" }} />
+              <span key={`${item.id}:${item.variant_id ?? ""}`} style={{ flex: 1, background: "#f3f3f3" }} />
             ))}
           </span>
         ) : null}
         {half && has && codesOn ? (
-          <span style={halfChipStyle}>{items.map((item) => toFaDigits(item.short_code)).join(" · ")}</span>
+          <span style={halfChipStyle}>{items.map((item) => slotItemCode(item)).join(" · ")}</span>
         ) : null}
         {!half && has ? items.map((item, idx) => {
           const show = showsCode(p, true, segLen, thick, codesOn);
+          const codeText = slotItemCode(item);
           return (
             <span
-              key={item.id}
+              key={`${item.id}:${item.variant_id ?? ""}`}
               style={{
                 flex: 1, minWidth: 0, minHeight: 0, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden",
                 background: "#f3f3f3",
@@ -119,10 +120,13 @@ function LinePieces({
             >
               {show ? (
                 <span style={{
-                  whiteSpace: "nowrap", fontSize: codeFs(Math.min(thick * 0.55, segLen / 4.4)), fontWeight: 800, letterSpacing: "-.2px", color: "#0f172a",
+                  whiteSpace: "nowrap", maxWidth: vertical ? undefined : "100%", maxHeight: vertical ? "100%" : undefined,
+                  overflow: "hidden", textOverflow: "ellipsis",
+                  fontSize: codeFs(Math.min(thick * 0.55, segLen / Math.max(4.4, codeText.length * 0.65))),
+                  fontWeight: 800, letterSpacing: "-.2px", color: "#0f172a",
                   pointerEvents: "none", writingMode: vertical ? "vertical-rl" : undefined,
                 }}>
-                  {toFaDigits(item.short_code)}
+                  {codeText}
                 </span>
               ) : null}
             </span>

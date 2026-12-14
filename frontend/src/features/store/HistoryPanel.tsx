@@ -74,7 +74,7 @@ export function HistoryPanel({ revisions, loading, activeAt, onSelect, onClose }
                       className="rounded-md bg-surface px-1.5 py-0.5 text-[10.5px] text-muted"
                     >
                       رگال {toFaDigits(c.rack_code)}:{" "}
-                      {c.old_code ? toFaDigits(c.old_code) : "—"} ← {c.new_code ? toFaDigits(c.new_code) : "—"}
+                      {c.old_code ? toFaDigits(c.old_code) : "—"}{c.old_variant ? ` · ${toFaDigits(c.old_variant)}` : ""} ← {c.new_code ? toFaDigits(c.new_code) : "—"}{c.new_variant ? ` · ${toFaDigits(c.new_variant)}` : ""}
                     </span>
                   ))}
                 </div>

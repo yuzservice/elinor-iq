@@ -277,12 +277,50 @@ export function tipLabelTransform(deg: number): string {
   return s > 0 ? "translate(-50%, -100%)" : "translate(-50%, 0)";
 }
 
+/** Short variant label (e.g. color/size) without repeating the full mother product title. */
+export function variantShortName(
+  item: Pick<MapProduct, "title" | "short_code" | "variant_id" | "variant_label" | "variant_short">,
+): string {
+  const explicit = item.variant_short?.trim();
+  if (explicit) return explicit;
+  if (!item.variant_label) return "";
+  const parts = item.variant_label.split("·").map((s) => s.trim()).filter(Boolean);
+  if (!parts.length) return "";
+  if (parts.length > 1) {
+    const head = parts[0];
+    const faCode = toFaDigits(item.short_code);
+    const enCode = toEnDigits(item.short_code);
+    if (
+      head.includes("|") ||
+      (enCode && norm(head).includes(enCode)) ||
+      (faCode && head.includes(faCode)) ||
+      (item.title && head.includes(item.title.trim()))
+    ) {
+      return parts.slice(1).join(" ");
+    }
+    return parts.join(" ");
+  }
+  const single = parts[0];
+  if (single.includes("|")) {
+    return single.split("|").pop()?.trim() ?? "";
+  }
+  return single;
+}
+
+/** Map display label for a slot product: `short_code` alone, or `short_code variant_short` when a variant is assigned. */
+export function slotItemCode(
+  item: Pick<MapProduct, "title" | "short_code" | "variant_id" | "variant_label" | "variant_short">,
+): string {
+  const shortVar = item.variant_id != null || item.variant_label || item.variant_short ? variantShortName(item) : "";
+  return toFaDigits(shortVar ? `${item.short_code} ${shortVar}` : item.short_code);
+}
+
 /** Short codes of an arm's steps, step 1 first; «—» for an empty step, multiple codes joined with « · ». */
 export function armCodes(rack: Rack, arm: TemplateArm): string[] {
   return Array.from({ length: arm.steps }, (_, step) => {
     const slot = arm.id === null ? undefined : rack.slots.find((s) => s.arm_id === arm.id && s.step === step);
     const items = slotProducts(slot);
-    return items.length ? items.map((p) => toFaDigits(p.short_code)).join(" · ") : "—";
+    return items.length ? items.map((p) => slotItemCode(p)).join(" · ") : "—";
   });
 }
 
@@ -342,7 +380,7 @@ export function findRacks(racks: Rack[], query: string): Set<string> | null {
   if (!q) return null;
   return new Set(
     racks
-      .filter((r) => r.slots.some((s) => slotProducts(s).some((p) => norm(p.title).includes(q) || p.short_code.includes(q))))
+      .filter((r) => r.slots.some((s) => slotProducts(s).some((p) => norm(`${p.title} ${p.variant_label ?? ""}`).includes(q) || p.short_code.includes(q))))
       .map((r) => r.key),
   );
 }

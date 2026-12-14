@@ -6,7 +6,8 @@ export type Access = "design" | "edit" | "view";
 export type TemplateKind = "line" | "hub";
 export type Rotation = 0 | 90 | 180 | 270;
 
-export type MapProduct = { id: number; title: string; short_code: string; color: string | null; status: ProductStatus | null };
+export type MapProduct = { id: number; title: string; short_code: string; color: string | null; status: ProductStatus | null; variant_id?: number | null; variant_label?: string | null; variant_short?: string | null };
+export type MapVariant = { id: number; label: string; size: string; color: string };
 
 /** Line template element. `key` is stable on the client; `id` is null until the template is saved. */
 export type TemplatePiece = { id: number | null; key: string; side: Side; kind: Kind; offset_cm: number; length_cm: number | null };
@@ -82,6 +83,8 @@ export type HistoryChange = {
   reason: "assign" | "clear" | "slot_removed";
   old_code: string | null;
   new_code: string | null;
+  old_variant?: string | null;
+  new_variant?: string | null;
 };
 
 export type HistoryRevision = {
