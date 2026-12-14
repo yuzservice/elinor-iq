@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   commissionShifts: vi.fn(),
   previewCommissionShifts: vi.fn(),
   products: vi.fn(),
+  productVariants: vi.fn(),
 }));
 
 vi.mock("../../services/storeMap", () => ({
@@ -25,6 +26,7 @@ vi.mock("../../services/storeMap", () => ({
     commissionShifts: mocks.commissionShifts,
     previewCommissionShifts: mocks.previewCommissionShifts,
     products: mocks.products,
+    productVariants: mocks.productVariants,
   },
 }));
 
@@ -51,6 +53,8 @@ beforeEach(() => {
   mocks.previewCommissionShifts.mockResolvedValue({ branch: "SARI", date: "2026-12-04", has_sales: false, by_staff: {} });
   mocks.products.mockReset();
   mocks.products.mockResolvedValue({ results: [], page: 1, pages: 1 });
+  mocks.productVariants.mockReset();
+  mocks.productVariants.mockResolvedValue({ results: [] });
 });
 
 afterEach(() => {
@@ -492,5 +496,145 @@ describe("ShiftsPanel product-category lines", () => {
 
     act(() => cashierBtn.click());
     expect(cashierBtn.getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("RackDialog new UX", () => {
+  const template: Template = {
+    id: 1,
+    name: "خطی",
+    kind: "line",
+    length_cm: 120,
+    arm_cm: 40,
+    racks: 1,
+    pieces: [{ key: "p1", id: 1, side: "a", kind: "full", offset_cm: 0, length_cm: 120 }],
+    arms: [],
+  };
+
+  it("supports chip × remove, Enter quick-replace, inline variant accordion, and restock/upcoming tables", async () => {
+    const oldItem = { id: 10, title: "وست جین", short_code: "7556", color: null, status: "normal" as const };
+    const newItem = { id: 20, title: "هودی بیسیک", short_code: "4237", color: null, status: "slow" as const };
+    const chargeItem = { id: 30, title: "پالتو پشمی", short_code: "9775", color: null, status: "driver" as const };
+    const upcomingItem = { id: 40, title: "کت چرم", short_code: "8810", color: null, status: "growth" as const };
+
+    mocks.products.mockImplementation((_q: string, _page: number, filters?: { stock_flag?: string }) => {
+      if (filters?.stock_flag === "charge") {
+        return Promise.resolve({ results: [chargeItem], page: 1, pages: 1 });
+      }
+      return Promise.resolve({ results: [newItem], page: 1, pages: 1 });
+    });
+    mocks.productVariants.mockResolvedValue({
+      results: [{ id: 501, label: "مشکی · M", size: "M", color: "مشکی" }],
+    });
+
+    const rack: Rack = {
+      key: "r1",
+      id: 7,
+      code: "R2",
+      template_id: 1,
+      x_cm: 100,
+      y_cm: 100,
+      rotation: 0,
+      slots: [{ id: 11, piece_id: 1, arm_id: null, step: null, product: oldItem, products: [oldItem] }],
+    };
+    const onUpdateSlot = vi.fn().mockResolvedValue(undefined);
+
+    await act(async () => {
+      root.render(
+        <RackDialog
+          rack={rack}
+          template={template}
+          readOnly={false}
+          upcoming={[upcomingItem]}
+          upcomingIds={new Set([upcomingItem.id])}
+          slotSaveStatus={{ status: "saved" }}
+          onUpdateSlot={onUpdateSlot}
+          onClose={vi.fn()}
+        />,
+      );
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(250);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const deleteModeBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim() === "حذف");
+    expect(deleteModeBtn).toBeUndefined();
+    const chipRemoveBtn = host.querySelector<HTMLButtonElement>("button[aria-label='حذف وست جین']")!;
+    expect(chipRemoveBtn).toBeTruthy();
+
+    expect(host.textContent).toContain("شارژی‌ها");
+    expect(host.textContent).toContain("پالتو پشمی");
+    expect(host.textContent).toContain("به‌زودی‌ها");
+    expect(host.textContent).toContain("کت چرم");
+
+    const searchInput = host.querySelector<HTMLInputElement>("input[type='search']")!;
+    act(() => setInputValue(searchInput, "4237"));
+    await act(async () => {
+      vi.advanceTimersByTime(250);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      searchInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(onUpdateSlot).toHaveBeenCalledWith(
+      11,
+      { items: [{ product_id: 20, variant_id: null }], confirmed_upcoming_id: undefined },
+      expect.objectContaining({ id: 20, variant_id: null }),
+    );
+
+    const varToggle = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("تنوع‌ها"))!;
+    await act(async () => {
+      varToggle.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(host.textContent).toContain("مشکی · M");
+
+    await act(async () => {
+      chipRemoveBtn.click();
+      await Promise.resolve();
+    });
+    expect(onUpdateSlot).toHaveBeenCalledWith(11, { action: "remove", product_id: 10, variant_id: null });
+  });
+
+  it("renders short_code + variant name on the rack drawing when a variant is assigned", async () => {
+    const variantItem = {
+      id: 10,
+      title: "کت یقه ایستاده زنانه ۴۲۴۱",
+      short_code: "4241",
+      color: null,
+      status: "normal" as const,
+      variant_id: 12,
+      variant_label: "کت یقه ایستاده زنانه ۴۲۴۱ | الینور کرم · کرم",
+      variant_short: "کرم",
+    };
+    const rack: Rack = {
+      key: "r1",
+      id: 7,
+      code: "R2",
+      template_id: 1,
+      x_cm: 100,
+      y_cm: 100,
+      rotation: 0,
+      slots: [{ id: 11, piece_id: 1, arm_id: null, step: null, product: variantItem, products: [variantItem] }],
+    };
+
+    await act(async () => {
+      root.render(
+        <RackDialog
+          rack={rack}
+          template={template}
+          readOnly={true}
+          onUpdateSlot={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+    });
+
+    const drawingBtn = host.querySelector<HTMLButtonElement>("button[aria-label*='۴۲۴۱']")!;
+    expect(drawingBtn.textContent).toContain("۴۲۴۱ کرم");
   });
 });

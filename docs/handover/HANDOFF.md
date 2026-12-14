@@ -175,6 +175,10 @@ Notes for the Product Architect / next task:
 
 ## 9. Log
 
+### 2026-12-13 — Optional rack variant selection (`codex/store-rack-optional-variants`)
+- The rack picker keeps parent product search as its first step; after selection, users may assign the whole parent or choose a specific variant. Variant ids are stored in live assignments and historical events, and the rack commission sweep matches POS items by parent or exact variant.
+- Additive migration `store_map.0016_optional_slot_variants`; decision 0016 and store-map docs updated. The local backend exposed a missing `]` in the new variants endpoint at startup, causing restarts and 502 login/API errors; fixed. Backend is healthy and `/api/auth/csrf/` returned HTTP 200. Feature tests/build were not run; work is uncommitted and unpushed.
+
 ### 2026-12-06 (later) — Typography settings and Smart Direct removal
 - Yekan Bakh Pro+ v5 (purchased license, fontiran.com) is self-hosted: `frontend/src/assets/fonts/YekanBakh-VF.woff2` (220 KB,
   variable `wght` axis) is bundled by Vite, so no CDN request and no manual upload — `update.sh` ships it inside the frontend

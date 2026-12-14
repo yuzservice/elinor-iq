@@ -1,8 +1,8 @@
 """Store floor map («فروشگاه»): one layout per branch; every rack is an instance of a rack template (line: a spine with
-full/half pieces; hub: a post with stepped arms); each template element gives the rack one slot; one product per slot.
+full/half pieces; hub: a post with stepped arms); each template element gives the rack one slot with 0..N product entries.
 
 Templates, their elements, racks and slots are soft-deleted (`deleted_at`) so their history rows always keep their target; nothing cascades into
-`store_slot_product_history`. Products are referenced without a DB constraint so catalog sync never trips over the map.
+`store_slot_product_history`. Rack assignments can target a whole product or one optional variant. Catalog references have no DB constraints.
 """
 
 from django.conf import settings
@@ -136,6 +136,7 @@ class RackSlot(models.Model):
 class SlotProduct(models.Model):
     slot = models.ForeignKey(RackSlot, on_delete=models.PROTECT, related_name="assignments")
     product = models.ForeignKey("products.Product", on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
+    variant = models.ForeignKey("products.Variant", null=True, blank=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
     position = models.PositiveSmallIntegerField(default=0)
     assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     assigned_at = models.DateTimeField(auto_now=True)
@@ -144,7 +145,7 @@ class SlotProduct(models.Model):
         db_table = "store_slot_products"
         ordering = ["position", "id"]
         constraints = [
-            models.UniqueConstraint(fields=["slot", "product"], name="store_slot_product_unique"),
+            models.UniqueConstraint(fields=["slot", "product", "variant"], nulls_distinct=False, name="store_slot_product_variant_unique"),
         ]
 
 
@@ -155,6 +156,8 @@ class SlotProductHistory(models.Model):
     slot = models.ForeignKey(RackSlot, on_delete=models.PROTECT, related_name="history")
     old_product = models.ForeignKey("products.Product", null=True, blank=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
     new_product = models.ForeignKey("products.Product", null=True, blank=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
+    old_variant = models.ForeignKey("products.Variant", null=True, blank=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
+    new_variant = models.ForeignKey("products.Variant", null=True, blank=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
     reason = models.CharField(max_length=16, choices=REASONS)
     source = models.CharField(max_length=16, choices=SOURCES, default="live")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

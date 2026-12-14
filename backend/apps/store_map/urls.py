@@ -9,6 +9,7 @@ urlpatterns = [
     path("slots/<int:slot_id>/", views.slot_product),
     path("racks/<int:rack_id>/", views.rack_meta),
     path("products/", views.products),
+    path("products/<int:product_id>/variants/", views.product_variants),
     path("upcoming/", views.upcoming_products),
     path("upcoming/<int:product_id>/", views.upcoming_product),
     path("layout/product-sales/", views.layout_product_sales),

@@ -77,7 +77,7 @@ Prototype: `docs/design/store-map-prototype.html`. Decision: [[0011-store-map]].
 - The whole-database `pg_dump` in `docs/runbooks/backup.md` already holds the five `store_*` tables.
 
 ## Products
-- Multiple products (product level, not variant) per rack slot/piece (`SlotProduct` ForeignKey + `position`, unique `(slot, product)`, migration `store_map.0005`). Search: active local products (every status except `draft`), title or
+- Multiple product entries per rack slot/piece (`SlotProduct` ForeignKey + `position`). An entry targets either the whole parent product (default) or one optional variant; assigning the parent covers all its variants for rack attribution, while a variant entry covers POS items carrying that variant id. Search first returns parent products; choosing one opens a separate, optional search over only that product's variants. Migration `store_map.0016` adds nullable variant references and variant-aware uniqueness without changing existing assignments. Search: active local products (every status except `draft`), title or
   number with Persian or Latin digits, 20 a page; with no query, the 200 most recently sold. No Elinor API calls.
 - `PATCH /api/store-map/slots/<id>/` supports `{action: "add"|"remove", product_id}`, `{product_ids: [...]}`, and legacy `{product_id: id|null}`, preserving `SlotProductHistory` (`assign` / `clear` / `slot_removed`) for every item.
 - Short code = the number at the end of the title before «|» («وست جین زنانه ۷۵۵۶ | الینور» → 7556); the product id when there is

@@ -8,6 +8,7 @@ import type {
   HistoryRevision,
   LayoutResponse,
   MapProduct,
+  MapVariant,
   ProductPage,
   RackCommissionResponse,
   RackLinesResponse,
@@ -20,9 +21,10 @@ import type {
 import { api, queryPath } from "./api";
 
 export type SlotUpdate = (
-  | { product_id: number | null }
-  | { action: "add" | "remove"; product_id: number }
+  | { product_id: number | null; variant_id?: number | null }
+  | { action: "add" | "remove"; product_id: number; variant_id?: number | null }
   | { product_ids: number[] }
+  | { items: { product_id: number; variant_id?: number | null }[] }
 ) & { confirmed_upcoming_id?: number };
 
 export type LayoutDoc = Record<string, unknown>;
@@ -53,7 +55,7 @@ export const storeMapService = {
   saveHistorical: (
     branch: string,
     at: string,
-    slots: { slot_id: number; product_ids: number[] }[],
+    slots: { slot_id: number; items: { product_id: number; variant_id?: number | null }[] }[],
     leaving = false,
     includeLayout = false,
   ) => {
@@ -98,7 +100,10 @@ export const storeMapService = {
   },
   setSlot: (slotId: number, productId: number | null) =>
     api<Slot>(`/store-map/slots/${slotId}/`, { method: "PATCH", body: JSON.stringify({ product_id: productId }) }),
-  products: (q: string, page = 1) => api<ProductPage>(queryPath("/store-map/products/", { q, page })),
+  products: (q: string, page = 1, filters?: { stock_flag?: string; status?: string }) =>
+    api<ProductPage>(queryPath("/store-map/products/", { q, page, ...filters })),
+  productVariants: (productId: number, q = "") =>
+    api<{ results: MapVariant[] }>(queryPath(`/store-map/products/${productId}/variants/`, { q })),
   commission: (params: Record<string, string | undefined>) =>
     api<CommissionResponse>(queryPath("/store-map/commission/", params)),
   commissionLines: () => api<{ results: CommissionLineDef[] }>("/store-map/commission/lines/"),

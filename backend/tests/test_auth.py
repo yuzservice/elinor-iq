@@ -22,6 +22,10 @@ def test_login_logout_and_me(api, admin_user):
     after = api.get("/api/auth/me/")
     assert after.status_code in (401, 403)
 
+    ci = api.post("/api/auth/login/", {"username": "Admin", "password": "secret-pass"}, format="json")
+    assert ci.status_code == 200
+    assert ci.data["username"] == "admin"
+
 
 @pytest.mark.django_db
 def test_protected_home_requires_auth(api):
