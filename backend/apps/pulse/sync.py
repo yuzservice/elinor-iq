@@ -72,9 +72,7 @@ def _job_lock(job):
 
 
 def run_job(job, work, if_due=False, due=None):
-    """Flag check, --if-due, one run at a time, and an ig_sync_runs row. Returns a one-line summary."""
-    if not settings.PULSE_ENABLED:
-        return DISABLED
+    """--if-due, one run at a time, and an ig_sync_runs row. Returns a one-line summary."""
     if if_due and due is not None and not due():
         return f"{job}: not due"
     with _job_lock(job) as acquired:

@@ -4,7 +4,7 @@ export const NAV_ITEMS = [
   { to: "/products", label: "محصولات", key: "products" },
   { to: "/store", label: "فروشگاه", key: "store" },
   { to: "/calls", label: "مرکز تماس", key: "calls" },
-  { to: "/pulse", label: "پالس", key: "pulse" },
+  { to: "/pulse", label: "پالس اینستاگرام", key: "pulse" },
 ] as const;
 
 /** Sub-items of «فروش»: the dashboard itself and the invoice list (every branch plus the online channel). */

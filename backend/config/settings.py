@@ -192,8 +192,8 @@ PRODUCTS_STOCK_REFRESH_PER_RUN = int(os.environ.get("PRODUCTS_STOCK_REFRESH_PER_
 HIDDEN_SALES_LINES = os.environ.get("HIDDEN_SALES_LINES", "")
 HOME_TIER_DROP_TOP_N = int(os.environ.get("HOME_TIER_DROP_TOP_N", "3"))
 
-# Elinor Pulse (Instagram). Off by default; architecture: docs/elinor-pulse-architecture.md
-PULSE_ENABLED = os.environ.get("PULSE_ENABLED", "false").lower() in {"1", "true", "yes"}
+# Elinor Pulse (Instagram). Built-in; architecture: docs/elinor-pulse-architecture.md
+PULSE_ENABLED = True
 PULSE_AI_ENABLED = os.environ.get("PULSE_AI_ENABLED", "false").lower() in {"1", "true", "yes"}
 PULSE_HANDLE = os.environ.get("PULSE_HANDLE", "elinor_boutique")
 PULSE_MEDIA_ROOT = os.environ.get("PULSE_MEDIA_ROOT", "/pulse-media")

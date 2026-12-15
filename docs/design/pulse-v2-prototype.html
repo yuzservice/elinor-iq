@@ -1,0 +1,1471 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>پالس اینستاگرام — پرتوتایپ طراحی جدید</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --canvas: #090b10;
+      --surface: #12151e;
+      --elevated: #191e2b;
+      --line: rgba(255, 255, 255, 0.085);
+      --text: #f4f6fa;
+      --muted: #9aa3b2;
+      --faint: #677084;
+      --pulse: #e2a46b;
+      --pulse-strong: #f0b97a;
+      --pulse-soft: rgba(226, 164, 107, 0.14);
+      --pulse-ink: #1b1107;
+      --ig-grad: linear-gradient(135deg, #f58529 0%, #dd2a7b 52%, #8134af 100%);
+      --delta-up: #34d399;
+      --delta-up-bg: rgba(52, 211, 153, 0.14);
+      --delta-down: #f87171;
+      --delta-down-bg: rgba(248, 113, 113, 0.14);
+      --accent: #60a5fa;
+      --warning: #fbbf24;
+      --stale: #fb923c;
+      --s-great: #10b981;
+      --s-great-bg: rgba(16, 185, 129, 0.16);
+      --s-good: #3b82f6;
+      --s-good-bg: rgba(59, 130, 246, 0.16);
+      --s-mid: #f59e0b;
+      --s-mid-bg: rgba(245, 158, 11, 0.16);
+      --s-bad: #ef4444;
+      --s-bad-bg: rgba(239, 68, 68, 0.16);
+      --shadow: 0 20px 44px -20px rgba(0, 0, 0, 0.72);
+    }
+
+    html[data-theme="light"] {
+      --canvas: #f4f5f8;
+      --surface: #ffffff;
+      --elevated: #eff1f5;
+      --line: rgba(15, 23, 42, 0.09);
+      --text: #111827;
+      --muted: #4b5563;
+      --faint: #9ca3af;
+      --pulse: #b86f32;
+      --pulse-strong: #c97d3b;
+      --pulse-soft: rgba(184, 111, 50, 0.12);
+      --pulse-ink: #ffffff;
+      --delta-up: #059669;
+      --delta-up-bg: rgba(5, 150, 105, 0.12);
+      --delta-down: #dc2626;
+      --delta-down-bg: rgba(220, 38, 38, 0.1);
+      --accent: #2563eb;
+      --warning: #d97706;
+      --stale: #ea580c;
+      --s-great: #059669;
+      --s-great-bg: rgba(5, 150, 105, 0.12);
+      --s-good: #2563eb;
+      --s-good-bg: rgba(37, 99, 235, 0.12);
+      --s-mid: #d97706;
+      --s-mid-bg: rgba(217, 119, 6, 0.12);
+      --s-bad: #dc2626;
+      --s-bad-bg: rgba(220, 38, 38, 0.12);
+      --shadow: 0 12px 32px -16px rgba(15, 23, 42, 0.16);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Vazirmatn", system-ui, -apple-system, sans-serif;
+      background: var(--canvas);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 16px 18px 64px;
+    }
+
+    /* --- Top Profile Header --- */
+    .profile-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 16px 22px;
+      box-shadow: var(--shadow);
+    }
+    .profile-id {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+    .avatar-ring {
+      width: 62px;
+      height: 62px;
+      border-radius: 999px;
+      padding: 3px;
+      background: var(--ig-grad);
+      flex: none;
+    }
+    .avatar-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: var(--canvas);
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 21px;
+      color: var(--pulse-strong);
+      border: 2px solid var(--surface);
+    }
+    .handle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .handle-row h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 900;
+    }
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--elevated);
+      border: 1px solid var(--line);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    .dot-live {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--delta-up);
+      box-shadow: 0 0 8px var(--delta-up);
+    }
+    .profile-sub {
+      margin-top: 5px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 12.2px;
+      color: var(--muted);
+    }
+    .profile-sub strong { color: var(--text); font-weight: 800; }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .theme-btn, .tab-btn {
+      border: 1px solid var(--line);
+      background: var(--elevated);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn.active {
+      background: var(--pulse);
+      color: var(--pulse-ink);
+      border-color: var(--pulse);
+    }
+
+    /* --- Weekly Analysis + 7-Day KPI Strip --- */
+    .stories-strip {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 12px;
+      margin-top: 14px;
+      align-items: stretch;
+    }
+    .kpi-grid-2x2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 1040px) {
+      .stories-strip { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 480px) {
+      .kpi-grid-2x2 { grid-template-columns: 1fr; }
+    }
+    .brief-card {
+      background: linear-gradient(155deg, var(--pulse-soft), transparent 72%), var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 9px;
+    }
+    .brief-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .brief-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 800;
+      color: var(--pulse-strong);
+    }
+    .brief-text {
+      margin: 0;
+      font-size: 12.6px;
+      line-height: 1.85;
+    }
+    .insights-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .insight-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--elevated);
+      border: 1px solid var(--line);
+      color: var(--text);
+    }
+
+    .kpi-story {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 13px 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .kpi-val {
+      font-size: 22px;
+      font-weight: 900;
+      margin: 5px 0 3px;
+      letter-spacing: -0.02em;
+    }
+    .delta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      width: fit-content;
+    }
+    .delta-up { color: var(--delta-up); background: var(--delta-up-bg); }
+    .delta-down { color: var(--delta-down); background: var(--delta-down-bg); }
+    .kpi-sub { font-size: 10.5px; color: var(--faint); margin-top: 5px; }
+
+    /* --- Main Split Layout --- */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 435px;
+      gap: 16px;
+      margin-top: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1100px) {
+      .workspace { grid-template-columns: 1fr; }
+      .inspector-desktop { display: none; }
+    }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 11.8px;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .pill .pill-cnt {
+      font-size: 10.5px;
+      opacity: 0.78;
+    }
+    .pill.active {
+      background: var(--text);
+      color: var(--canvas);
+      border-color: var(--text);
+    }
+    .toolbar-selects {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .seg-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      width: fit-content;
+    }
+    .seg-star { background: var(--s-great-bg); color: var(--s-great); }
+    .seg-viral_low { background: var(--s-good-bg); color: var(--s-good); }
+    .seg-hidden_gem { background: var(--s-mid-bg); color: var(--s-mid); }
+    .seg-fix { background: var(--s-bad-bg); color: var(--s-bad); }
+    .sort-select {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 6px 11px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* --- Instagram 3-Column Grid with Performance Color-Coding --- */
+    .ig-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 13px;
+    }
+    @media (max-width: 740px) {
+      .ig-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    }
+    @media (max-width: 480px) {
+      .ig-grid { grid-template-columns: 1fr; }
+    }
+
+    .ig-card {
+      background: var(--surface);
+      border: 1.5px solid var(--line);
+      border-radius: 20px;
+      overflow: hidden;
+      cursor: pointer;
+      text-align: right;
+      padding: 0;
+      font-family: inherit;
+      color: inherit;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+    .ig-card:hover { transform: translateY(-3px); }
+
+    /* Performance-based card color coding */
+    .ig-card.band-great { border-color: rgba(16, 185, 129, 0.42); }
+    .ig-card.band-good { border-color: rgba(59, 130, 246, 0.35); }
+    .ig-card.band-mid { border-color: rgba(245, 158, 11, 0.38); }
+    .ig-card.band-bad { border-color: rgba(239, 68, 68, 0.45); }
+
+    .ig-card.selected.band-great { box-shadow: 0 0 0 2.5px var(--s-great-bg), var(--shadow); border-color: var(--s-great); }
+    .ig-card.selected.band-good { box-shadow: 0 0 0 2.5px var(--s-good-bg), var(--shadow); border-color: var(--s-good); }
+    .ig-card.selected.band-mid { box-shadow: 0 0 0 2.5px var(--s-mid-bg), var(--shadow); border-color: var(--s-mid); }
+    .ig-card.selected.band-bad { box-shadow: 0 0 0 2.5px var(--s-bad-bg), var(--shadow); border-color: var(--s-bad); }
+
+    .ig-cover {
+      position: relative;
+      aspect-ratio: 4 / 4.5;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+    .ig-cover::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0.42) 0%, transparent 42%, rgba(0, 0, 0, 0.86) 100%);
+      pointer-events: none;
+    }
+    .ig-cover-top, .ig-cover-bottom {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .ig-type-badge {
+      background: rgba(10, 12, 18, 0.72);
+      backdrop-filter: blur(8px);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 9px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    /* Bold Performance Badge */
+    .perf-pill {
+      font-size: 11px;
+      font-weight: 900;
+      padding: 4px 10px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      backdrop-filter: blur(8px);
+      color: #fff;
+    }
+    .perf-great { background: rgba(16, 185, 129, 0.88); box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35); }
+    .perf-good { background: rgba(59, 130, 246, 0.86); }
+    .perf-mid { background: rgba(245, 158, 11, 0.88); color: #161105; }
+    .perf-bad { background: rgba(239, 68, 68, 0.88); box-shadow: 0 4px 14px rgba(239, 68, 68, 0.35); }
+
+    .cover-art-label {
+      position: relative;
+      z-index: 2;
+      margin: auto 0;
+      text-align: center;
+      color: rgba(255, 255, 255, 0.95);
+      font-weight: 800;
+      font-size: 13px;
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
+      padding: 0 6px;
+    }
+    .cover-art-code {
+      display: inline-block;
+      margin-top: 6px;
+      font-size: 10.5px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(4px);
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    /* Bold Icon Stats Bar on Post Cover */
+    .ig-stats-bar {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      background: rgba(10, 12, 18, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 6px 8px;
+    }
+    .ig-stat-item {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 900;
+    }
+    .ig-stat-item svg {
+      width: 14px;
+      height: 14px;
+      flex: none;
+      opacity: 0.92;
+    }
+
+    .ig-footer {
+      padding: 10px 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .ig-caption {
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-products-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .card-prod-row {
+      background: var(--elevated);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .card-prod-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .card-prod-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-prod-sales {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+      font-size: 10px;
+      color: var(--muted);
+      padding-top: 2px;
+    }
+    .card-prod-sales > span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-prod-sales strong { color: var(--text); font-weight: 800; }
+    .card-prod-sales strong.site-val { color: var(--accent); }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      white-space: nowrap;
+    }
+    .status-dot { width: 6px; height: 6px; border-radius: 999px; }
+
+    /* --- Inspector Panel --- */
+    .inspector {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 16px;
+      position: sticky;
+      top: 16px;
+      box-shadow: var(--shadow);
+    }
+    .inspector-header {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    .mini-thumb {
+      width: 72px;
+      height: 72px;
+      border-radius: 14px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 900;
+      text-align: center;
+      padding: 6px;
+    }
+    .inspector-title { font-size: 14.5px; font-weight: 800; line-height: 1.6; }
+    .inspector-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+    .perf-banner {
+      margin-top: 11px;
+      padding: 8px 11px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .perf-banner.great { background: var(--s-great-bg); color: var(--s-great); }
+    .perf-banner.good { background: var(--s-good-bg); color: var(--s-good); }
+    .perf-banner.mid { background: var(--s-mid-bg); color: var(--s-mid); }
+    .perf-banner.bad { background: var(--s-bad-bg); color: var(--s-bad); }
+
+    .autopsy-box {
+      margin-top: 10px;
+      background: linear-gradient(160deg, var(--pulse-soft), transparent 75%), var(--elevated);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 11px 12px;
+      font-size: 12.5px;
+      line-height: 1.8;
+    }
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .metric-box {
+      background: var(--elevated);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 8px 10px;
+    }
+    .metric-label { font-size: 10.5px; color: var(--faint); display: flex; align-items: center; gap: 4px; }
+    .metric-value { font-size: 15px; font-weight: 900; margin-top: 3px; }
+    .sec-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 14px 0 8px;
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+    .sec-note { font-size: 10.5px; font-weight: 500; color: var(--faint); }
+
+    .prod-detail-card {
+      background: var(--elevated);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 10px 12px;
+      margin-top: 8px;
+    }
+    .prod-name {
+      font-size: 12.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .prod-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 3px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .prod-sales-split {
+      margin-top: 8px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+    @media (max-width: 480px) {
+      .prod-sales-split { grid-template-columns: 1fr; }
+    }
+    .sales-split-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 7px 8px;
+    }
+    .sales-split-box.site-box {
+      border-color: rgba(96, 165, 250, 0.3);
+      background: linear-gradient(160deg, rgba(96, 165, 250, 0.08), transparent 70%), var(--surface);
+    }
+    .sales-split-label { font-size: 10px; color: var(--faint); }
+    .sales-split-val { font-size: 12.5px; font-weight: 900; margin-top: 2px; }
+    .sales-split-box.site-box .sales-split-val { color: var(--accent); }
+    .sales-split-rev { font-size: 10px; color: var(--muted); }
+    .sales-split-sub { font-size: 9.5px; color: var(--faint); margin-top: 2px; }
+
+    /* Products Tab View */
+    .products-table-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 6px 16px;
+    }
+    .product-row-full {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 1fr 1fr;
+      gap: 12px;
+      align-items: center;
+      padding: 13px 0;
+      border-top: 1px solid var(--line);
+    }
+    .product-row-full:first-child { border-top: 0; }
+    @media (max-width: 780px) {
+      .product-row-full { grid-template-columns: 1fr; gap: 6px; }
+    }
+
+    /* Mobile Drawer */
+    .mobile-sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      z-index: 50;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .mobile-sheet-backdrop.open { display: flex; }
+    .mobile-sheet {
+      width: 100%;
+      max-width: 560px;
+      max-height: 86vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border-top-left-radius: 22px;
+      border-top-right-radius: 22px;
+      padding: 16px;
+      border-top: 1px solid var(--line);
+    }
+    @media (min-width: 1101px) {
+      .mobile-sheet-backdrop { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Profile Header -->
+    <header class="profile-bar">
+      <div class="profile-id">
+        <div class="avatar-ring">
+          <div class="avatar-inner">E</div>
+        </div>
+        <div>
+          <div class="handle-row">
+            <h1>پالس اینستاگرام</h1>
+            <span class="sync-pill"><i class="dot-live"></i> @elinor_boutique · ۱ ساعت پیش</span>
+          </div>
+          <div class="profile-sub" id="profileSub"></div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button class="tab-btn active" data-view="feed">ویترین و پست‌ها</button>
+        <button class="tab-btn" data-view="products">محصولات</button>
+        <button class="theme-btn" id="themeToggle">تم ◐</button>
+      </div>
+    </header>
+
+    <!-- Weekly Analysis & Recommendations + 7-Day KPIs -->
+    <section class="stories-strip">
+      <div class="brief-card">
+        <div class="brief-head">
+          <span class="brief-badge">✦ تحلیل و پیشنهاد بر اساس آمار و پست‌های هفته اخیر</span>
+          <span>به‌روزرسانی امروز</span>
+        </div>
+        <p class="brief-text">
+          در پست‌های هفته اخیر، ریل‌های منتشرشده بین ۱۲ تا ۱۵ ظهر ۴۲٪ بازدید بیشتر و فروش سریع‌تری داشتند. معرفی مستقیم کدهای پرفروش (مثل ۴۲۴۱ و ۸۵۰۴) بالاترین نرخ تبدیل بعد از انتشار پست را — به‌خصوص در سفارش‌های سایت — ساخته است.
+        </p>
+        <div class="insights-list">
+          <span class="insight-chip">🎬 ریل ظهر (۱۲–۱۵): ۱٫۶× بازدید بیشتر</span>
+          <span class="insight-chip">❐ اسلاید ست ۲محصولی: بیشترین سیو (میانگین ۳٫۹K)</span>
+          <span class="insight-chip">💎 تک‌محصولی: بالاترین نرخ خرید سایت</span>
+        </div>
+      </div>
+
+      <div class="kpi-grid-2x2">
+        <div class="kpi-story">
+          <div class="kpi-top"><span>بازدید ۷ روز</span><span>۱۴ پست</span></div>
+          <div class="kpi-val">۱٫۴۲ میلیون</div>
+          <span class="delta-pill delta-up">▲ ۱۸٪</span>
+          <div class="kpi-sub">هفته‌ی قبل: ۱٫۲۰ میلیون</div>
+        </div>
+
+        <div class="kpi-story">
+          <div class="kpi-top"><span>Reach</span><span>میانگین</span></div>
+          <div class="kpi-val">۶۸۴ هزار</div>
+          <span class="delta-pill delta-up">▲ ۱۲٪</span>
+          <div class="kpi-sub">هفته‌ی قبل: ۶۱۰ هزار</div>
+        </div>
+
+        <div class="kpi-story">
+          <div class="kpi-top"><span>نرخ تعامل</span><span>میانه</span></div>
+          <div class="kpi-val">۳٫۴٪</div>
+          <span class="delta-pill delta-up">▲ ۰٫۵٪</span>
+          <div class="kpi-sub">هفته‌ی قبل: ۲٫۹٪</div>
+        </div>
+
+        <div class="kpi-story">
+          <div class="kpi-top"><span>رد شدن ثانیه اول</span><span>ریل</span></div>
+          <div class="kpi-val">۵۸٪</div>
+          <span class="delta-pill delta-down">▼ ۴٪ بهتر</span>
+          <div class="kpi-sub">هدف: زیر ۶۵٪</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feed & Split Inspector View -->
+    <section id="viewFeed" class="workspace">
+      <div>
+        <div class="toolbar">
+          <div class="pills" id="filterPills"></div>
+          <div class="toolbar-selects">
+            <select class="sort-select" id="contentFilter">
+              <option value="all">محتوا: همه فرمت‌ها</option>
+              <option value="reel">فقط ریل</option>
+              <option value="slide">فقط اسلاید</option>
+              <option value="multi">ست چندمحصولی</option>
+              <option value="single">تک‌محصولی</option>
+            </select>
+            <select class="sort-select" id="sortSelect">
+              <option value="new">مرتب‌سازی: جدیدترین</option>
+              <option value="score">بیشترین عملکرد نسبت به میانه</option>
+              <option value="sincePost">بیشترین فروش از انتشار پست</option>
+              <option value="totalSales">بیشترین فروش کل</option>
+              <option value="saves">بیشترین سیو</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="ig-grid" id="igGrid"></div>
+      </div>
+
+      <aside class="inspector inspector-desktop" id="desktopInspector"></aside>
+    </section>
+
+    <!-- Products View -->
+    <section id="viewProducts" style="display: none; margin-top: 16px;">
+      <div class="sec-title">
+        <span>محصولات دیده‌شده در اینستاگرام در کنار فروش کل و فروش سایت</span>
+        <span class="sec-note">مرتب‌سازی بر اساس بازدید سهم‌دار اینستاگرام</span>
+      </div>
+      <div class="products-table-card" id="productsList"></div>
+    </section>
+  </div>
+
+  <!-- Mobile Sheet -->
+  <div class="mobile-sheet-backdrop" id="mobileSheetBackdrop">
+    <div class="mobile-sheet" id="mobileSheetBody"></div>
+  </div>
+
+  <script>
+    const STATUS_META = {
+      driver: { label: "پیشران فروش", color: "var(--delta-up)" },
+      growth: { label: "رو به رشد", color: "var(--accent)" },
+      normal: { label: "عادی", color: "var(--muted)" },
+      slow: { label: "کند", color: "var(--warning)" },
+      stale: { label: "راکد", color: "var(--stale)" }
+    };
+
+    const BAND_META = {
+      great: { label: "عالی", cls: "perf-great" },
+      good: { label: "خوب", cls: "perf-good" },
+      mid: { label: "متوسط", cls: "perf-mid" },
+      bad: { label: "ضعیف", cls: "perf-bad" }
+    };
+
+    const SEGMENT_META = {
+      star: { label: "⭐ ستاره", hint: "محتوا و فروش هر دو قوی", cls: "seg-star" },
+      viral_low: { label: "🎬 محتوای قوی، فروش کم", hint: "بازدید و سیو بالا؛ نیازمند لینک/شفافیت خرید", cls: "seg-viral_low" },
+      hidden_gem: { label: "💎 فروش قوی، محتوای ضعیف", hint: "محصول پرفروش با بازدید کم؛ نیاز به هوک بهتر", cls: "seg-hidden_gem" },
+      fix: { label: "🛠 نیاز به اصلاح", hint: "بازدید و فروش هر دو پایین", cls: "seg-fix" }
+    };
+
+    const ICONS = {
+      eye: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>`,
+      save: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`,
+      share: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`
+    };
+
+    const POSTS = [
+      {
+        id: 1,
+        kind: "reel",
+        kindLabel: "ریل",
+        segment: "star",
+        title: "استایل زمستانی با کت یقه ایستاده کرم و شلوار بگ",
+        date: "۳ روز پیش · ۱۳:۱۵",
+        views: 184000,
+        reach: 126000,
+        saves: 4820,
+        shares: 1340,
+        er: 4.1,
+        skip: 52,
+        score: 1.9,
+        band: "great",
+        bg: "linear-gradient(145deg, #4b3832, #854442)",
+        autopsy: "رد شدن در ثانیه اول ۵۲٪ بود (بهتر از میانه‌ی ۶۱٪ پیج). پس از انتشار این ریل، کت ۴۲۴۱ در ۳ روز ۳۸ فروش (۲۶ عدد سایت) و شلوار ۱۱۴۳ تعداد ۱۹ فروش ثبت کرده‌اند.",
+        products: [
+          {
+            code: "4241",
+            shortName: "کت یقه ایستاده ۴۲۴۱",
+            title: "کت یقه ایستاده زنانه ۴۲۴۱",
+            price: 3490000,
+            weightedViews: 123280,
+            status: "driver",
+            sincePostUnits: 38, sincePostRevenue: 132620000,
+            sincePostOnlineUnits: 26, sincePostOnlineRevenue: 90740000,
+            totalUnits: 194, totalRevenue: 677060000,
+            totalOnlineUnits: 131, totalOnlineRevenue: 457190000
+          },
+          {
+            code: "1143",
+            shortName: "شلوار نیم‌بگ ۱۱۴۳",
+            title: "شلوار نیم‌بگ کتان ۱۱۴۳",
+            price: 1399000,
+            weightedViews: 60720,
+            status: "growth",
+            sincePostUnits: 19, sincePostRevenue: 26581000,
+            sincePostOnlineUnits: 14, sincePostOnlineRevenue: 19586000,
+            totalUnits: 112, totalRevenue: 156688000,
+            totalOnlineUnits: 74, totalOnlineRevenue: 103526000
+          }
+        ]
+      },
+      {
+        id: 2,
+        kind: "reel",
+        kindLabel: "ریل",
+        segment: "star",
+        title: "بلوز بافت نیم‌زیپ پلو در ۵ رنگ جدید",
+        date: "۵ روز پیش · ۱۲:۴۰",
+        views: 142000,
+        reach: 98000,
+        saves: 3910,
+        shares: 920,
+        er: 3.8,
+        skip: 57,
+        score: 1.5,
+        band: "great",
+        bg: "linear-gradient(145deg, #27374d, #526d82)",
+        autopsy: "این ریل ۱٫۵ برابر میانه‌ی ریل‌های پیج بازدید گرفته و پس از انتشار آن ۵۲ عدد (۳۹ عدد از سایت) از کد ۸۵۰۴ به فروش رفته است.",
+        products: [
+          {
+            code: "8504",
+            shortName: "بلوز بافت پلو ۸۵۰۴",
+            title: "بلوز بافت نیم‌زیپ پلو ۸۵۰۴",
+            price: 2799000,
+            weightedViews: 142000,
+            status: "driver",
+            sincePostUnits: 52, sincePostRevenue: 145548000,
+            sincePostOnlineUnits: 39, sincePostOnlineRevenue: 109161000,
+            totalUnits: 248, totalRevenue: 694152000,
+            totalOnlineUnits: 172, totalOnlineRevenue: 481428000
+          }
+        ]
+      },
+      {
+        id: 3,
+        kind: "slide",
+        kindLabel: "اسلاید",
+        segment: "viral_low",
+        title: "ست پاییزی کیف جیر و بارانی چهار دکمه",
+        date: "۶ روز پیش · ۱۴:۱۰",
+        views: 96500,
+        reach: 71000,
+        saves: 5120,
+        shares: 680,
+        er: 4.9,
+        skip: null,
+        score: 1.3,
+        band: "good",
+        bg: "linear-gradient(145deg, #3c4f3d, #6b8e6e)",
+        autopsy: "محتوای بسیار پُرسیو (۵٬۱۲۰ سیو و ۱٫۳× میانه‌ی اسلاید)، اما فروش بعد از پست فقط ۹ عدد بوده است؛ اضافه کردن استوری با لینک مستقیم خرید می‌تواند تبدیل را بالا ببرد.",
+        products: [
+          {
+            code: "7130",
+            shortName: "کیف جیر ۷۱۳۰",
+            title: "کیف جیر دوتیکه ۷۱۳۰",
+            price: 1399000,
+            weightedViews: 64655,
+            status: "normal",
+            sincePostUnits: 7, sincePostRevenue: 9793000,
+            sincePostOnlineUnits: 5, sincePostOnlineRevenue: 6995000,
+            totalUnits: 145, totalRevenue: 202855000,
+            totalOnlineUnits: 109, totalOnlineRevenue: 152491000
+          },
+          {
+            code: "2688",
+            shortName: "بارانی چهار دکمه ۲۶۸۸",
+            title: "بارانی چهار دکمه ۲۶۸۸",
+            price: 3290000,
+            weightedViews: 31845,
+            status: "slow",
+            sincePostUnits: 2, sincePostRevenue: 6580000,
+            sincePostOnlineUnits: 1, sincePostOnlineRevenue: 3290000,
+            totalUnits: 29, totalRevenue: 95410000,
+            totalOnlineUnits: 15, totalOnlineRevenue: 49350000
+          }
+        ]
+      },
+      {
+        id: 4,
+        kind: "reel",
+        kindLabel: "ریل",
+        segment: "fix",
+        title: "پالتو یقه ایستاده ۱۶۱۶ — پشت صحنه عکاسی",
+        date: "۷ روز پیش · ۲۲:۲۰",
+        views: 49200,
+        reach: 34000,
+        saves: 890,
+        shares: 190,
+        er: 1.9,
+        skip: 79,
+        score: 0.6,
+        band: "bad",
+        bg: "linear-gradient(145deg, #3f2e3e, #6e4555)",
+        autopsy: "انتشار در ساعت ۲۲ شب و نرخ رد شدن ۷۹٪ باعث افت بازدید و ثبت فقط ۳ فروش (۲ عدد سایت) از تاریخ انتشار پست شد.",
+        products: [
+          {
+            code: "1616",
+            shortName: "پالتو ۱۶۱۶",
+            title: "پالتو یقه ایستاده ۱۶۱۶",
+            price: 3999000,
+            weightedViews: 49200,
+            status: "slow",
+            sincePostUnits: 3, sincePostRevenue: 11997000,
+            sincePostOnlineUnits: 2, sincePostOnlineRevenue: 7998000,
+            totalUnits: 21, totalRevenue: 83979000,
+            totalOnlineUnits: 11, totalOnlineRevenue: 43989000
+          }
+        ]
+      },
+      {
+        id: 5,
+        kind: "slide",
+        kindLabel: "اسلاید",
+        segment: "viral_low",
+        title: "ست شومیز و شلوار ۲۸۹۰ با کیف دوشی",
+        date: "۹ روز پیش · ۱۲:۰۵",
+        views: 81400,
+        reach: 59000,
+        saves: 2740,
+        shares: 410,
+        er: 3.1,
+        skip: null,
+        score: 0.9,
+        band: "mid",
+        bg: "linear-gradient(145deg, #2c3333, #4e6e68)",
+        autopsy: "ست شومیز و شلوار ۲۸۹۰ پس از انتشار اسلاید ۱۴ فروش داشته اما کیف ۷۶۸۵ هیچ فروشی بعد از پست ثبت نکرده است.",
+        products: [
+          {
+            code: "2890",
+            shortName: "ست شومیز ۲۸۹۰",
+            title: "ست شومیز و شلوار ۲۸۹۰",
+            price: 2190000,
+            weightedViews: 54538,
+            status: "normal",
+            sincePostUnits: 14, sincePostRevenue: 30660000,
+            sincePostOnlineUnits: 9, sincePostOnlineRevenue: 19710000,
+            totalUnits: 88, totalRevenue: 192720000,
+            totalOnlineUnits: 52, totalOnlineRevenue: 113880000
+          },
+          {
+            code: "7685",
+            shortName: "کیف جیر ۷۶۸۵",
+            title: "کیف جیر بند سگک ۷۶۸۵",
+            price: 1250000,
+            weightedViews: 26862,
+            status: "stale",
+            sincePostUnits: 0, sincePostRevenue: 0,
+            sincePostOnlineUnits: 0, sincePostOnlineRevenue: 0,
+            totalUnits: 12, totalRevenue: 15000000,
+            totalOnlineUnits: 6, totalOnlineRevenue: 7500000
+          }
+        ]
+      },
+      {
+        id: 6,
+        kind: "reel",
+        kindLabel: "ریل",
+        segment: "hidden_gem",
+        title: "بافت یقه اسکی زنانه ۱۲۳۴ — ۳ ست روزمره",
+        date: "۱۱ روز پیش · ۱۳:۳۰",
+        views: 54000,
+        reach: 39000,
+        saves: 1420,
+        shares: 290,
+        er: 2.6,
+        skip: 68,
+        score: 0.8,
+        band: "mid",
+        bg: "linear-gradient(145deg, #4a3f35, #7d5a50)",
+        autopsy: "تبدیل‌گر پنهان: بازدید پایین‌تر از میانه (۰٫۸×) بود، اما ۳۱ فروش (۲۳ عدد سایت) بعد از پست ثبت شده؛ این محصول با یک ریل جدید و هوک قوی‌تر پتانسیل جهش دارد.",
+        products: [
+          {
+            code: "1234",
+            shortName: "بافت یقه اسکی ۱۲۳۴",
+            title: "بافت یقه اسکی زنانه ۱۲۳۴",
+            price: 1690000,
+            weightedViews: 118000,
+            status: "growth",
+            sincePostUnits: 31, sincePostRevenue: 52390000,
+            sincePostOnlineUnits: 23, sincePostOnlineRevenue: 38870000,
+            totalUnits: 136, totalRevenue: 229840000,
+            totalOnlineUnits: 98, totalOnlineRevenue: 165620000
+          }
+        ]
+      }
+    ];
+
+    const nf = new Intl.NumberFormat("fa-IR");
+    const fa = (n) => nf.format(n);
+    const compact = (n) => {
+      if (n == null) return "—";
+      if (n >= 1000000) return `${nf.format(+(n / 1000000).toFixed(1))} م`;
+      if (n >= 1000) return `${nf.format(Math.round(n / 1000))}K`;
+      return nf.format(n);
+    };
+    const revCompact = (n) => {
+      if (n == null) return "—";
+      if (n === 0) return "۰ ت";
+      if (n >= 1000000) return `${nf.format(Math.round(n / 1000000))} میلیون ت`;
+      return `${nf.format(Math.round(n / 1000))} هزار ت`;
+    };
+
+    let currentSegment = "all";
+    let currentContent = "all";
+    let currentSort = "new";
+    let selectedPostId = POSTS[0].id;
+
+    const sumSincePost = (post) => post.products.reduce((s, p) => s + p.sincePostUnits, 0);
+    const sumSincePostOnline = (post) => post.products.reduce((s, p) => s + p.sincePostOnlineUnits, 0);
+    const sumTotal = (post) => post.products.reduce((s, p) => s + p.totalUnits, 0);
+
+    function renderHeaderStats() {
+      const weekPostUnits = POSTS.reduce((s, p) => s + sumSincePost(p), 0);
+      const weekPostOnlineUnits = POSTS.reduce((s, p) => s + sumSincePostOnline(p), 0);
+      document.getElementById("profileSub").innerHTML = `
+        <span><strong>۸۹۹٬۵۰۸</strong> فالوور</span>
+        <span><strong>۱۲۸</strong> پست تحلیلی</span>
+        <span>فروش بعد از پست‌ها: <strong>${fa(weekPostUnits)} عدد</strong> (فقط سایت: <strong style="color: var(--accent)">${fa(weekPostOnlineUnits)} عدد</strong>)</span>
+      `;
+    }
+
+    function renderSegmentPills() {
+      const counts = { all: POSTS.length, star: 0, viral_low: 0, hidden_gem: 0, fix: 0 };
+      POSTS.forEach((p) => { if (counts[p.segment] != null) counts[p.segment] += 1; });
+      const defs = [
+        { key: "all", label: "همه" },
+        { key: "star", label: "⭐ ستاره" },
+        { key: "viral_low", label: "🎬 محتوای قوی، فروش کم" },
+        { key: "hidden_gem", label: "💎 فروش قوی، محتوای ضعیف" },
+        { key: "fix", label: "🛠 نیاز به اصلاح" }
+      ];
+      const el = document.getElementById("filterPills");
+      el.innerHTML = defs.map((d) => `
+        <button class="pill ${currentSegment === d.key ? "active" : ""}" data-seg="${d.key}">
+          <span>${d.label}</span>
+          <span class="pill-cnt">(${fa(counts[d.key])})</span>
+        </button>
+      `).join("");
+      el.querySelectorAll(".pill").forEach((btn) => {
+        btn.onclick = () => {
+          currentSegment = btn.dataset.seg;
+          renderSegmentPills();
+          const visible = filteredPosts();
+          if (visible.length && !visible.some((p) => p.id === selectedPostId)) selectedPostId = visible[0].id;
+          renderGrid();
+          renderInspector();
+        };
+      });
+    }
+
+    function filteredPosts() {
+      let list = POSTS.filter((p) => {
+        if (currentSegment !== "all" && p.segment !== currentSegment) return false;
+        if (currentContent === "reel" && p.kind !== "reel") return false;
+        if (currentContent === "slide" && p.kind !== "slide") return false;
+        if (currentContent === "multi" && p.products.length < 2) return false;
+        if (currentContent === "single" && p.products.length !== 1) return false;
+        return true;
+      });
+      if (currentSort === "score") list = [...list].sort((a, b) => b.score - a.score);
+      if (currentSort === "sincePost") list = [...list].sort((a, b) => sumSincePost(b) - sumSincePost(a));
+      if (currentSort === "totalSales") list = [...list].sort((a, b) => sumTotal(b) - sumTotal(a));
+      if (currentSort === "saves") list = [...list].sort((a, b) => b.saves - a.saves);
+      return list;
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById("igGrid");
+      const list = filteredPosts();
+      if (!list.length) {
+        grid.innerHTML = `<div style="grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:28px;text-align:center;color:var(--muted);font-size:13px;">پستی با این ترکیب سگمنت و فرمت محتوا وجود ندارد.</div>`;
+        return;
+      }
+      grid.innerHTML = list.map((p) => {
+        const codes = p.products.map((x) => x.code).join(" · ");
+        const bm = BAND_META[p.band];
+        const sm = SEGMENT_META[p.segment];
+        return `
+          <button class="ig-card band-${p.band} ${p.id === selectedPostId ? "selected" : ""}" data-post="${p.id}">
+            <div class="ig-cover" style="background: ${p.bg}">
+              <div class="ig-cover-top">
+                <span class="ig-type-badge">${p.kind === "reel" ? "▶ ریل" : "❐ اسلاید"} · ${fa(p.products.length)} محصول</span>
+                <span class="perf-pill ${bm.cls}" title="نسبت بازدید به میانه‌ی ${p.kindLabel}‌های پیج">${bm.label} · ${nf.format(p.score)}× میانه</span>
+              </div>
+              <div class="cover-art-label">
+                ${p.products.map((x) => x.shortName).join(" + ")}
+                <div class="cover-art-code">کد ${codes}</div>
+              </div>
+              <div class="ig-cover-bottom">
+                <div class="ig-stats-bar">
+                  <span class="ig-stat-item">${ICONS.eye}${compact(p.views)}</span>
+                  <span class="ig-stat-item">${ICONS.save}${compact(p.saves)}</span>
+                  <span class="ig-stat-item">${ICONS.share}${compact(p.shares)}</span>
+                </div>
+              </div>
+            </div>
+            <div class="ig-footer">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <span class="seg-tag ${sm.cls}">${sm.label}</span>
+              </div>
+              <div class="ig-caption">${p.title}</div>
+              <div class="card-products-list">
+                ${p.products.map((prod) => {
+                  const st = STATUS_META[prod.status];
+                  return `
+                    <div class="card-prod-row">
+                      <div class="card-prod-top">
+                        <span class="card-prod-name">${prod.shortName}</span>
+                        <span class="status-pill" style="color: ${st.color}">
+                          <i class="status-dot" style="background: ${st.color}"></i>
+                          ${st.label}
+                        </span>
+                      </div>
+                      <div class="card-prod-sales">
+                        <span>از پست: <strong>${fa(prod.sincePostUnits)}</strong></span>
+                        <span>سایت: <strong class="site-val">${fa(prod.sincePostOnlineUnits)}</strong></span>
+                        <span>کل: <strong>${fa(prod.totalUnits)}</strong></span>
+                      </div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+          </button>
+        `;
+      }).join("");
+
+      grid.querySelectorAll(".ig-card").forEach((card) => {
+        card.onclick = () => {
+          selectedPostId = Number(card.dataset.post);
+          renderGrid();
+          renderInspector();
+          if (window.innerWidth <= 1100) {
+            document.getElementById("mobileSheetBackdrop").classList.add("open");
+          }
+        };
+      });
+    }
+
+    function inspectorHtml(p) {
+      const sinceUnits = sumSincePost(p);
+      const sinceRev = p.products.reduce((s, x) => s + x.sincePostRevenue, 0);
+      const sinceOnlineUnits = sumSincePostOnline(p);
+      const sinceOnlineRev = p.products.reduce((s, x) => s + x.sincePostOnlineRevenue, 0);
+      const totUnits = sumTotal(p);
+      const totRev = p.products.reduce((s, x) => s + x.totalRevenue, 0);
+      const bm = BAND_META[p.band];
+
+      return `
+        <div class="inspector-header">
+          <div class="mini-thumb" style="background: ${p.bg}">
+            <span>${p.kindLabel}<br/>${nf.format(p.score)}× میانه</span>
+          </div>
+          <div>
+            <div class="inspector-title">${p.title}</div>
+            <div class="inspector-meta">${p.kindLabel} · ${p.date} · ${fa(p.products.length)} محصول</div>
+          </div>
+        </div>
+
+        <div class="perf-banner ${p.band}">
+          <span>${SEGMENT_META[p.segment].label}</span>
+          <span>${bm.label} · ${nf.format(p.score)}× میانه‌ی ${p.kindLabel}</span>
+        </div>
+
+        <div class="autopsy-box">
+          <strong style="color: var(--pulse-strong)">کالبدشکافی عملکرد:</strong>
+          <div>${p.autopsy}</div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-box"><div class="metric-label">بازدید</div><div class="metric-value">${compact(p.views)}</div></div>
+          <div class="metric-box"><div class="metric-label">Reach</div><div class="metric-value">${compact(p.reach)}</div></div>
+          <div class="metric-box"><div class="metric-label">سیو</div><div class="metric-value">${fa(p.saves)}</div></div>
+          <div class="metric-box"><div class="metric-label">ارسال</div><div class="metric-value">${fa(p.shares)}</div></div>
+          <div class="metric-box"><div class="metric-label">نرخ تعامل</div><div class="metric-value">${nf.format(p.er)}٪</div></div>
+          <div class="metric-box"><div class="metric-label">${p.skip != null ? "رد شدن ثانیه اول" : "نوع محتوا"}</div><div class="metric-value">${p.skip != null ? nf.format(p.skip) + "٪" : "اسلاید"}</div></div>
+        </div>
+
+        <div class="sec-title">
+          <span>محصولات این پست (${fa(p.products.length)})</span>
+          <span class="sec-note">از زمان پست · فقط سایت · فروش کل</span>
+        </div>
+        <div>
+          ${p.products.map((prod) => {
+            const st = STATUS_META[prod.status];
+            return `
+              <div class="prod-detail-card">
+                <div class="prod-name">
+                  <span>${prod.title}</span>
+                  <span class="status-pill" style="color: ${st.color}">
+                    <i class="status-dot" style="background: ${st.color}"></i>
+                    ${st.label}
+                  </span>
+                </div>
+                <div class="prod-sub">
+                  <span>کد ${prod.code}</span>
+                  <span>قیمت ${fa(prod.price)} ت</span>
+                  <span>بازدید سهم‌دار: ${compact(prod.weightedViews)}</span>
+                </div>
+                <div class="prod-sales-split">
+                  <div class="sales-split-box">
+                    <div class="sales-split-label">فروش از زمان پست</div>
+                    <div class="sales-split-val">${fa(prod.sincePostUnits)} عدد</div>
+                    <div class="sales-split-rev">${revCompact(prod.sincePostRevenue)}</div>
+                  </div>
+                  <div class="sales-split-box site-box">
+                    <div class="sales-split-label">فقط سایت (از پست)</div>
+                    <div class="sales-split-val">${fa(prod.sincePostOnlineUnits)} عدد</div>
+                    <div class="sales-split-rev">${revCompact(prod.sincePostOnlineRevenue)}</div>
+                    <div class="sales-split-sub">کل سایت: ${fa(prod.totalOnlineUnits)} عدد</div>
+                  </div>
+                  <div class="sales-split-box">
+                    <div class="sales-split-label">فروش کل</div>
+                    <div class="sales-split-val">${fa(prod.totalUnits)} عدد</div>
+                    <div class="sales-split-rev">${revCompact(prod.totalRevenue)}</div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    function renderInspector() {
+      const post = POSTS.find((p) => p.id === selectedPostId) || POSTS[0];
+      const html = inspectorHtml(post);
+      document.getElementById("desktopInspector").innerHTML = html;
+      document.getElementById("mobileSheetBody").innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong style="font-size:13px;">جزئیات پست و فروش محصولات</strong>
+          <button id="closeSheet" class="pill" style="padding:4px 10px;">بستن ✕</button>
+        </div>
+        ${html}
+      `;
+      const closeBtn = document.getElementById("closeSheet");
+      if (closeBtn) closeBtn.onclick = () => document.getElementById("mobileSheetBackdrop").classList.remove("open");
+    }
+
+    function renderProductsTab() {
+      const map = new Map();
+      POSTS.forEach((post) => {
+        post.products.forEach((prod) => {
+          if (!map.has(prod.code)) map.set(prod.code, { ...prod, posts: 0, totalViews: 0 });
+          const row = map.get(prod.code);
+          row.posts += 1;
+          row.totalViews += prod.weightedViews;
+        });
+      });
+      const rows = [...map.values()].sort((a, b) => b.totalViews - a.totalViews);
+      document.getElementById("productsList").innerHTML = rows.map((r) => {
+        const st = STATUS_META[r.status];
+        return `
+          <div class="product-row-full">
+            <div>
+              <div class="prod-name" style="justify-content:flex-start;">
+                <span>${r.title}</span>
+                <span class="status-pill" style="color: ${st.color}">
+                  <i class="status-dot" style="background: ${st.color}"></i>
+                  ${st.label}
+                </span>
+              </div>
+              <div class="prod-sub">
+                <span>کد ${r.code}</span>
+                <span>قیمت ${fa(r.price)} ت</span>
+                <span>${fa(r.posts)} پست</span>
+              </div>
+            </div>
+            <div>
+              <div style="font-size:10.5px; color: var(--faint);">فروش کل (همه کانال‌ها)</div>
+              <div style="font-size:13.5px; font-weight:800;">${fa(r.totalUnits)} عدد · ${revCompact(r.totalRevenue)}</div>
+            </div>
+            <div>
+              <div style="font-size:10.5px; color: var(--faint);">فروش فقط سایت</div>
+              <div style="font-size:13.5px; font-weight:800; color: var(--accent);">${fa(r.totalOnlineUnits)} عدد · ${revCompact(r.totalOnlineRevenue)}</div>
+            </div>
+            <div>
+              <div style="font-size:10.5px; color: var(--faint);">بازدید سهم‌دار اینستاگرام</div>
+              <div style="font-size:13.5px; font-weight:800;">${compact(r.totalViews)}</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+
+    document.getElementById("contentFilter").onchange = (e) => {
+      currentContent = e.target.value;
+      const visible = filteredPosts();
+      if (visible.length && !visible.some((p) => p.id === selectedPostId)) selectedPostId = visible[0].id;
+      renderGrid();
+      renderInspector();
+    };
+
+    document.getElementById("sortSelect").onchange = (e) => {
+      currentSort = e.target.value;
+      renderGrid();
+    };
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const isFeed = btn.dataset.view === "feed";
+        document.getElementById("viewFeed").style.display = isFeed ? "grid" : "none";
+        document.getElementById("viewProducts").style.display = isFeed ? "none" : "block";
+      };
+    });
+
+    document.getElementById("themeToggle").onclick = () => {
+      const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", next);
+    };
+
+    document.getElementById("mobileSheetBackdrop").onclick = (e) => {
+      if (e.target.id === "mobileSheetBackdrop") e.target.classList.remove("open");
+    };
+
+    renderHeaderStats();
+    renderSegmentPills();
+    renderGrid();
+    renderInspector();
+    renderProductsTab();
+  </script>
+</body>
+</html>

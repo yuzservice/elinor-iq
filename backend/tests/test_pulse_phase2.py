@@ -11,7 +11,7 @@ from django.core.management import call_command
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.products.models import Product, Variant
+from apps.products.models import Product, ProductMetrics, Variant
 from apps.pulse import analytics, brief, texts
 from apps.pulse.backfill import run_backfill
 from apps.pulse.models import IgDailyBrief, IgDailyTask, IgMediaAsset, IgPost, IgPostProduct, IgPostSnapshot, IgProductCode
@@ -74,20 +74,17 @@ def test_content_role_sees_only_pulse(pulse):
 
 
 @pytest.mark.django_db
-def test_pulse_roles_and_flag(pulse):
+def test_pulse_roles_always_enabled():
     assert _api("sales_agent").get("/api/pulse/home/").status_code == 403
     for role in ("manager", "analyst", "staff"):
         assert _api(role).get("/api/pulse/home/").status_code == 403, role
         assert _api(role).get("/api/auth/me/").json()["features"] == {"pulse": False}
     admin = _api("admin")
     assert admin.get("/api/pulse/status/").status_code == 200
+    assert admin.get("/api/auth/me/").json()["features"] == {"pulse": True}
     assert _api("super_admin").get("/api/auth/me/").json()["features"] == {"pulse": True}
-    pulse.PULSE_ENABLED = False
-    for path in ("/api/pulse/home/", "/api/pulse/posts/", "/api/pulse/status/", "/api/pulse/media/1/"):
-        assert admin.get(path).status_code == 404, path
-    assert admin.get("/api/auth/me/").json()["features"] == {"pulse": False}
-    assert _api("content").get("/api/pulse/home/").status_code == 404
-    assert APIClient().get("/api/pulse/home/").status_code in (401, 403, 404)
+    assert _api("content").get("/api/pulse/home/").status_code == 200
+    assert APIClient().get("/api/pulse/home/").status_code in (401, 403)
 
 
 @pytest.mark.django_db
@@ -300,6 +297,7 @@ def test_no_response_leaks_source_payload_or_purchase_price(pulse, tmp_path):
     product = Product.objects.create(source_id=next(_ids), title="کیف جیر دو تیکه زنانه 7130 | الینور",
                                      source_payload={"purchase_price": 777_000, "major_image": {"conversions": {"sm": "https://x/sm.jpg"}}})
     Variant.objects.create(source_id=next(_ids), product=product, price=1_399_000, final_price=1_299_000)
+    ProductMetrics.objects.create(product_id=product.pk, as_of=timezone.localdate(), units_28=18, revenue_28=23_400_000, status="driver")
     IgProductCode.objects.create(code="7130", product=product)
     now = timezone.now()
     post = _post(at=now - timedelta(days=3), codes=["7130"], now=now)
@@ -314,9 +312,14 @@ def test_no_response_leaks_source_payload_or_purchase_price(pulse, tmp_path):
         body = response.content.decode()
         assert "source_payload" not in body and "purchase_price" not in body and "777000" not in body, path
     products = client.get("/api/pulse/products/").json()
-    assert products["matched"][0]["price"] == 1_299_000 and products["matched"][0]["title"] == "کیف جیر دو تیکه زنانه"
+    row = products["matched"][0]
+    assert row["price"] == 1_299_000 and row["title"] == "کیف جیر دو تیکه زنانه"
+    assert (row["status"], row["units_28"], row["revenue_28"]) == ("driver", 18, 23_400_000)
+    product_sheet = client.get("/api/pulse/products/7130/").json()
+    assert (product_sheet["status"], product_sheet["units_28"], product_sheet["revenue_28"]) == ("driver", 18, 23_400_000)
     detail = client.get(f"/api/pulse/posts/{post.pk}/").json()
     assert detail["products"][0]["share"] == 1.0 and detail["products"][0]["matched"]
+    assert (detail["products"][0]["status"], detail["products"][0]["units_28"], detail["products"][0]["revenue_28"]) == ("driver", 18, 23_400_000)
 
 
 @pytest.mark.django_db

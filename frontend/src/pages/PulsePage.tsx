@@ -1,47 +1,53 @@
 import { useCallback, useState } from "react";
 import { useApi } from "../hooks/useApi";
 import { pulseService } from "../services/pulse";
-import { fa } from "../features/pulse/format";
+import { compact, fa } from "../features/pulse/format";
 import { HomeTab } from "../features/pulse/HomeTab";
 import { HoursTab } from "../features/pulse/HoursTab";
-import { PostsTab } from "../features/pulse/PostsTab";
 import { ProductsTab } from "../features/pulse/ProductsTab";
 import { PostSheetBody, ProductSheetBody } from "../features/pulse/Sheets";
 import type { PulseStatus } from "../features/pulse/types";
 import { Sheet } from "../features/pulse/ui";
 
-type Tab = "home" | "posts" | "products" | "hours" | "chat";
+type Tab = "home" | "products" | "hours" | "chat";
 
 const TABS: { key: Tab; label: string; ai?: boolean }[] = [
-  { key: "home", label: "صبح‌بخیر" },
-  { key: "posts", label: "پست‌ها" },
+  { key: "home", label: "ویترین و پست‌ها" },
   { key: "products", label: "محصولات" },
   { key: "hours", label: "ساعت طلایی" },
-  { key: "chat", label: "دستیار", ai: true }, // hidden until PULSE_AI_ENABLED; not built in Phase 2
+  { key: "chat", label: "دستیار", ai: true },
 ];
 
 type SheetState = { type: "post"; id: number } | { type: "product"; code: string } | null;
 
-function StatusLine({ status }: { status: PulseStatus }) {
+function StatusPill({ status }: { status: PulseStatus }) {
   const hours = status.hours_since_sync;
   const age = hours == null ? "هنوز همگام نشده" : hours < 1 ? "کمتر از یک ساعت پیش" : `${fa(Math.floor(hours))} ساعت پیش`;
   return (
-    <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-faint)]">
-      <span className={`h-[7px] w-[7px] rounded-full ${status.last_error ? "bg-[var(--danger)]" : status.stale ? "bg-[var(--warning)]" : "bg-[var(--success)]"}`} />
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-elevated px-2.5 py-0.5 text-[11px] text-muted">
+      <span
+        className={`h-[7px] w-[7px] rounded-full ${
+          status.last_error ? "bg-[var(--danger)]" : status.stale ? "bg-[var(--warning)]" : "bg-[var(--delta-up)]"
+        }`}
+      />
       <span>
-        @{status.handle} · آخرین به‌روزرسانی: {age}
+        @{status.handle} · {age}
       </span>
-    </div>
+    </span>
   );
 }
 
 function Banner({ status }: { status: PulseStatus }) {
   if (status.last_error) {
-    return <div className="mb-3 rounded-xl border border-[var(--danger)]/40 bg-[var(--delta-down-bg)] px-3 py-2 text-xs text-[var(--danger)]">اتصال Zernio قطع است. آخرین تلاش برای همگام‌سازی ناموفق بود.</div>;
+    return (
+      <div className="mt-3 rounded-xl border border-[var(--danger)]/40 bg-[var(--delta-down-bg)] px-3 py-2 text-xs text-[var(--danger)]">
+        اتصال Zernio قطع است. آخرین تلاش برای همگام‌سازی ناموفق بود.
+      </div>
+    );
   }
   if (status.stale && status.hours_since_sync != null) {
     return (
-      <div className="mb-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-[var(--warning)]">
+      <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-[var(--warning)]">
         آخرین به‌روزرسانی: {fa(Math.floor(status.hours_since_sync))} ساعت پیش. عددها ممکن است قدیمی باشند.
       </div>
     );
@@ -52,7 +58,6 @@ function Banner({ status }: { status: PulseStatus }) {
 export function PulsePage() {
   const [tab, setTab] = useState<Tab>("home");
   const [sheet, setSheet] = useState<SheetState>(null);
-  const [productFilter, setProductFilter] = useState<string | undefined>();
   const { data: home, loading, error } = useApi(() => pulseService.home(), []);
   const close = useCallback(() => setSheet(null), []);
   const openPost = useCallback((id: number) => setSheet({ type: "post", id }), []);
@@ -61,47 +66,72 @@ export function PulsePage() {
   const tabs = TABS.filter((item) => !item.ai || status?.ai_enabled);
 
   return (
-    <div className="mx-auto max-w-[560px] lg:max-w-4xl">
-      <header className="flex items-center gap-3 pb-1.5 pt-1">
-        <div className="grid h-10 w-10 place-items-center rounded-[13px] bg-gradient-to-br from-[var(--pulse-strong)] to-[#9a5b26] font-extrabold text-[#1a1108] shadow-[0_8px_24px_-8px_rgba(217,160,102,.6)]">
-          P
-        </div>
-        <div>
-          <h1 className="m-0 text-lg font-extrabold">پالس اینستاگرام</h1>
-          {status ? <StatusLine status={status} /> : null}
-        </div>
-      </header>
-
-      <nav role="tablist" aria-label="بخش‌های پالس" className="sticky top-[49px] z-30 -mx-1 flex gap-1.5 overflow-x-auto bg-canvas px-1 pb-2.5 pt-2 [scrollbar-width:none] lg:top-0">
-        {tabs.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.key}
-            onClick={() => {
-              setTab(item.key);
-              setSheet(null);
-              window.scrollTo({ top: 0 });
-            }}
-            className={`flex-none cursor-pointer rounded-xl border px-3.5 py-2 text-[13px] transition-colors ${
-              tab === item.key ? "border-[var(--pulse)] bg-[var(--pulse)] font-bold text-[var(--pulse-ink)]" : "border-line bg-surface text-muted"
-            }`}
+    <div className="mx-auto max-w-[1360px] pb-12">
+      {/* Instagram-style Profile Bar */}
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-[24px] border border-line bg-surface px-5 py-4 shadow-[var(--shadow)]">
+        <div className="flex items-center gap-3.5">
+          <div
+            className="h-[58px] w-[58px] flex-none rounded-full p-[3px]"
+            style={{ background: "linear-gradient(135deg, #f58529 0%, #dd2a7b 52%, #8134af 100%)" }}
           >
-            {item.label}
-          </button>
-        ))}
-      </nav>
+            <div className="grid h-full w-full place-items-center rounded-full border-2 border-surface bg-canvas text-[20px] font-black text-[var(--pulse-strong)]">
+              E
+            </div>
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="m-0 text-[18px] font-black">پالس اینستاگرام</h1>
+              {status ? <StatusPill status={status} /> : null}
+            </div>
+            {status ? (
+              <div className="mt-1 flex flex-wrap gap-4 text-xs text-muted">
+                {status.followers_count != null ? (
+                  <span>
+                    <strong className="font-extrabold text-ink">{compact(status.followers_count)}</strong> فالوور
+                  </span>
+                ) : null}
+                {status.total_posts != null ? (
+                  <span>
+                    <strong className="font-extrabold text-ink">{fa(status.total_posts)}</strong> پست تحلیلی
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <nav role="tablist" aria-label="بخش‌های پالس" className="flex flex-wrap items-center gap-2">
+          {tabs.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.key}
+              onClick={() => {
+                setTab(item.key);
+                setSheet(null);
+              }}
+              className={`cursor-pointer rounded-xl border px-3.5 py-2 text-[12.5px] font-bold transition-colors ${
+                tab === item.key
+                  ? "border-[var(--pulse)] bg-[var(--pulse)] text-[var(--pulse-ink)]"
+                  : "border-line bg-elevated text-muted hover:text-ink"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </header>
 
       {status ? <Banner status={status} /> : null}
 
       {error ? <div className="py-10 text-center text-sm text-muted">پالس بارگذاری نشد.</div> : null}
       {loading && !home ? (
-        <div className="space-y-3">
-          <div className="h-28 animate-pulse rounded-[18px] bg-elevated" />
-          <div className="grid grid-cols-2 gap-2.5">
-            {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="h-28 animate-pulse rounded-[18px] bg-elevated" />
+        <div className="mt-4 space-y-3">
+          <div className="h-36 animate-pulse rounded-[20px] bg-elevated" />
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className="h-64 animate-pulse rounded-[20px] bg-elevated" />
             ))}
           </div>
         </div>
@@ -110,8 +140,7 @@ export function PulsePage() {
 
       {home && home.status.has_data ? (
         <div key={tab} className="pulse-rise">
-          {tab === "home" ? <HomeTab data={home} onOpenPost={openPost} /> : null}
-          {tab === "posts" ? <PostsTab onOpenPost={openPost} code={productFilter} onClearCode={() => setProductFilter(undefined)} /> : null}
+          {tab === "home" ? <HomeTab data={home} onOpenPost={openPost} onOpenProduct={openProduct} /> : null}
           {tab === "products" ? <ProductsTab onOpenProduct={openProduct} /> : null}
           {tab === "hours" ? <HoursTab /> : null}
         </div>

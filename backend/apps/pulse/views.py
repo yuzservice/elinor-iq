@@ -13,14 +13,20 @@ from rest_framework.response import Response
 
 from . import analytics, rules
 from .analytics import group_of, kind_of, local
-from .models import IgDailyBrief, IgDailyTask, IgMediaAsset, IgPost, IgPostProduct, IgPostSnapshot, IgSyncRun
+from .models import IgAccount, IgDailyBrief, IgDailyTask, IgMediaAsset, IgPost, IgPostProduct, IgPostSnapshot, IgSyncRun
 from .permissions import PulseAccess
 from .shares import shares
 from .sync import JOB_SYNC, last_success
 
 PER_PAGE = 30
-POST_SORTS = {"new": lambda p, s: -p.published_at.timestamp(), "score": lambda p, s: -(s or 0),
-              "saves": lambda p, s: -(p.saves or 0), "shares": lambda p, s: -(p.shares or 0)}
+POST_SORTS = {
+    "new": lambda p, s, sp=0, tot=0: -p.published_at.timestamp(),
+    "score": lambda p, s, sp=0, tot=0: -(s or 0),
+    "saves": lambda p, s, sp=0, tot=0: -(p.saves or 0),
+    "shares": lambda p, s, sp=0, tot=0: -(p.shares or 0),
+    "since_post": lambda p, s, sp=0, tot=0: -sp,
+    "total_sales": lambda p, s, sp=0, tot=0: -tot,
+}
 
 
 def _media_url(asset_id, small=False):
@@ -30,10 +36,10 @@ def _media_url(asset_id, small=False):
     return f"/api/pulse/media/{asset_id}/sm/" if small else f"/api/pulse/media/{asset_id}/"
 
 
-def _post_card(data, post, thumb, codes=None):
+def _post_card(data, post, thumb, codes=None, products=None, segment=None):
     score = data.score(post)
     moment = local(post.published_at)
-    return {
+    card = {
         "id": post.pk,
         "url": post.url,
         "caption": post.caption,
@@ -48,6 +54,7 @@ def _post_card(data, post, thumb, codes=None):
         "reach": post.reach,
         "saves": post.saves,
         "shares": post.shares,
+        "er": post.er,
         "skip_rate": post.skip_rate,
         "duration_s": post.duration_s,
         "score": score,
@@ -57,6 +64,11 @@ def _post_card(data, post, thumb, codes=None):
         "codes": codes if codes is not None else [],
         "thumb": _media_url(thumb, small=True),
     }
+    if products is not None:
+        card["products"] = products
+    if segment is not None:
+        card["segment"] = segment
+    return card
 
 
 def _codes_by_post(posts):
@@ -66,10 +78,53 @@ def _codes_by_post(posts):
     return codes
 
 
-def _cards(data, posts):
+def _build_post_products(post, codes, info, sales_map):
+    weights = shares(len(codes))
+    per_code_sales = sales_map.get(post.pk, {})
+    items = []
+    for pos, code in enumerate(codes):
+        det = info.get(code) or {}
+        s = per_code_sales.get(code) or {}
+        items.append({
+            "position": pos,
+            "code": code,
+            "title": det.get("title"),
+            "price": det.get("price"),
+            "status": det.get("status"),
+            "matched": code in info,
+            "weighted_views": round((post.views or 0) * weights[pos]),
+            "thumb": _media_url(det.get("thumb"), small=True),
+            "since_post_units": s.get("since_post_units", 0),
+            "since_post_revenue": s.get("since_post_revenue", 0),
+            "since_post_online_units": s.get("since_post_online_units", 0),
+            "since_post_online_revenue": s.get("since_post_online_revenue", 0),
+            "total_units": s.get("total_units", 0),
+            "total_revenue": s.get("total_revenue", 0),
+            "total_online_units": s.get("total_online_units", 0),
+            "total_online_revenue": s.get("total_online_revenue", 0),
+        })
+    return items
+
+
+def _cards(data, posts, enrich=False):
     thumbs = analytics.thumbs_for(posts)
-    codes = _codes_by_post(posts)
-    return [_post_card(data, post, thumbs.get(post.pk), codes.get(post.pk, [])) for post in posts]
+    codes_by_post = _codes_by_post(posts)
+    if not enrich:
+        return [_post_card(data, post, thumbs.get(post.pk), codes_by_post.get(post.pk, [])) for post in posts]
+    all_codes = {c for codes in codes_by_post.values() for c in codes}
+    info = analytics.product_info(all_codes) if all_codes else {}
+    sales_map = analytics.post_product_sales_map(posts, codes_by_post, info)
+    median_saves = analytics.page_medians(data)["saves"]
+    post_sales_totals = [sum(s.get("since_post_units", 0) for s in sales_map.get(p.pk, {}).values()) for p in posts]
+    sales_threshold = max(3, int(analytics._median(post_sales_totals) or 5))
+    cards = []
+    for post in posts:
+        codes = codes_by_post.get(post.pk, [])
+        prods = _build_post_products(post, codes, info, sales_map)
+        sp_sum = sum(x["since_post_units"] for x in prods)
+        seg = analytics.classify_segment(data.score(post), post.saves, median_saves, sp_sum, sales_threshold)
+        cards.append(_post_card(data, post, thumbs.get(post.pk), codes, products=prods, segment=seg))
+    return cards
 
 
 def _cover_status():
@@ -95,6 +150,7 @@ def _status():
     last = last_success(JOB_SYNC)
     latest = IgSyncRun.objects.filter(job=JOB_SYNC).order_by("-started_at").first()
     age_hours = (timezone.now() - last.finished_at).total_seconds() / 3600 if last and last.finished_at else None
+    followers_count = IgAccount.objects.filter(is_active=True).values_list("followers_count", flat=True).first()
     return {
         "last_sync_at": last.finished_at if last else None,
         "hours_since_sync": round(age_hours, 1) if age_hours is not None else None,
@@ -104,6 +160,8 @@ def _status():
         "has_data": IgPost.objects.exists(),
         "ai_enabled": settings.PULSE_AI_ENABLED,
         "handle": settings.PULSE_HANDLE,
+        "followers_count": followers_count,
+        "total_posts": IgPost.objects.count(),
     }
 
 
@@ -127,6 +185,7 @@ def home(request):
     return Response({
         "date": today.isoformat(),
         "brief": {"text": brief.text, "created_at": brief.created_at, "source": brief.source} if brief else None,
+        "weekly_insights": analytics.weekly_insights(data),
         "kpis": analytics.kpis(data),
         "tasks": [{"id": t.pk, "title": t.title, "reason": t.reason, "rule": t.rule, "done": t.done,
                    "done_by": t.done_by.username if t.done_by else None, "done_at": t.done_at} for t in tasks],
@@ -164,6 +223,18 @@ def _parse_date(value):
         return None
 
 
+def _content_match(post, content, code_count):
+    if content == "reel":
+        return group_of(post) == "reel"
+    if content == "slide":
+        return group_of(post) == "slide"
+    if content == "multi":
+        return code_count >= 2
+    if content == "single":
+        return code_count == 1
+    return True
+
+
 @api_view(["GET"])
 @permission_classes([PulseAccess])
 def posts(request):
@@ -172,6 +243,12 @@ def posts(request):
     kind = params.get("kind") or "all"
     if kind not in {"all", "reel", "slide", "brand"}:
         return Response({"detail": "نوع نامعتبر است."}, status=400)
+    segment = params.get("segment") or "all"
+    if segment not in {"all", "star", "viral_low", "hidden_gem", "fix"}:
+        return Response({"detail": "سگمنت نامعتبر است."}, status=400)
+    content = params.get("content") or "all"
+    if content not in {"all", "reel", "slide", "multi", "single"}:
+        return Response({"detail": "فرمت محتوا نامعتبر است."}, status=400)
     sort = params.get("sort") or "new"
     if sort not in POST_SORTS:
         return Response({"detail": "مرتب‌سازی نامعتبر است."}, status=400)
@@ -188,14 +265,45 @@ def posts(request):
         and (not hour or (hour.isdigit() and local(p.published_at).hour == int(hour)))
         and (with_code is None or p.pk in with_code)
     ]
-    selected.sort(key=lambda p: POST_SORTS[sort](p, data.score(p)))
+    codes_by_post = _codes_by_post(selected)
+    all_codes = {c for codes in codes_by_post.values() for c in codes}
+    info = analytics.product_info(all_codes) if all_codes else {}
+    sales_map = analytics.post_product_sales_map(selected, codes_by_post, info)
+    median_saves = analytics.page_medians(data)["saves"]
+    sales_by_post = {p.pk: sum(s.get("since_post_units", 0) for s in sales_map.get(p.pk, {}).values()) for p in selected}
+    total_sales_by_post = {p.pk: sum(s.get("total_units", 0) for s in sales_map.get(p.pk, {}).values()) for p in selected}
+    sales_threshold = max(3, int(analytics._median(sales_by_post.values()) or 5))
+    seg_by_post = {
+        p.pk: analytics.classify_segment(data.score(p), p.saves, median_saves, sales_by_post[p.pk], sales_threshold)
+        for p in selected
+    }
+    segment_counts = {"all": len(selected), "star": 0, "viral_low": 0, "hidden_gem": 0, "fix": 0}
+    for s_key in seg_by_post.values():
+        segment_counts[s_key] += 1
+    selected = [
+        p for p in selected
+        if (segment == "all" or seg_by_post[p.pk] == segment)
+        and _content_match(p, content, len(codes_by_post.get(p.pk, [])))
+    ]
+    selected.sort(key=lambda p: POST_SORTS[sort](p, data.score(p), sales_by_post[p.pk], total_sales_by_post[p.pk]))
     try:
         page = max(1, int(params.get("page") or 1))
     except ValueError:
         page = 1
     chunk = selected[(page - 1) * PER_PAGE : page * PER_PAGE]
-    return Response({"results": _cards(data, chunk), "total": len(selected), "page": page, "per_page": PER_PAGE,
-                     "counts": counts, "medians": data.medians})
+    thumbs = analytics.thumbs_for(chunk)
+    results = [
+        _post_card(
+            data, p, thumbs.get(p.pk), codes_by_post.get(p.pk, []),
+            products=_build_post_products(p, codes_by_post.get(p.pk, []), info, sales_map),
+            segment=seg_by_post[p.pk],
+        )
+        for p in chunk
+    ]
+    return Response({
+        "results": results, "total": len(selected), "page": page, "per_page": PER_PAGE,
+        "counts": counts, "segment_counts": segment_counts, "medians": data.medians,
+    })
 
 
 @api_view(["GET"])
@@ -205,10 +313,11 @@ def post_detail(request, post_id):
     post = next((p for p in data.posts if p.pk == post_id), None)
     if post is None:
         raise Http404
-    card = _cards(data, [post])[0]
+    card = _cards(data, [post], enrich=True)[0]
     cover_id = analytics.thumbs_for([post]).get(post.pk)
     codes = list(IgPostProduct.objects.filter(post=post).order_by("position").values_list("position", "raw_code", "raw_line", "caption_price"))
     info = analytics.product_info({code for _, code, _, _ in codes})
+    sales_map = analytics.post_product_sales_map([post], {post.pk: [c for _, c, _, _ in codes]}, info).get(post.pk, {})
     weights = shares(len(codes))
     page = analytics.page_medians(data)
     first = local(post.published_at).date()
@@ -238,6 +347,17 @@ def post_detail(request, post_id):
              "weighted_views": round((post.views or 0) * weights[position]),
              "matched": code in info, "title": (info.get(code) or {}).get("title"),
              "price": (info.get(code) or {}).get("price"), "dupes": (info.get(code) or {}).get("dupes"),
+             "status": (info.get(code) or {}).get("status"),
+             "units_28": (info.get(code) or {}).get("units_28"),
+             "revenue_28": (info.get(code) or {}).get("revenue_28"),
+             "since_post_units": (sales_map.get(code) or {}).get("since_post_units", 0),
+             "since_post_revenue": (sales_map.get(code) or {}).get("since_post_revenue", 0),
+             "since_post_online_units": (sales_map.get(code) or {}).get("since_post_online_units", 0),
+             "since_post_online_revenue": (sales_map.get(code) or {}).get("since_post_online_revenue", 0),
+             "total_units": (sales_map.get(code) or {}).get("total_units", 0),
+             "total_revenue": (sales_map.get(code) or {}).get("total_revenue", 0),
+             "total_online_units": (sales_map.get(code) or {}).get("total_online_units", 0),
+             "total_online_revenue": (sales_map.get(code) or {}).get("total_online_revenue", 0),
              "thumb": _media_url((info.get(code) or {}).get("thumb"), small=True)}
             for position, code, line, price in codes
         ],
@@ -247,7 +367,10 @@ def post_detail(request, post_id):
 def _product_row(row):
     return {
         "code": row["code"], "title": row.get("title"), "price": row.get("price"), "thumb": _media_url(row.get("thumb"), small=True),
-        "dupes": row.get("dupes"), "posts": row["posts"], "primary_posts": row["primary_posts"],
+        "dupes": row.get("dupes"), "status": row.get("status"), "units_28": row.get("units_28"), "revenue_28": row.get("revenue_28"),
+        "total_units": row.get("total_units", 0), "total_revenue": row.get("total_revenue", 0),
+        "total_online_units": row.get("total_online_units", 0), "total_online_revenue": row.get("total_online_revenue", 0),
+        "posts": row["posts"], "primary_posts": row["primary_posts"],
         "weighted_views": row["views"], "weighted_saves": row["saves"], "best": row["best"], "line": row["line"],
     }
 

@@ -283,13 +283,11 @@ def test_unmatched_code_links_once_its_product_appears(pulse_on, monkeypatch):
 
 
 @pytest.mark.django_db
-def test_disabled_commands_do_nothing(settings):
+def test_commands_run_without_pulse_enabled_env(settings):
     settings.PULSE_ENABLED = False
-    for command, args in (("pulse_import_csv", [str(CSV_PATH)]), ("pulse_sync", []), ("pulse_snapshot", []), ("pulse_match_products", [])):
-        out = StringIO()
-        call_command(command, *args, stdout=out)
-        assert sync.DISABLED in out.getvalue()
-    assert IgPost.objects.count() == IgSyncRun.objects.count() == IgProductCode.objects.count() == 0
+    out = StringIO()
+    call_command("pulse_import_csv", str(CSV_PATH), stdout=out)
+    assert IgPost.objects.count() == 100 and IgSyncRun.objects.count() == 1
 
 
 _WRITE = re.compile(r'^\s*(?:INSERT INTO|UPDATE|DELETE FROM|TRUNCATE)\s+"?([a-z_]+)"?', re.IGNORECASE)

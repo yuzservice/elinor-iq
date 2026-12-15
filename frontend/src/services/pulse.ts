@@ -1,7 +1,17 @@
 import type { HoursData, PostDetail, PostList, ProductDetail, ProductList, PulseHome, PulseStatus } from "../features/pulse/types";
 import { api, queryPath } from "./api";
 
-export type PostFilters = { kind?: string; sort?: string; page?: number; from?: string; to?: string; hour?: string; code?: string };
+export type PostFilters = {
+  kind?: string;
+  segment?: string;
+  content?: string;
+  sort?: string;
+  page?: number;
+  from?: string;
+  to?: string;
+  hour?: string;
+  code?: string;
+};
 
 export const pulseService = {
   status: () => api<PulseStatus>("/pulse/status/"),

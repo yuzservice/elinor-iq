@@ -8,17 +8,18 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from statistics import median
 
-from django.db.models import Min
+from django.db.models import Min, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from apps.products.models import Product, Variant
+from apps.products.models import Product, ProductDailySales, ProductMetrics, Variant
 
 from . import rules, texts
 from .models import IgMediaAsset, IgPost, IgPostProduct, IgProductCode
 from .shares import shares
 
 _TRAILING_CODE = re.compile(r"\s*(?:\|\s*الینور\s*)?$")
+_STATUS_PRIORITY = {"driver": 0, "growth": 1, "normal": 2, "slow": 3, "stale": 4}
 
 
 def group_of(post):
@@ -214,7 +215,7 @@ def _code_rows(data, since=None):
 
 
 def product_info(codes):
-    """code → {products, title, price, thumb, dupes}. Explicit fields only: never source_payload."""
+    """code → {products, title, price, thumb, dupes, status, units_28, revenue_28}. Explicit fields only: never source_payload."""
     links = list(IgProductCode.objects.filter(code__in=codes).values_list("code", "product_id"))
     product_ids = {pid for _, pid in links}
     titles = dict(Product.objects.filter(pk__in=product_ids).values_list("pk", "title"))
@@ -225,27 +226,170 @@ def product_info(codes):
         .annotate(price=Min(Coalesce("final_price", "price")))
         .values_list("product_id", "price")
     )
+    metrics = {
+        pid: (status, units_28, revenue_28)
+        for pid, status, units_28, revenue_28 in ProductMetrics.objects.filter(product_id__in=product_ids).values_list(
+            "product_id", "status", "units_28", "revenue_28"
+        )
+    }
     thumbs = dict(
         IgMediaAsset.objects.filter(kind=IgMediaAsset.KIND_PRODUCT, status=IgMediaAsset.STATUS_OK, key__in=[str(s) for s in sources.values()])
         .values_list("key", "pk")
     )
     info = {}
     for code, pid in links:
-        entry = info.setdefault(code, {"product_ids": [], "title": None, "price": None, "thumb": None})
+        entry = info.setdefault(
+            code,
+            {"product_ids": [], "title": None, "price": None, "thumb": None, "status": None, "units_28": None, "revenue_28": None},
+        )
         entry["product_ids"].append(pid)
         entry["title"] = entry["title"] or clean_title(titles.get(pid))
         price = prices.get(pid)
         if price is not None and (entry["price"] is None or price < entry["price"]):
             entry["price"] = price
         entry["thumb"] = entry["thumb"] or thumbs.get(str(sources.get(pid)))
+        if pid in metrics:
+            st, u28, r28 = metrics[pid]
+            if u28 is not None:
+                entry["units_28"] = (entry["units_28"] or 0) + u28
+            if r28 is not None:
+                entry["revenue_28"] = (entry["revenue_28"] or 0) + r28
+            if st and (entry["status"] is None or _STATUS_PRIORITY.get(st, 99) < _STATUS_PRIORITY.get(entry["status"], 99)):
+                entry["status"] = st
     for entry in info.values():
         entry["dupes"] = len(entry["product_ids"])
     return info
 
 
+def product_sales_totals(product_ids):
+    """All-time total & ONLINE-only (net_units, revenue) per product_id from ProductDailySales."""
+    if not product_ids:
+        return {}
+    rows = (
+        ProductDailySales.objects.filter(product_id__in=product_ids)
+        .values("product_id", "sales_line")
+        .annotate(units=Sum("net_units"), revenue=Sum("revenue"))
+    )
+    totals = {}
+    for row in rows:
+        pid = row["product_id"]
+        entry = totals.setdefault(
+            pid,
+            {"total_units": 0, "total_revenue": 0, "total_online_units": 0, "total_online_revenue": 0},
+        )
+        u = row["units"] or 0
+        r = row["revenue"] or 0
+        entry["total_units"] += u
+        entry["total_revenue"] += r
+        if row["sales_line"] == "ONLINE":
+            entry["total_online_units"] += u
+            entry["total_online_revenue"] += r
+    return totals
+
+
+def post_product_sales_map(posts, codes_by_post, info):
+    """Batch-compute (since_post, since_post_online, total, total_online) sales per (post_id, code)."""
+    if not posts:
+        return {}
+    all_pids = {pid for codes in codes_by_post.values() for c in codes for pid in (info.get(c) or {}).get("product_ids", [])}
+    if not all_pids:
+        return {}
+
+    all_time = product_sales_totals(all_pids)
+    min_day = min(local(p.published_at).date() for p in posts)
+    daily_rows = list(
+        ProductDailySales.objects.filter(product_id__in=all_pids, day__gte=min_day)
+        .values("product_id", "day", "sales_line")
+        .annotate(units=Sum("net_units"), revenue=Sum("revenue"))
+    )
+    by_pid = {}
+    for row in daily_rows:
+        by_pid.setdefault(row["product_id"], []).append(
+            (row["day"], row["sales_line"] == "ONLINE", row["units"] or 0, row["revenue"] or 0)
+        )
+
+    result = {}
+    for post in posts:
+        pub_day = local(post.published_at).date()
+        per_code = {}
+        for code in codes_by_post.get(post.pk, []):
+            pids = (info.get(code) or {}).get("product_ids", [])
+            sp_u = sp_r = spo_u = spo_r = tot_u = tot_r = toto_u = toto_r = 0
+            for pid in pids:
+                at = all_time.get(pid)
+                if at:
+                    tot_u += at["total_units"]
+                    tot_r += at["total_revenue"]
+                    toto_u += at["total_online_units"]
+                    toto_r += at["total_online_revenue"]
+                for day, is_online, u, r in by_pid.get(pid, ()):
+                    if day >= pub_day:
+                        sp_u += u
+                        sp_r += r
+                        if is_online:
+                            spo_u += u
+                            spo_r += r
+            per_code[code] = {
+                "since_post_units": sp_u,
+                "since_post_revenue": sp_r,
+                "since_post_online_units": spo_u,
+                "since_post_online_revenue": spo_r,
+                "total_units": tot_u,
+                "total_revenue": tot_r,
+                "total_online_units": toto_u,
+                "total_online_revenue": toto_r,
+            }
+        result[post.pk] = per_code
+    return result
+
+
+def classify_segment(score, saves, median_saves, since_post_units, sales_threshold):
+    """4 content + sales segments: star, viral_low, hidden_gem, fix."""
+    content_strong = (score is not None and score >= 1.0) or (
+        saves is not None and median_saves is not None and saves >= median_saves * 1.25
+    )
+    sales_strong = since_post_units >= sales_threshold
+    if content_strong and sales_strong:
+        return "star"
+    if content_strong and not sales_strong:
+        return "viral_low"
+    if not content_strong and sales_strong:
+        return "hidden_gem"
+    return "fix"
+
+
+def weekly_insights(data):
+    """Rule-based weekly analysis text & concise insight chips based on last 7–30 days."""
+    recent = [p for p in data.posts if p.published_at >= data.now - timedelta(days=7)]
+    noon, night = noon_night(data, group="reel", days=rules.MEDIAN_DAYS)
+    chips = []
+    sentences = []
+    if noon and night and night > 0:
+        ratio = round(noon / night, 1)
+        if ratio >= 1.2:
+            chips.append(f"🎬 ریل ظهر (۱۲–۱۵): {texts.fa(ratio)}× بازدید بیشتر")
+            sentences.append(f"ریل‌های منتشرشده در ساعات ظهر ({texts.fa(ratio)}×) بازدید بالاتری نسبت به شب داشته‌اند.")
+    slides = [p for p in recent_non_fresh(data) if group_of(p) == "slide"]
+    reels = [p for p in recent_non_fresh(data) if group_of(p) == "reel"]
+    slide_saves = _median(p.saves for p in slides)
+    reel_saves = _median(p.saves for p in reels)
+    if slide_saves and (not reel_saves or slide_saves >= reel_saves):
+        chips.append(f"❐ اسلایدها: بیشترین سیو (میانه {texts.fa(round(slide_saves))} سیو)")
+    if recent:
+        best_recent = max(recent, key=lambda p: p.views or 0)
+        sentences.append(f"پربازدیدترین محتوای هفته اخیر «{texts.post_name(best_recent.caption)}» با {texts.compact(best_recent.views)} بازدید بود.")
+    if not sentences:
+        sentences.append("بر اساس آمار هفته اخیر، انتشار منظم در ساعات اوج ظهر و معرفی مستقیم کد محصول بهترین نرخ تبدیل را می‌سازد.")
+    if not chips:
+        chips.append("💎 معرفی کد محصول در کپشن و استوری، نرخ خرید سایت را بالا می‌برد")
+    return {"text": texts.fa(" ".join(sentences)), "chips": chips[:3]}
+
+
 def products(data, since=None):
     rows = _code_rows(data, since)
     info = product_info({code for code, *_ in rows})
+    all_pids = {pid for details in info.values() for pid in details["product_ids"]}
+    sales_totals = product_sales_totals(all_pids)
     table = {}
     for code, position, share, post, line in rows:
         entry = table.setdefault(code, {"code": code, "posts": 0, "primary_posts": 0, "views": 0.0, "saves": 0.0,
@@ -264,7 +408,28 @@ def products(data, since=None):
         entry["views"], entry["saves"] = round(entry["views"]), round(entry["saves"])
         details = info.get(code)
         if details:
-            matched.append({**entry, "title": details["title"], "price": details["price"], "thumb": details["thumb"], "dupes": details["dupes"]})
+            tot_u = tot_r = toto_u = toto_r = 0
+            for pid in details["product_ids"]:
+                st = sales_totals.get(pid)
+                if st:
+                    tot_u += st["total_units"]
+                    tot_r += st["total_revenue"]
+                    toto_u += st["total_online_units"]
+                    toto_r += st["total_online_revenue"]
+            matched.append({
+                **entry,
+                "title": details["title"],
+                "price": details["price"],
+                "thumb": details["thumb"],
+                "dupes": details["dupes"],
+                "status": details["status"],
+                "units_28": details["units_28"],
+                "revenue_28": details["revenue_28"],
+                "total_units": tot_u,
+                "total_revenue": tot_r,
+                "total_online_units": toto_u,
+                "total_online_revenue": toto_r,
+            })
         else:
             unmatched.append(entry)
     matched.sort(key=lambda row: -row["views"])

@@ -132,7 +132,7 @@ export function Sheet({ open, onClose, children, label }: { open: boolean; onClo
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="fixed inset-x-0 bottom-0 z-[61] mx-auto max-h-[90vh] max-w-[560px] overflow-y-auto rounded-t-3xl border border-line bg-canvas px-4 pb-8 pt-2 lg:inset-y-0 lg:left-0 lg:right-auto lg:mx-0 lg:max-h-none lg:w-[480px] lg:rounded-none lg:rounded-r-3xl"
+        className="fixed inset-x-0 bottom-0 z-[61] mx-auto max-h-[90vh] max-w-[560px] overflow-y-auto rounded-t-3xl border border-line bg-canvas px-5 pb-8 pt-3 lg:inset-y-0 lg:left-0 lg:right-auto lg:mx-0 lg:max-h-none lg:w-[540px] lg:rounded-none lg:rounded-r-3xl"
       >
         <div className="mx-auto mb-3 mt-1.5 h-1 w-10 rounded-full bg-[var(--text-faint)] opacity-50 lg:hidden" />
         <button type="button" onClick={onClose} className={`absolute end-3 top-3 hidden h-8 w-8 rounded-full bg-elevated text-sm lg:block ${FAINT}`} aria-label="بستن">
