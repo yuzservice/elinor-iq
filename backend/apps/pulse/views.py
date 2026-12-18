@@ -11,7 +11,7 @@ from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
-from . import analytics, rules
+from . import analytics, insights as pulse_insights, rules
 from .analytics import group_of, kind_of, local
 from .models import IgAccount, IgDailyBrief, IgDailyTask, IgMediaAsset, IgPost, IgPostProduct, IgPostSnapshot, IgSyncRun
 from .permissions import PulseAccess
@@ -102,6 +102,8 @@ def _build_post_products(post, codes, info, sales_map):
             "total_revenue": s.get("total_revenue", 0),
             "total_online_units": s.get("total_online_units", 0),
             "total_online_revenue": s.get("total_online_revenue", 0),
+            "total_branch_units": s.get("total_branch_units", 0),
+            "total_branch_revenue": s.get("total_branch_revenue", 0),
         })
     return items
 
@@ -411,6 +413,12 @@ def golden_hours(request):
     if group not in {"reel", "all"}:
         return Response({"detail": "گروه نامعتبر است."}, status=400)
     return Response(analytics.hours(analytics.load(), None if group == "all" else "reel"))
+
+
+@api_view(["GET"])
+@permission_classes([PulseAccess])
+def insights(request):
+    return Response(pulse_insights.insights_payload(use_cache=True))
 
 
 def _inside_root(relative):

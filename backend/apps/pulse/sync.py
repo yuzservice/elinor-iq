@@ -16,8 +16,8 @@ from apps.products.models import Product
 
 from . import media
 from .captions import parse_codes
-from .codes import rebuild_product_codes
-from .models import IgAccount, IgAccountDaily, IgMediaAsset, IgPost, IgPostProduct, IgPostSnapshot, IgProductCode, IgSyncRun
+from .codes import build_title_index, rebuild_product_codes
+from .models import IgAccount, IgAccountDaily, IgMediaAsset, IgPost, IgPostProduct, IgPostSnapshot, IgProductCode, IgStory, IgSyncRun
 from .zernio import ZernioClient, ZernioError
 
 JOB_SYNC = "sync"
@@ -106,9 +106,9 @@ def account():
     return row
 
 
-def apply_caption(post):
+def apply_caption(post, title_index=None):
     """Store the caption's codes in order; replace them only when they changed."""
-    found = parse_codes(post.caption)
+    found = parse_codes(post.caption, title_index=title_index)
     wanted = [(row.code, row.line, row.price) for row in found]
     current = list(post.codes.order_by("position").values_list("raw_code", "raw_line", "caption_price"))
     if current != wanted:
@@ -151,7 +151,7 @@ def _zernio_metrics(analytics):
     }
 
 
-def upsert_zernio_post(owner, item):
+def upsert_zernio_post(owner, item, title_index=None):
     """One post of GET /v1/analytics. Returns (post, created) or (None, False) when it has no Instagram URL."""
     # List rows carry `_id` + `platforms`; a single-post read (?postId=) carries `postId` + `platformAnalytics`.
     platforms = item.get("platforms") or item.get("platformAnalytics") or []
@@ -178,7 +178,7 @@ def upsert_zernio_post(owner, item):
         **_zernio_metrics(analytics),
     }
     post, created = IgPost.objects.update_or_create(shortcode=shortcode, defaults=defaults)
-    apply_caption(post)
+    apply_caption(post, title_index=title_index)
     media.queue(IgMediaAsset.KIND_COVER, shortcode, post.cover_url)
     return post, created
 
@@ -232,21 +232,68 @@ def _zernio_account_id(owner):
     return owner.zernio_account_id
 
 
-def run_sync(client=None, days=POST_WINDOW_DAYS):
+def _parse_iso(value):
+    if not value:
+        return None
+    return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+
+
+def upsert_zernio_story(owner, item, title_index=None):
+    """Persist an active Instagram story before it expires."""
+    ig_media_id = str(item.get("igMediaId") or item.get("platformPostId") or item.get("id") or item.get("_id") or "").strip()
+    published = _parse_iso(item.get("publishedAt") or item.get("timestamp"))
+    if not ig_media_id or not published:
+        return None, False
+    caption = item.get("caption") or item.get("content") or ""
+    codes = [row.code for row in parse_codes(caption, title_index=title_index)]
+    analytics = item.get("analytics") or {}
+    defaults = {
+        "account": owner,
+        "zernio_id": item.get("_id") or item.get("postId") or None,
+        "media_type": str(item.get("mediaType") or item.get("media_type") or "")[:16],
+        "caption": caption,
+        "media_url": item.get("thumbnailUrl") or item.get("mediaUrl") or "",
+        "published_at": published,
+        "expires_at": _parse_iso(item.get("expiresAt")),
+        "views": _int(analytics.get("views") or analytics.get("impressions") or item.get("views")),
+        "reach": _int(analytics.get("reach") or item.get("reach")),
+        "replies": _int(analytics.get("replies") or item.get("replies")),
+        "shares": _int(analytics.get("shares") or item.get("shares")),
+        "taps_forward": _int(analytics.get("tapsForward") or analytics.get("taps_forward")),
+        "taps_back": _int(analytics.get("tapsBack") or analytics.get("taps_back")),
+        "exits": _int(analytics.get("exits")),
+        "link_clicks": _int(analytics.get("linkClicks") or analytics.get("websiteClicks")),
+        "codes": codes,
+        "metrics_updated_at": timezone.now(),
+    }
+    return IgStory.objects.update_or_create(ig_media_id=ig_media_id, defaults=defaults)
+
+
+def run_sync(client=None, days=POST_WINDOW_DAYS, *, include_stories=False):
     """New posts and metrics of posts published in the last `days` days (30; 90 for the one-off --full), then covers."""
     client = client or ZernioClient()
     owner = account()
     today = timezone.now().date()
+    title_index = build_title_index()
     items, accounts = client.instagram_posts(
         _zernio_account_id(owner), (today - timedelta(days=days + 1)).isoformat(), today.isoformat()
     )
     csv_before = set(IgPost.objects.filter(source=IgPost.SOURCE_CSV).values_list("shortcode", flat=True))
     created = updated = 0
     for item in items:
-        post, was_created = upsert_zernio_post(owner, item)
+        post, was_created = upsert_zernio_post(owner, item, title_index=title_index)
         if post is not None:
             created += was_created
             updated += not was_created
+    stories_synced = 0
+    if include_stories:
+        try:
+            for story_item in client.instagram_stories(_zernio_account_id(owner)):
+                story, _ = upsert_zernio_story(owner, story_item, title_index=title_index)
+                if story is not None:
+                    stories_synced += 1
+        except ZernioError:
+            pass
     me = next((row for row in accounts if row.get("_id") == owner.zernio_account_id), None)
     if me and me.get("followersCount") is not None:
         owner.followers_count = int(me["followersCount"])
@@ -254,12 +301,12 @@ def run_sync(client=None, days=POST_WINDOW_DAYS):
         owner.save(update_fields=["followers_count", "followers_updated_at"])
     ok, failed, waiting = media.fetch_pending(IgMediaAsset.KIND_COVER, "covers")
     csv_after = set(IgPost.objects.filter(source=IgPost.SOURCE_CSV).values_list("shortcode", flat=True))
-    return {"days": days, "posts": len(items), "created": created, "updated": updated,
+    return {"days": days, "posts": len(items), "created": created, "updated": updated, "stories": stories_synced,
             "csv_to_zernio": len(csv_before - csv_after), "covers_ok": ok, "covers_failed": failed,
             "covers_waiting": waiting, "requests": client.requests_made}
 
 
-def run_snapshot(client=None, now=None):
+def run_snapshot(client=None, now=None, *, include_audience=False):
     """Yesterday's (Tehran) numbers per post in its first 30 days, and the account's daily followers and reach.
 
     Runs after 00:30, so the stored post metrics (synced every 3 hours) stand for the day that just ended."""
@@ -279,18 +326,36 @@ def run_snapshot(client=None, now=None):
     counts = {"date": day.isoformat(), "post_snapshots": snapshots, "reach_days": 0}
     try:
         client = client or ZernioClient()
-        reach = client.daily_reach(_zernio_account_id(owner), (day - timedelta(days=REACH_DAYS - 1)).isoformat(), day.isoformat())
-        for date, value in reach.items():
-            IgAccountDaily.objects.update_or_create(account=owner, date=date, defaults={"reach": _int(value)})
-        counts["reach_days"] = len(reach)
+        insights = client.account_insights_full(
+            _zernio_account_id(owner), (day - timedelta(days=REACH_DAYS - 1)).isoformat(), day.isoformat()
+        )
+        for date, metrics in insights.items():
+            defaults = {k: _int(v) for k, v in metrics.items() if v is not None}
+            if defaults:
+                IgAccountDaily.objects.update_or_create(account=owner, date=date, defaults=defaults)
+        counts["reach_days"] = len(insights)
     except ZernioError as exc:  # post snapshots are kept; account reach waits for the next day
         counts["reach_error"] = str(exc)[:300]
+    if include_audience:
+        try:
+            client = client or ZernioClient()
+            audience = client.audience_demographics(_zernio_account_id(owner))
+            if audience:
+                owner.audience_demographics = audience
+                owner.audience_updated_at = now
+                owner.save(update_fields=["audience_demographics", "audience_updated_at"])
+                counts["audience_updated"] = True
+        except ZernioError:
+            pass
     return counts
 
 
 def run_match():
-    """Rebuild code -> product from titles, then cache the small image of products seen in posts."""
+    """Rebuild code -> product from titles, re-parse captions (including title-matched carousel slides), and cache images."""
     title_codes = rebuild_product_codes()
+    title_index = build_title_index()
+    for post in IgPost.objects.only("id", "caption", "is_brand_content").iterator():
+        apply_caption(post, title_index=title_index)
     caption_codes = set(IgPostProduct.objects.values_list("raw_code", flat=True))
     links = IgProductCode.objects.filter(code__in=caption_codes)
     matched = set(links.values_list("code", flat=True))

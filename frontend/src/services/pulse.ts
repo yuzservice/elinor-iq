@@ -1,4 +1,4 @@
-import type { HoursData, PostDetail, PostList, ProductDetail, ProductList, PulseHome, PulseStatus } from "../features/pulse/types";
+import type { HoursData, PostDetail, PostList, ProductDetail, ProductList, PulseHome, PulseInsights, PulseStatus } from "../features/pulse/types";
 import { api, queryPath } from "./api";
 
 export type PostFilters = {
@@ -22,4 +22,5 @@ export const pulseService = {
   products: () => api<ProductList>("/pulse/products/"),
   product: (code: string) => api<ProductDetail>(`/pulse/products/${code}/`),
   hours: (group: "reel" | "all") => api<HoursData>(queryPath("/pulse/hours/", { group })),
+  insights: () => api<PulseInsights>("/pulse/insights/"),
 };

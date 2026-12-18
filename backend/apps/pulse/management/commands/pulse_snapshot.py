@@ -10,4 +10,4 @@ class Command(BaseCommand):
         parser.add_argument("--if-due", action="store_true", help="Run once per Tehran day, after 00:30.")
 
     def handle(self, *args, **options):
-        self.stdout.write(run_job(JOB_SNAPSHOT, run_snapshot, if_due=options["if_due"], due=snapshot_due))
+        self.stdout.write(run_job(JOB_SNAPSHOT, lambda: run_snapshot(include_audience=True), if_due=options["if_due"], due=snapshot_due))

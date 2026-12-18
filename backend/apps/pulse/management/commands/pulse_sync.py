@@ -13,4 +13,4 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         days = FULL_REFRESH_DAYS if options["full"] else POST_WINDOW_DAYS
-        self.stdout.write(run_job(JOB_SYNC, lambda: run_sync(days=days), if_due=options["if_due"], due=sync_due))
+        self.stdout.write(run_job(JOB_SYNC, lambda: run_sync(days=days, include_stories=True), if_due=options["if_due"], due=sync_due))

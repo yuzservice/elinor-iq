@@ -185,16 +185,19 @@ function IgFeedCard({
                       </span>
                     ) : null}
                   </div>
-                  <div className="mt-1 grid grid-cols-3 gap-1 text-[10px] text-muted">
-                    <span className="truncate">
-                      از پست: <strong className="font-extrabold text-ink">{fa(prod.since_post_units)}</strong>
-                    </span>
-                    <span className="truncate">
-                      سایت: <strong className="font-extrabold text-blue-400">{fa(prod.since_post_online_units)}</strong>
-                    </span>
-                    <span className="truncate">
-                      کل: <strong className="font-extrabold text-ink">{fa(prod.total_units)}</strong>
-                    </span>
+                  <div className="mt-1.5 grid grid-cols-3 gap-1 border-t border-line/60 pt-1.5 text-center text-[10px]">
+                    <div>
+                      <div className="text-[9.5px] text-muted">بعد از پست سایت</div>
+                      <div className="font-extrabold text-emerald-400">{fa(prod.since_post_online_units)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[9.5px] text-muted">کل سایت</div>
+                      <div className="font-extrabold text-blue-400">{fa(prod.total_online_units)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[9.5px] text-muted">کل شعب</div>
+                      <div className="font-extrabold text-ink">{fa(prod.total_branch_units ?? Math.max(0, prod.total_units - prod.total_online_units))}</div>
+                    </div>
                   </div>
                 </div>
               );

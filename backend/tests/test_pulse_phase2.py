@@ -313,7 +313,7 @@ def test_no_response_leaks_source_payload_or_purchase_price(pulse, tmp_path):
         assert "source_payload" not in body and "purchase_price" not in body and "777000" not in body, path
     products = client.get("/api/pulse/products/").json()
     row = products["matched"][0]
-    assert row["price"] == 1_299_000 and row["title"] == "کیف جیر دو تیکه زنانه"
+    assert row["price"] == 1_299_000 and row["title"] == "کیف جیر دو تیکه زنانه 7130 | الینور"
     assert (row["status"], row["units_28"], row["revenue_28"]) == ("driver", 18, 23_400_000)
     product_sheet = client.get("/api/pulse/products/7130/").json()
     assert (product_sheet["status"], product_sheet["units_28"], product_sheet["revenue_28"]) == ("driver", 18, 23_400_000)

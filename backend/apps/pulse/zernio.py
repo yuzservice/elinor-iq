@@ -83,6 +83,54 @@ class ZernioClient:
         values = (((data.get("metrics") or {}).get("reach") or {}).get("values")) or []
         return {row["date"]: row.get("value") for row in values if row.get("date")}
 
+    def account_insights_full(self, account_id, from_date, to_date):
+        """{date: {reach, views, profile_views, link_taps, follows, unfollows, accounts_engaged, total_interactions}}."""
+        metric_map = {
+            "reach": "reach",
+            "views": "views",
+            "profile_views": "profile_views",
+            "website_clicks": "link_taps",
+            "follows": "follows",
+            "unfollows": "unfollows",
+            "accounts_engaged": "accounts_engaged",
+            "total_interactions": "total_interactions",
+        }
+        try:
+            data = self.get(
+                "/v1/analytics/instagram/account-insights",
+                {
+                    "accountId": account_id,
+                    "metrics": ",".join(metric_map.keys()),
+                    "metricType": "time_series",
+                    "fromDate": from_date,
+                    "toDate": to_date,
+                },
+            )
+        except ZernioError as exc:
+            if "answered 400" in str(exc) or "answered 422" in str(exc):
+                return {day: {"reach": val} for day, val in self.daily_reach(account_id, from_date, to_date).items()}
+            raise
+        by_day = {}
+        metrics = data.get("metrics") or {}
+        for z_key, local_key in metric_map.items():
+            for row in (metrics.get(z_key) or {}).get("values") or []:
+                day = row.get("date")
+                if day:
+                    by_day.setdefault(day, {})[local_key] = row.get("value")
+        return by_day
+
+    def audience_demographics(self, account_id):
+        """Audience breakdown (cities, countries, age/gender) when available on the Zernio plan."""
+        data = self.get("/v1/analytics/instagram/audience", {"accountId": account_id})
+        return data if isinstance(data, dict) else None
+
+    def instagram_stories(self, account_id):
+        """Active Instagram stories within the 24h window."""
+        data = self.get("/v1/analytics/instagram/stories", {"accountId": account_id})
+        if isinstance(data, list):
+            return data
+        return data.get("stories") or data.get("data") or []
+
     def post_timeline(self, post_id, from_date, to_date):
         """Daily lifetime totals of one post: [{date, views, reach, likes, ...}]. Zernio keeps them from the day the
         account was connected (2026-11-06 for @elinor_boutique), not before."""

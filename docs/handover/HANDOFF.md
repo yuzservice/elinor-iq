@@ -3,10 +3,14 @@
 Durable state for the next engineer or AI assistant. Do not rely on chat history; this file plus the repo is the source of truth.
 Update this file at the end of every implementation task (newest entry first in the Log).
 
-## Start here (updated 2026-12-07)
+## Start here (updated 2026-12-19)
 1. Read `AGENTS.md` (rules for every tool), then this file, then `docs/process/context-loading.md` and the
    `docs/modules/MODULE_REGISTRY.md` section for the module at hand. How work is run: `docs/process/ai-workflow.md`.
-2. **2026-12-07 — Project rename & Elinor sync redesign (`feature/store-layout-rack-metadata`):**
+2. **2026-12-19 — Pulse Category A analytics & title-based carousel matching (`production`):**
+   - Added normalized catalog title matching (`captions.py`, `codes.py`, `sync.py`) so carousel/showcase slides without 4-digit codes (e.g. «کت لامر یقه ایستاده زنانه») resolve to their `IgProductCode`.
+   - Extended `zernio.py`, `models.py` (`pulse.0005`), and `sync.py` with full `account-insights` (`profile_views`, `link_taps`, `follows`, `unfollows`, `accounts_engaged`, `total_interactions`), `audience_demographics`, and `IgStory` preservation.
+   - Added `apps/pulse/insights.py` + `GET /api/pulse/insights/` + `InsightsTab.tsx` («تحلیل عمیق»): Stories, Funnel (`Reach -> Profile -> Link Tap -> Online Order`), Viral Velocity + Central Stock alerts, Format/Price Lab, and Audience vs Real Buyers.
+3. **2026-12-07 — Project rename & Elinor sync redesign (`feature/store-layout-rack-metadata`):**
    - Renamed project branding/docs/packages from `ELINOR IQ v2` / `elinor-iq-v2` to `ELINOR IQ` / `elinor-iq`.
    - Redesigned `apps/integrations/elinor/sync.py`: deduplicated `source_id` counting per day/branch, removed `max(seen_count, stored)` hiding in `_note_branches`, fixed `_reconcile_coverage` premature exit on partial days, removed duplicate `_sync_orders` in `execute_hourly`, set `REPAIR_LOOKBACK_DAYS = 30`, added `sync_elinor_hourly --nightly` (7-day force recheck in `scheduler-entrypoint.sh`), and removed redundant `sync_elinor_bootstrap`, `sync_elinor_recent`, and `repair_pos_sync` commands.
 3. **Current work: store map «فروشگاه» and store commission «پورسانت»** (`feature/store-layout-rack-metadata`; latest merge

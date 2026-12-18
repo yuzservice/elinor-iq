@@ -35,6 +35,8 @@ export type PostCardProduct = {
   total_revenue: number;
   total_online_units: number;
   total_online_revenue: number;
+  total_branch_units?: number;
+  total_branch_revenue?: number;
 };
 
 export type PostCard = {
@@ -181,5 +183,130 @@ export type HoursData = {
     posts: number;
     best_weekday: string | null;
     worst_weekday: string | null;
+  };
+};
+
+export type PulseInsights = {
+  takeaways: string[];
+  stories: {
+    available: boolean;
+    days: number;
+    total_stories: number;
+    totals: { views: number; reach: number; replies: number; link_clicks: number; shares: number };
+    stories: {
+      id: number;
+      media_type: string;
+      caption: string;
+      published_at: string;
+      local_date: string;
+      views: number | null;
+      reach: number | null;
+      replies: number | null;
+      shares: number | null;
+      link_clicks: number | null;
+      exits: number | null;
+      products: { code: string; title: string | null; central_stock: number | null }[];
+    }[];
+  };
+  funnel: {
+    days: number;
+    from: string;
+    to: string;
+    current: {
+      reach: number;
+      profile_views: number;
+      link_taps: number;
+      follows: number;
+      unfollows: number;
+      net_follows: number;
+      online_orders: number;
+      online_revenue: number;
+      profile_per_1k_reach: number | null;
+      link_per_profile_pct: number | null;
+      orders_per_link_pct: number | null;
+    };
+    deltas: {
+      reach_pct: number | null;
+      profile_views_pct: number | null;
+      link_taps_pct: number | null;
+      online_orders_pct: number | null;
+      online_revenue_pct: number | null;
+    };
+    previous: {
+      reach: number;
+      profile_views: number;
+      link_taps: number;
+      follows: number;
+      unfollows: number;
+      online_orders: number;
+      online_revenue: number;
+    };
+    series: {
+      date: string;
+      reach: number | null;
+      profile_views: number | null;
+      link_taps: number | null;
+      follows: number | null;
+      unfollows: number | null;
+    }[];
+  };
+  velocity: {
+    post_id: number;
+    url: string;
+    caption: string;
+    group: "reel" | "slide";
+    age_days: number;
+    views: number | null;
+    baseline_views: number;
+    velocity_ratio: number;
+    low_stock: boolean;
+    products: { code: string; title: string | null; central_stock: number | null }[];
+  }[];
+  format_lab: {
+    durations: {
+      key: string;
+      label: string;
+      count: number;
+      median_views: number | null;
+      median_skip: number | null;
+      median_save_rate: number | null;
+      median_watch_s: number | null;
+      median_score: number | null;
+    }[];
+    caption_price: {
+      key: string;
+      label: string;
+      count: number;
+      median_views: number | null;
+      median_saves: number | null;
+      median_save_rate: number | null;
+      median_er: number | null;
+      median_score: number | null;
+    }[];
+  };
+  opportunities: {
+    code: string;
+    title: string;
+    status: ProductStatus | null;
+    units_28: number;
+    revenue_28: number;
+    central_stock: number | null;
+    days_since_post: number | null;
+  }[];
+  top_revenue_posts: {
+    post_id: number;
+    caption: string;
+    group: "reel" | "slide";
+    views: number | null;
+    online_units: number;
+    online_revenue: number;
+    rpm: number | null;
+    codes: string[];
+  }[];
+  audience: {
+    available: boolean;
+    updated_at: string | null;
+    ig_cities: { name: string; share: number | null }[];
+    buyer_cities: { name: string; orders: number; share_pct: number }[];
   };
 };

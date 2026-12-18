@@ -243,7 +243,7 @@ def product_info(codes):
             {"product_ids": [], "title": None, "price": None, "thumb": None, "status": None, "units_28": None, "revenue_28": None},
         )
         entry["product_ids"].append(pid)
-        entry["title"] = entry["title"] or clean_title(titles.get(pid))
+        entry["title"] = entry["title"] or (titles.get(pid) or "").strip() or None
         price = prices.get(pid)
         if price is not None and (entry["price"] is None or price < entry["price"]):
             entry["price"] = price
@@ -338,6 +338,8 @@ def post_product_sales_map(posts, codes_by_post, info):
                 "total_revenue": tot_r,
                 "total_online_units": toto_u,
                 "total_online_revenue": toto_r,
+                "total_branch_units": max(0, tot_u - toto_u),
+                "total_branch_revenue": max(0, tot_r - toto_r),
             }
         result[post.pk] = per_code
     return result
@@ -429,6 +431,8 @@ def products(data, since=None):
                 "total_revenue": tot_r,
                 "total_online_units": toto_u,
                 "total_online_revenue": toto_r,
+                "total_branch_units": max(0, tot_u - toto_u),
+                "total_branch_revenue": max(0, tot_r - toto_r),
             })
         else:
             unmatched.append(entry)

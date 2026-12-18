@@ -4,17 +4,19 @@ import { pulseService } from "../services/pulse";
 import { compact, fa } from "../features/pulse/format";
 import { HomeTab } from "../features/pulse/HomeTab";
 import { HoursTab } from "../features/pulse/HoursTab";
+import { InsightsTab } from "../features/pulse/InsightsTab";
 import { ProductsTab } from "../features/pulse/ProductsTab";
 import { PostSheetBody, ProductSheetBody } from "../features/pulse/Sheets";
 import type { PulseStatus } from "../features/pulse/types";
 import { Sheet } from "../features/pulse/ui";
 
-type Tab = "home" | "products" | "hours" | "chat";
+type Tab = "home" | "products" | "hours" | "insights" | "chat";
 
 const TABS: { key: Tab; label: string; ai?: boolean }[] = [
   { key: "home", label: "ویترین و پست‌ها" },
   { key: "products", label: "محصولات" },
   { key: "hours", label: "ساعت طلایی" },
+  { key: "insights", label: "تحلیل عمیق" },
   { key: "chat", label: "دستیار", ai: true },
 ];
 
@@ -143,6 +145,7 @@ export function PulsePage() {
           {tab === "home" ? <HomeTab data={home} onOpenPost={openPost} onOpenProduct={openProduct} /> : null}
           {tab === "products" ? <ProductsTab onOpenProduct={openProduct} /> : null}
           {tab === "hours" ? <HoursTab /> : null}
+          {tab === "insights" ? <InsightsTab onOpenPost={openPost} onOpenProduct={openProduct} /> : null}
         </div>
       ) : null}
 

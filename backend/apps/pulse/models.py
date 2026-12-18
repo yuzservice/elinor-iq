@@ -10,6 +10,8 @@ class IgAccount(models.Model):
     is_active = models.BooleanField(default=True)
     followers_count = models.BigIntegerField(null=True, blank=True)
     followers_updated_at = models.DateTimeField(null=True, blank=True)
+    audience_demographics = models.JSONField(null=True, blank=True)
+    audience_updated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "ig_accounts"
@@ -90,7 +92,13 @@ class IgAccountDaily(models.Model):
     date = models.DateField()
     followers = models.BigIntegerField(null=True, blank=True)
     reach = models.BigIntegerField(null=True, blank=True)
-    views = models.BigIntegerField(null=True, blank=True)  # Instagram has no daily account views; stays empty for now
+    views = models.BigIntegerField(null=True, blank=True)
+    profile_views = models.IntegerField(null=True, blank=True)
+    link_taps = models.IntegerField(null=True, blank=True)
+    follows = models.IntegerField(null=True, blank=True)
+    unfollows = models.IntegerField(null=True, blank=True)
+    accounts_engaged = models.BigIntegerField(null=True, blank=True)
+    total_interactions = models.BigIntegerField(null=True, blank=True)
 
     class Meta:
         db_table = "ig_account_daily"
@@ -197,3 +205,30 @@ class IgDailyTask(models.Model):
         db_table = "ig_daily_tasks"
         ordering = ["date", "position"]
         constraints = [models.UniqueConstraint(fields=["date", "position"], name="ig_daily_task_unique")]
+
+
+class IgStory(models.Model):
+    """Instagram Story preserved beyond the 24h window, with caption-extracted product codes."""
+
+    account = models.ForeignKey(IgAccount, on_delete=models.CASCADE, related_name="stories")
+    ig_media_id = models.CharField(max_length=64, unique=True)
+    zernio_id = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    media_type = models.CharField(max_length=16, blank=True)  # image / video
+    caption = models.TextField(blank=True)
+    media_url = models.TextField(blank=True)
+    published_at = models.DateTimeField(db_index=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    views = models.BigIntegerField(null=True, blank=True)
+    reach = models.BigIntegerField(null=True, blank=True)
+    replies = models.IntegerField(null=True, blank=True)
+    shares = models.IntegerField(null=True, blank=True)
+    taps_forward = models.IntegerField(null=True, blank=True)
+    taps_back = models.IntegerField(null=True, blank=True)
+    exits = models.IntegerField(null=True, blank=True)
+    link_clicks = models.IntegerField(null=True, blank=True)
+    codes = models.JSONField(default=list, blank=True)  # matched 4-digit product codes
+    metrics_updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "ig_stories"
+        ordering = ["-published_at"]
