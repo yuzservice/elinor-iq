@@ -195,8 +195,8 @@ function IgFeedCard({
                       <div className="font-extrabold text-blue-400">{fa(prod.total_online_units)}</div>
                     </div>
                     <div>
-                      <div className="text-[9.5px] text-muted">کل شعب</div>
-                      <div className="font-extrabold text-ink">{fa(prod.total_branch_units ?? Math.max(0, prod.total_units - prod.total_online_units))}</div>
+                      <div className="text-[9.5px] text-muted">فروش کل</div>
+                      <div className="font-extrabold text-ink">{fa(prod.total_units)}</div>
                     </div>
                   </div>
                 </div>
