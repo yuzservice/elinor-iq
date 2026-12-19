@@ -185,18 +185,18 @@ function IgFeedCard({
                       </span>
                     ) : null}
                   </div>
-                  <div className="mt-1.5 grid grid-cols-3 gap-1 border-t border-line/60 pt-1.5 text-center text-[10px]">
-                    <div>
-                      <div className="text-[9.5px] text-muted">بعد از پست سایت</div>
-                      <div className="font-extrabold text-emerald-400">{fa(prod.since_post_online_units)}</div>
+                  <div className="mt-1.5 grid grid-cols-3 gap-1.5 border-t border-line/60 pt-2 text-center">
+                    <div className="rounded-lg bg-surface/80 py-1">
+                      <div className="text-[10px] text-muted">بعد از پست سایت</div>
+                      <div className="mt-0.5 text-[13px] font-black text-ink">{fa(prod.since_post_online_units)}</div>
                     </div>
-                    <div>
-                      <div className="text-[9.5px] text-muted">کل سایت</div>
-                      <div className="font-extrabold text-blue-400">{fa(prod.total_online_units)}</div>
+                    <div className="rounded-lg bg-surface/80 py-1">
+                      <div className="text-[10px] text-muted">کل سایت</div>
+                      <div className="mt-0.5 text-[13px] font-black text-ink">{fa(prod.total_online_units)}</div>
                     </div>
-                    <div>
-                      <div className="text-[9.5px] text-muted">فروش کل</div>
-                      <div className="font-extrabold text-ink">{fa(prod.total_units)}</div>
+                    <div className="rounded-lg bg-surface/80 py-1">
+                      <div className="text-[10px] text-muted">فروش کل</div>
+                      <div className="mt-0.5 text-[13px] font-black text-ink">{fa(prod.total_units)}</div>
                     </div>
                   </div>
                 </div>
