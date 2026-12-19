@@ -186,16 +186,16 @@ function IgFeedCard({
                     ) : null}
                   </div>
                   <div className="mt-1.5 grid grid-cols-3 gap-1.5 border-t border-line/60 pt-2 text-center">
-                    <div className="rounded-lg bg-surface/80 py-1">
-                      <div className="text-[10px] text-muted">بعد از پست سایت</div>
+                    <div className="flex flex-col justify-between rounded-lg bg-surface/80 px-1 py-1.5" title="فروش بعد از پست سایت">
+                      <div className="whitespace-nowrap text-[9.5px] leading-4 text-muted">سایت بعد پست</div>
                       <div className="mt-0.5 text-[13px] font-black text-ink">{fa(prod.since_post_online_units)}</div>
                     </div>
-                    <div className="rounded-lg bg-surface/80 py-1">
-                      <div className="text-[10px] text-muted">کل سایت</div>
+                    <div className="flex flex-col justify-between rounded-lg bg-surface/80 px-1 py-1.5" title="فروش کل سایت">
+                      <div className="whitespace-nowrap text-[9.5px] leading-4 text-muted">کل سایت</div>
                       <div className="mt-0.5 text-[13px] font-black text-ink">{fa(prod.total_online_units)}</div>
                     </div>
-                    <div className="rounded-lg bg-surface/80 py-1">
-                      <div className="text-[10px] text-muted">فروش کل</div>
+                    <div className="flex flex-col justify-between rounded-lg bg-surface/80 px-1 py-1.5" title="فروش کل (سایت و شعب)">
+                      <div className="whitespace-nowrap text-[9.5px] leading-4 text-muted">فروش کل</div>
                       <div className="mt-0.5 text-[13px] font-black text-ink">{fa(prod.total_units)}</div>
                     </div>
                   </div>
