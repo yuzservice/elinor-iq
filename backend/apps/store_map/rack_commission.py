@@ -270,8 +270,8 @@ def _validate_shifts_payload(branch, raw_date, shifts_data):
                     sp = Decimal(str(a.get("share_percent", 100)))
                 except Exception as exc:
                     raise Invalid("درصد سهم نامعتبر است.") from exc
-                if sp < 0 or sp > 100:
-                    raise Invalid("درصد سهم باید بین ۰ تا ۱۰۰ باشد.")
+                if sp < 0 or sp > 200:
+                    raise Invalid("درصد سهم باید بین ۰ تا ۲۰۰ باشد.")
                 seen_lids.add(lid)
                 allocs.append((lid, sp.quantize(Decimal("0.01"))))
             line_ids = [lid for lid, _ in allocs]
@@ -768,7 +768,7 @@ def rack_commission_report(params, today=None, override_shifts=None):
                     if w <= 0:
                         continue
                     sid = sh["staff_id"]
-                    staff_weights[sid] = max(staff_weights.get(sid, 0.0), w)
+                    staff_weights[sid] = min(200.0, staff_weights.get(sid, 0.0) + w)
                     for rid in sorted(hit_racks):
                         rack_obj = racks_by_id[rid]
                         matching_staff[sid].append(rack_obj.code)
@@ -794,7 +794,7 @@ def rack_commission_report(params, today=None, override_shifts=None):
                     if hit_lines:
                         w = max(sh["line_weights"][lid] for lid in hit_lines)
                         sid = sh["staff_id"]
-                        cat_staff_weights[sid] = max(cat_staff_weights.get(sid, 0.0), w)
+                        cat_staff_weights[sid] = min(200.0, cat_staff_weights.get(sid, 0.0) + w)
                         for lid in hit_lines:
                             if lid not in cat_staff_lines[sid]:
                                 cat_staff_lines[sid].append(lid)

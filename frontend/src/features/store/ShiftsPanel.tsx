@@ -118,7 +118,7 @@ export function ShiftsPanel() {
           use_staff_lines: false,
           line_allocations: d.allocations.map((a) => {
             const num = Number(toEnDigits((a.share_percent || "100").trim()));
-            if (Number.isNaN(num) || num < 0 || num > 100) {
+            if (Number.isNaN(num) || num < 0 || num > 200) {
               throw new Error("invalid_share");
             }
             return { line_id: a.line_id, share_percent: num };
@@ -298,8 +298,8 @@ export function ShiftsPanel() {
         use_staff_lines: false,
         line_allocations: d.allocations.map((a) => {
           const num = Number(toEnDigits((a.share_percent || "100").trim()));
-          if (Number.isNaN(num) || num < 0 || num > 100) {
-            throw new Error("درصد سهم هر دسته‌بندی رگال باید بین ۰ تا ۱۰۰ باشد.");
+          if (Number.isNaN(num) || num < 0 || num > 200) {
+            throw new Error("درصد سهم هر دسته‌بندی رگال باید بین ۰ تا ۲۰۰ باشد.");
           }
           return { line_id: a.line_id, share_percent: num };
         }),
@@ -531,7 +531,7 @@ export function ShiftsPanel() {
                                     </button>
                                     {pctOpen ? (
                                       <div className="absolute right-0 top-[calc(100%+4px)] z-20 flex items-center gap-1 rounded-lg border border-line bg-surface p-1 shadow-lg">
-                                        {["100", "50", "33", "25"].map((preset) => (
+                                        {["200", "100", "50", "33", "25"].map((preset) => (
                                           <button
                                             key={preset}
                                             type="button"
