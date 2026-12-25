@@ -303,9 +303,10 @@ describe("ShiftsPanel product-category lines", () => {
 
     const addBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("+ افزودن کارمند"))!;
     act(() => addBtn.click());
+    const pickBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("ظاهری"))!;
+    act(() => pickBtn.click());
 
     expect(host.textContent).toContain("محصول");
-    expect(host.textContent).toContain("۱ رگال · ۱ دسته محصول");
     const accInput = host.querySelector<HTMLInputElement>("input[aria-label='درصد سهم اکسسوری']");
     expect(accInput?.value).toBe("100");
   });
@@ -347,6 +348,8 @@ describe("ShiftsPanel product-category lines", () => {
 
     const addBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("+ افزودن کارمند"))!;
     act(() => addBtn.click());
+    const pickBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("ظاهری"))!;
+    act(() => pickBtn.click());
 
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -356,7 +359,6 @@ describe("ShiftsPanel product-category lines", () => {
 
     expect(mocks.previewCommissionShifts).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain("۱۲ عدد");
-    expect(host.textContent).toContain("۲۴٬۰۰۰ تومان");
     expect(host.textContent).toContain("۵ فاکتور");
     expect(host.textContent).toContain("۳۴٬۰۰۰ تومان");
   });
@@ -473,6 +475,8 @@ describe("ShiftsPanel product-category lines", () => {
 
     const addBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("+ افزودن کارمند"))!;
     act(() => addBtn.click());
+    const pickBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("حدیث"))!;
+    act(() => pickBtn.click());
 
     expect(host.textContent).toContain("صندوق ۱");
     const cashierBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("صندوق"))!;

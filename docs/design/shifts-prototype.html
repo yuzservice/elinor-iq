@@ -209,8 +209,9 @@
       </select>
       <button class="ghost" onclick="alert('عملکرد دیروز کپی شد')">کپی از دیروز</button>
     </div>
-    <div class="row">
-      <button class="ghost" onclick="addEmployee()">+ افزودن کارمند</button>
+    <div class="row" style="position:relative">
+      <button class="ghost" onclick="openMenu = openMenu?.type === 'addEmp' ? null : {type:'addEmp'}; render()">+ افزودن کارمند ▾</button>
+      <div id="emp-picker"></div>
       <button class="btn" onclick="alert('ذخیره شد!')">ذخیره عملکرد این روز</button>
     </div>
   </div>
@@ -226,7 +227,7 @@ const LINES = [
   { id: 4, name: "اکسسوری و شال", unitValue: 12000 },
   { id: 5, name: "صندوق", unitValue: 5000 }
 ];
-const STAFF = ["سارا احمدی", "مریم رضایی", "نازنین کریمی"];
+const STAFF = ["سارا احمدی", "مریم رضایی", "نازنین کریمی", "حدیث محمدی", "زهرا موسوی"];
 
 let state = [
   {
@@ -270,15 +271,56 @@ function toggleTheme() {
   el.dataset.theme = el.dataset.theme === "dark" ? "light" : "dark";
 }
 
-function addEmployee() {
-  const used = new Set(state.map(e => e.name));
-  const next = STAFF.find(s => !used.has(s)) || STAFF[0];
+function addEmployee(name) {
+  if (!name) return;
   state.push({
     id: ++seq,
-    name: next,
+    name,
     slots: [{ id: ++seq, from: "10:00", to: "22:30", items: [{ lineId: 1, pct: 100 }] }]
   });
+  openMenu = null;
   render();
+}
+
+function renderEmpPicker(query = "") {
+  const host = document.getElementById("emp-picker");
+  if (openMenu?.type !== "addEmp") {
+    host.innerHTML = "";
+    return;
+  }
+  const added = new Set(state.map(e => e.name));
+  const q = query.trim();
+  const list = STAFF.filter(s => !q || s.includes(q));
+  const available = list.filter(s => !added.has(s));
+  const existing = list.filter(s => added.has(s));
+
+  host.innerHTML = `
+    <div class="popover" style="left:0;right:auto;min-width:250px;padding:10px;gap:6px">
+      <div style="font-size:11.5px;font-weight:700;color:var(--muted)">کدام کارمند به لیست اضافه شود؟</div>
+      <input type="text" value="${q}" placeholder="جستجوی نام کارمند..."
+        style="height:30px;padding:0 9px;font-size:12px"
+        oninput="renderEmpPicker(this.value)">
+      ${available.length ? available.map(name => `
+        <button class="pop-item" onclick="addEmployee('${name}')">
+          <span style="display:flex;align-items:center;gap:8px">
+            <span class="avatar" style="width:24px;height:24px;font-size:11px;border-radius:7px">${name[0]}</span>
+            <span style="font-weight:600">${name}</span>
+          </span>
+          <span style="color:var(--accent);font-size:11px;font-weight:700">+ افزودن</span>
+        </button>
+      `).join("") : `<div style="font-size:11.5px;color:var(--faint);padding:4px 6px">همه کارمندان در لیست امروز هستند</div>`}
+      ${existing.length ? `
+        <div style="border-top:1px solid var(--border);margin-top:4px;padding-top:4px">
+          ${existing.map(name => `
+            <div class="pop-item" style="opacity:.5;cursor:default">
+              <span>${name}</span>
+              <span style="font-size:10.5px;color:var(--sage)">✓ در لیست</span>
+            </div>
+          `).join("")}
+        </div>
+      ` : ""}
+    </div>
+  `;
 }
 
 function removeEmployee(empId) {
@@ -332,6 +374,7 @@ function setPct(empId, slotId, lineId, pct) {
 }
 
 function render() {
+  renderEmpPicker();
   const root = document.getElementById("cards");
   root.innerHTML = state.map(emp => {
     const totals = emp.slots.reduce((acc, s) => {
@@ -357,7 +400,7 @@ function render() {
             ${pctOpen ? `
               <div class="popover" style="min-width: 190px;">
                 <div class="pct-pop">
-                  ${[100, 50, 33, 25].map(p => `
+                  ${[200, 100, 50, 33, 25].map(p => `
                     <button class="pct-btn ${it.pct === p ? "on" : ""}" onclick="setPct(${emp.id},${slot.id},${it.lineId},${p})">${fa(p)}٪</button>
                   `).join("")}
                 </div>
