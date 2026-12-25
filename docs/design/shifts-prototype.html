@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پروتوتایپ ثبت عملکرد روزانه — ELINOR IQ</title>
+<style>
+  @font-face {
+    font-family: "Vazirmatn";
+    src: url("../../frontend/src/assets/fonts/vazirmatn-arabic-wght-normal.woff2") format("woff2-variations");
+    font-weight: 100 900;
+    font-display: swap;
+  }
+
+  :root, html[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f4f6fa;
+    --surface: #ffffff;
+    --elevated: #f8fafc;
+    --border: rgba(15, 23, 42, 0.09);
+    --border-strong: rgba(15, 23, 42, 0.16);
+    --ink: #0f172a;
+    --muted: #475569;
+    --faint: #94a3b8;
+    --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, 0.1);
+    --sage: #059669;
+    --sage-soft: rgba(5, 150, 105, 0.1);
+    --rose: #e11d48;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #06080d;
+    --surface: #0c1017;
+    --elevated: #131924;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --ink: #f8fafc;
+    --muted: #94a3b8;
+    --faint: #64748b;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.14);
+    --sage: #10b981;
+    --sage-soft: rgba(16, 185, 129, 0.14);
+    --rose: #fb7185;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Vazirmatn", system-ui, -apple-system, sans-serif;
+    padding: 24px 16px 64px;
+    line-height: 1.6;
+  }
+
+  .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+
+  .proto-banner {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    background: var(--surface); border: 1px dashed var(--border-strong); border-radius: 14px;
+    padding: 10px 14px; font-size: 12px; color: var(--muted);
+  }
+  .proto-banner strong { color: var(--ink); }
+
+  .toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 14px 16px;
+  }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+  select, input[type="time"], input[type="text"] {
+    font: inherit; color: var(--ink); background: var(--elevated);
+    border: 1px solid var(--border); border-radius: 10px; outline: none;
+  }
+  select, input[type="time"] { height: 36px; padding: 0 10px; font-size: 12.5px; }
+  select:focus, input:focus { border-color: var(--accent); }
+
+  .btn {
+    height: 36px; border: 0; border-radius: 10px; background: var(--accent); color: #fff;
+    padding: 0 16px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  }
+  .ghost {
+    height: 34px; border: 1px solid var(--border); border-radius: 10px; background: transparent;
+    color: var(--muted); padding: 0 11px; font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .ghost:hover { background: var(--elevated); color: var(--ink); }
+
+  .emp-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+    padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .emp-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .emp-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .avatar {
+    width: 34px; height: 34px; border-radius: 11px; background: var(--accent-soft); color: var(--accent);
+    display: grid; place-items: center; font-weight: 800; font-size: 14px;
+  }
+  .emp-total {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--sage-soft); color: var(--sage);
+    padding: 5px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 800;
+  }
+
+  .slots { display: flex; flex-direction: column; gap: 8px; }
+
+  .slot-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 10px;
+    background: var(--elevated);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: 9px 12px;
+  }
+  @media (max-width: 720px) {
+    .slot-row { grid-template-columns: 1fr; }
+  }
+
+  .slot-time { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .slot-time input[type="time"] { height: 30px; padding: 0 7px; font-size: 12px; background: var(--surface); }
+
+  .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; position: relative; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--surface); border: 1px solid var(--border-strong);
+    border-radius: 10px; padding: 3px 8px; font-size: 12px; font-weight: 600;
+  }
+  .chip-pct {
+    display: inline-flex; align-items: center; gap: 2px;
+    background: var(--accent-soft); color: var(--accent);
+    border-radius: 7px; padding: 1px 6px; font-size: 11px; font-weight: 800; cursor: pointer;
+    border: 0; font-family: inherit;
+  }
+  .chip-x {
+    border: 0; background: transparent; color: var(--faint); cursor: pointer;
+    font-size: 13px; line-height: 1; padding: 0 2px;
+  }
+  .chip-x:hover { color: var(--rose); }
+
+  .add-chip-btn {
+    height: 28px; border: 1px dashed var(--border-strong); border-radius: 9px;
+    background: transparent; color: var(--muted); padding: 0 9px;
+    font: inherit; font-size: 11.5px; cursor: pointer;
+  }
+  .add-chip-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .popover {
+    position: absolute; top: calc(100% + 6px); right: 0; z-index: 30;
+    min-width: 240px; background: var(--surface); border: 1px solid var(--border-strong);
+    border-radius: 13px; padding: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.16);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .pop-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 8px; border-radius: 8px; border: 0; background: transparent;
+    color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; text-align: right;
+  }
+  .pop-item:hover { background: var(--elevated); }
+
+  .pct-pop {
+    display: flex; align-items: center; gap: 4px; padding: 4px;
+  }
+  .pct-btn {
+    border: 1px solid var(--border); background: var(--elevated); color: var(--ink);
+    border-radius: 7px; padding: 3px 8px; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer;
+  }
+  .pct-btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .slot-right { display: flex; align-items: center; gap: 10px; justify-self: end; }
+  .slot-preview { text-align: left; }
+  .slot-preview .amt { font-size: 12.5px; font-weight: 800; color: var(--ink); }
+  .slot-preview .units { font-size: 10.5px; color: var(--muted); }
+
+  .add-slot {
+    border: 1px dashed var(--border-strong); background: transparent; color: var(--muted);
+    border-radius: 11px; padding: 7px 12px; font: inherit; font-size: 12px; font-weight: 600;
+    cursor: pointer; text-align: center; transition: 0.15s;
+  }
+  .add-slot:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+  .icon-del {
+    border: 0; background: transparent; color: var(--faint); cursor: pointer; font-size: 14px; padding: 4px;
+  }
+  .icon-del:hover { color: var(--rose); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="proto-banner">
+    <span><strong>پروتوتایپ تعاملی ثبت عملکرد روزانه</strong> · یک کارت برای هر کارمند، بازه‌های ساعتی فشرده داخل کارت، بدون شلوغی دسته‌های اضافی</span>
+    <button class="ghost" onclick="toggleTheme()">تغییر تم روشن / تیره</button>
+  </div>
+
+  <div class="toolbar">
+    <div class="row">
+      <select aria-label="شعبه">
+        <option>شعبه ساری</option>
+        <option>شعبه گرگان</option>
+      </select>
+      <select aria-label="تاریخ">
+        <option>۱۴۰۵/۱۰/۰۵ (امروز)</option>
+        <option>۱۴۰۵/۱۰/۰۴ (دیروز)</option>
+      </select>
+      <button class="ghost" onclick="alert('عملکرد دیروز کپی شد')">کپی از دیروز</button>
+    </div>
+    <div class="row">
+      <button class="ghost" onclick="addEmployee()">+ افزودن کارمند</button>
+      <button class="btn" onclick="alert('ذخیره شد!')">ذخیره عملکرد این روز</button>
+    </div>
+  </div>
+
+  <div id="cards"></div>
+</div>
+
+<script>
+const LINES = [
+  { id: 1, name: "رگال سمت راست سالن", unitValue: 18000 },
+  { id: 2, name: "رگال سمت چپ سالن", unitValue: 16000 },
+  { id: 3, name: "رگال وسط (هودی و بافت)", unitValue: 20000 },
+  { id: 4, name: "اکسسوری و شال", unitValue: 12000 },
+  { id: 5, name: "صندوق", unitValue: 5000 }
+];
+const STAFF = ["سارا احمدی", "مریم رضایی", "نازنین کریمی"];
+
+let state = [
+  {
+    id: 1,
+    name: "سارا احمدی",
+    slots: [
+      { id: 101, from: "10:00", to: "16:00", items: [{ lineId: 1, pct: 100 }] },
+      { id: 102, from: "16:00", to: "18:00", items: [{ lineId: 1, pct: 50 }] }
+    ]
+  },
+  {
+    id: 2,
+    name: "مریم رضایی",
+    slots: [
+      { id: 201, from: "10:00", to: "22:30", items: [{ lineId: 2, pct: 100 }, { lineId: 5, pct: 100 }] }
+    ]
+  }
+];
+
+let openMenu = null; // { type: 'add'|'pct', slotId, lineId? }
+let seq = 500;
+
+const fa = (n) => new Intl.NumberFormat("fa-IR").format(Math.round(n));
+
+function slotStats(slot) {
+  const [fh, fm] = slot.from.split(":").map(Number);
+  const [th, tm] = slot.to.split(":").map(Number);
+  const hours = Math.max(0, (th * 60 + tm - (fh * 60 + fm)) / 60);
+  let units = 0, comm = 0;
+  slot.items.forEach(it => {
+    const line = LINES.find(l => l.id === it.lineId);
+    const u = hours * 1.8 * (it.pct / 100);
+    units += u;
+    comm += u * (line ? line.unitValue : 15000);
+  });
+  return { units: Math.round(units * 10) / 10, comm: Math.round(comm) };
+}
+
+function toggleTheme() {
+  const el = document.documentElement;
+  el.dataset.theme = el.dataset.theme === "dark" ? "light" : "dark";
+}
+
+function addEmployee() {
+  const used = new Set(state.map(e => e.name));
+  const next = STAFF.find(s => !used.has(s)) || STAFF[0];
+  state.push({
+    id: ++seq,
+    name: next,
+    slots: [{ id: ++seq, from: "10:00", to: "22:30", items: [{ lineId: 1, pct: 100 }] }]
+  });
+  render();
+}
+
+function removeEmployee(empId) {
+  state = state.filter(e => e.id !== empId);
+  render();
+}
+
+function addSlot(empId) {
+  const emp = state.find(e => e.id === empId);
+  const last = emp.slots[emp.slots.length - 1];
+  const from = last ? last.to : "10:00";
+  const to = from < "22:30" ? "22:30" : "23:59";
+  emp.slots.push({
+    id: ++seq,
+    from,
+    to,
+    items: last ? last.items.map(i => ({ ...i })) : [{ lineId: 1, pct: 100 }]
+  });
+  render();
+}
+
+function removeSlot(empId, slotId) {
+  const emp = state.find(e => e.id === empId);
+  emp.slots = emp.slots.filter(s => s.id !== slotId);
+  if (!emp.slots.length) removeEmployee(empId);
+  else render();
+}
+
+function addLine(empId, slotId, lineId) {
+  const emp = state.find(e => e.id === empId);
+  const slot = emp.slots.find(s => s.id === slotId);
+  if (!slot.items.some(i => i.lineId === lineId)) slot.items.push({ lineId, pct: 100 });
+  openMenu = null;
+  render();
+}
+
+function removeLine(empId, slotId, lineId) {
+  const emp = state.find(e => e.id === empId);
+  const slot = emp.slots.find(s => s.id === slotId);
+  slot.items = slot.items.filter(i => i.lineId !== lineId);
+  render();
+}
+
+function setPct(empId, slotId, lineId, pct) {
+  const emp = state.find(e => e.id === empId);
+  const slot = emp.slots.find(s => s.id === slotId);
+  const item = slot.items.find(i => i.lineId === lineId);
+  if (item) item.pct = Math.max(0, Math.min(100, Number(pct) || 0));
+  openMenu = null;
+  render();
+}
+
+function render() {
+  const root = document.getElementById("cards");
+  root.innerHTML = state.map(emp => {
+    const totals = emp.slots.reduce((acc, s) => {
+      const st = slotStats(s);
+      return { units: acc.units + st.units, comm: acc.comm + st.comm };
+    }, { units: 0, comm: 0 });
+
+    const slotsHtml = emp.slots.map(slot => {
+      const st = slotStats(slot);
+      const activeIds = new Set(slot.items.map(i => i.lineId));
+      const available = LINES.filter(l => !activeIds.has(l.id));
+
+      const chipsHtml = slot.items.map(it => {
+        const line = LINES.find(l => l.id === it.lineId);
+        const pctOpen = openMenu?.type === "pct" && openMenu.slotId === slot.id && openMenu.lineId === it.lineId;
+        return `
+          <span class="chip">
+            <span>${line.name}</span>
+            <button class="chip-pct" onclick="openMenu = ${pctOpen ? "null" : `{type:'pct',slotId:${slot.id},lineId:${it.lineId}}`}; render()">
+              ${fa(it.pct)}٪ ▾
+            </button>
+            <button class="chip-x" title="حذف" onclick="removeLine(${emp.id}, ${slot.id}, ${it.lineId})">×</button>
+            ${pctOpen ? `
+              <div class="popover" style="min-width: 190px;">
+                <div class="pct-pop">
+                  ${[100, 50, 33, 25].map(p => `
+                    <button class="pct-btn ${it.pct === p ? "on" : ""}" onclick="setPct(${emp.id},${slot.id},${it.lineId},${p})">${fa(p)}٪</button>
+                  `).join("")}
+                </div>
+                <input type="text" dir="ltr" value="${it.pct}" placeholder="درصد دلخواه"
+                  style="height:30px;padding:0 8px;font-size:12px;text-align:center;"
+                  onkeydown="if(event.key==='Enter') setPct(${emp.id},${slot.id},${it.lineId},this.value)">
+              </div>
+            ` : ""}
+          </span>
+        `;
+      }).join("");
+
+      const addOpen = openMenu?.type === "add" && openMenu.slotId === slot.id;
+
+      return `
+        <div class="slot-row">
+          <div class="slot-time">
+            <input type="time" value="${slot.from}" onchange="state.find(e=>e.id===${emp.id}).slots.find(s=>s.id===${slot.id}).from=this.value; render()">
+            <span>تا</span>
+            <input type="time" value="${slot.to}" onchange="state.find(e=>e.id===${emp.id}).slots.find(s=>s.id===${slot.id}).to=this.value; render()">
+          </div>
+
+          <div class="chips">
+            ${chipsHtml}
+            ${available.length ? `
+              <button class="add-chip-btn" onclick="openMenu = ${addOpen ? "null" : `{type:'add',slotId:${slot.id}}`}; render()">+ رگال / صندوق</button>
+              ${addOpen ? `
+                <div class="popover">
+                  ${available.map(l => `
+                    <button class="pop-item" onclick="addLine(${emp.id}, ${slot.id}, ${l.id})">
+                      <span>${l.name}</span>
+                      <span style="color:var(--accent);font-size:11px;">+ افزودن</span>
+                    </button>
+                  `).join("")}
+                </div>
+              ` : ""}
+            ` : ""}
+          </div>
+
+          <div class="slot-right">
+            <div class="slot-preview">
+              <div class="amt">${fa(st.comm)} ت</div>
+              <div class="units">${fa(st.units)} عدد</div>
+            </div>
+            <button class="icon-del" title="حذف این بازه" onclick="removeSlot(${emp.id}, ${slot.id})">✕</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    return `
+      <section class="emp-card">
+        <div class="emp-head">
+          <div class="emp-left">
+            <div class="avatar">${emp.name[0]}</div>
+            <select onchange="state.find(e=>e.id===${emp.id}).name=this.value; render()">
+              ${STAFF.map(s => `<option ${s === emp.name ? "selected" : ""}>${s}</option>`).join("")}
+            </select>
+            <span style="font-size:11.5px;color:var(--muted)">${fa(emp.slots.length)} بازه ساعتی</span>
+          </div>
+          <div class="row">
+            <div class="emp-total">
+              <span>کل روز: ${fa(totals.comm)} تومان</span>
+              <span style="opacity:.75;font-weight:600">(${fa(totals.units)} عدد)</span>
+            </div>
+            <button class="icon-del" title="حذف کارمند" onclick="removeEmployee(${emp.id})">حذف</button>
+          </div>
+        </div>
+
+        <div class="slots">
+          ${slotsHtml}
+          <button class="add-slot" onclick="addSlot(${emp.id})">+ افزودن بازه ساعتی بعدی برای ${emp.name}</button>
+        </div>
+      </section>
+    `;
+  }).join("");
+}
+
+render();
+</script>
+</body>
+</html>

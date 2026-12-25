@@ -258,6 +258,9 @@ export type RackCommissionStaffRow = {
   revenue_share: number;
   commission: number;
   cashier_commission?: number;
+  cashier_invoices?: number;
+  cashier_rate?: number;
+  by_cashier?: { id: number; name: string; invoices: number }[];
   total_commission?: number;
   grade?: string;
   monthly_target_commission?: number;
@@ -293,6 +296,9 @@ export type RackCommissionResponse = {
   summary: {
     total_revenue: number;
     total_commission: number;
+    cashier_commission?: number;
+    grand_total_commission?: number;
+    total_invoices?: number;
     total_units: number;
     racked_revenue: number;
     category_revenue?: number;

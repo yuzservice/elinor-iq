@@ -901,6 +901,7 @@ def rack_commission_report(params, today=None, override_shifts=None):
                 rb["units"] += per_rack_qty
 
     cashier_by_staff = {}
+    cashier_summary_invoices = 0
     if override_shifts is None:
         from .cashier_commission import cashier_commission_report
 
@@ -915,19 +916,26 @@ def rack_commission_report(params, today=None, override_shifts=None):
             cashier_params["staff_id"] = str(filter_staff_id)
         cashier_rep = cashier_commission_report(cashier_params, today=today)
         if cashier_rep:
+            cashier_summary_invoices = int((cashier_rep.get("summary") or {}).get("invoices") or 0)
             for cr in cashier_rep.get("staff_rows", []):
-                cashier_by_staff[cr["staff_id"]] = int(cr.get("commission") or 0)
-                if cr["staff_id"] not in staff_acc and (cr.get("commission") or 0) > 0:
+                cashier_by_staff[cr["staff_id"]] = cr
+                if cr["staff_id"] not in staff_acc and ((cr.get("commission") or 0) > 0 or (cr.get("invoices") or 0) > 0):
                     _staff_bucket(cr["staff_id"])
 
     staff_rows = []
+    total_cashier_commission = 0
     for bucket in staff_acc.values():
         sid = bucket["staff_id"]
         st_obj = staff_objs.get(sid)
         grade = st_obj.grade if st_obj else ""
         target = int(st_obj.monthly_target_commission or 0) if st_obj else 0
         rack_comm = round(bucket["commission"])
-        cashier_comm = cashier_by_staff.get(sid, 0)
+        cr = cashier_by_staff.get(sid) or {}
+        cashier_comm = int(cr.get("commission") or 0)
+        cashier_invoices = int(cr.get("invoices") or 0)
+        cashier_rate = float(cr.get("cashier_rate") or 0)
+        by_cashier = cr.get("by_cashier") or []
+        total_cashier_commission += cashier_comm
         total_comm = rack_comm + cashier_comm
         progress_pct = round((total_comm / target) * 100, 1) if target > 0 else None
 
@@ -960,6 +968,9 @@ def rack_commission_report(params, today=None, override_shifts=None):
             "revenue_share": round(bucket["revenue_share"]),
             "commission": rack_comm,
             "cashier_commission": cashier_comm,
+            "cashier_invoices": cashier_invoices,
+            "cashier_rate": cashier_rate,
+            "by_cashier": by_cashier,
             "total_commission": total_comm,
             "grade": grade,
             "monthly_target_commission": target,
@@ -970,6 +981,11 @@ def rack_commission_report(params, today=None, override_shifts=None):
         })
     staff_rows.sort(key=lambda x: (-x["total_commission"], -x["commission"], -x["revenue_share"], x["staff_id"]))
 
+    summary_out = {k: round(v) if k != "total_units" else v for k, v in summary.items()}
+    summary_out["cashier_commission"] = total_cashier_commission
+    summary_out["grand_total_commission"] = summary_out["total_commission"] + total_cashier_commission
+    summary_out["total_invoices"] = cashier_summary_invoices
+
     return {
         "branch": branch_key,
         "branches": [{"key": line, "label": sales_line_label(line)} for line in store_lines()],
@@ -979,7 +995,7 @@ def rack_commission_report(params, today=None, override_shifts=None):
             "hour_from": label_from,
             "hour_to": label_to,
         },
-        "summary": {k: round(v) if k != "total_units" else v for k, v in summary.items()},
+        "summary": summary_out,
         "staff_rows": staff_rows,
         "unracked_items": unracked_items,
     }

@@ -198,7 +198,9 @@ describe("RatesMatrixCard & RackCommissionView per-unit multiplier", () => {
       );
     });
 
-    expect(host.textContent).toContain("فروش از دسته‌بندی محصول");
+    expect(host.textContent).toContain("دسته محصول:");
+    expect(host.textContent).toContain("دسته رگال");
+    expect(host.textContent).toContain("خروجی اکسل");
     expect(host.textContent).not.toContain("بدون مسئول / نیازمند بررسی");
     expect(host.textContent).not.toContain("اقلام بدون رگال / نیازمند بررسی");
 

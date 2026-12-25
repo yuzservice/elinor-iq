@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { useSearchParams } from "react-router-dom";
 import { JalaliRangeField } from "../components/JalaliDatePicker";
 import { LINES } from "../features/products/display";
-import { CashierCommissionCard } from "../features/store/CashierCommissionCard";
 import { CommissionManagePanel } from "../features/store/CommissionManagePanel";
 import { RackCommissionView } from "../features/store/RackCommissionView";
 import { ShiftsPanel } from "../features/store/ShiftsPanel";
@@ -431,15 +430,6 @@ export function StoreCommissionPage() {
             data={rackData}
             loading={rackLoading}
             error={rackError}
-          />
-
-          <CashierCommissionCard
-            branch={branch === "ALL" ? defaultBranch : branch}
-            from={from}
-            to={to}
-            hourFrom={hourFrom}
-            hourTo={hourTo}
-            staffId={activeStaff ? String(activeStaff.id) : staffIdRaw || undefined}
           />
         </>
       )}
