@@ -1055,9 +1055,36 @@ def preview_shifts(branch, raw_date, shifts_data):
     for entry in by_staff.values():
         entry["total_commission"] = entry["rack_commission"] + entry["cashier_commission"]
 
+    staff_shift_counts = {}
+    for row in cleaned:
+        staff_shift_counts[row["staff_id"]] = staff_shift_counts.get(row["staff_id"], 0) + 1
+
+    by_shift = []
+    for row in cleaned:
+        sid = row["staff_id"]
+        if staff_shift_counts.get(sid, 0) <= 1:
+            by_shift.append(dict(by_staff[str(sid)]))
+            continue
+        s_rack = rack_commission_report(params, override_shifts=[row])
+        s_cash = cashier_commission_report({"branch": branch, "from": date_iso, "to": date_iso}, override_shifts=[row])
+        sr = next((r for r in (s_rack or {}).get("staff_rows", []) if r["staff_id"] == sid), None)
+        sc = next((c for c in (s_cash or {}).get("staff_rows", []) if c["staff_id"] == sid), None)
+        rack_comm = sr["commission"] if sr else 0
+        cash_comm = sc.get("commission", 0) if sc else 0
+        by_shift.append({
+            "staff_id": sid,
+            "units": sr["units"] if sr else 0.0,
+            "revenue_share": sr["revenue_share"] if sr else 0,
+            "rack_commission": rack_comm,
+            "invoices": sc["invoices"] if sc else 0,
+            "cashier_commission": cash_comm,
+            "total_commission": rack_comm + cash_comm,
+        })
+
     return {
         "branch": branch,
         "date": date_iso,
         "has_sales": has_sales,
         "by_staff": by_staff,
+        "by_shift": by_shift,
     }

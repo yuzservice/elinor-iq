@@ -182,6 +182,28 @@ export function ShiftsPanel() {
     ]);
   };
 
+  const addNextSlot = (sh: DraftShift) => {
+    const staffObj = catalog.staff.find((s) => s.id === sh.staff_id);
+    const preferredEnd = staffObj?.default_hour_to || "22:30";
+    const nextEnd = preferredEnd > sh.hour_to ? preferredEnd : sh.hour_to < "23:00" ? "23:00" : "23:59";
+    const nextDraft: DraftShift = {
+      key: nextKey(),
+      staff_id: sh.staff_id,
+      hour_from: sh.hour_to,
+      hour_to: nextEnd,
+      is_warehouse: sh.is_warehouse,
+      is_cashier: sh.is_cashier,
+      allocations: sh.allocations.map((a) => ({ ...a })),
+      rack_ids: [...sh.rack_ids],
+      showExtraRacks: sh.showExtraRacks,
+    };
+    setDrafts((cur) => {
+      const idx = cur.findIndex((x) => x.key === sh.key);
+      if (idx === -1) return [...cur, nextDraft];
+      return [...cur.slice(0, idx + 1), nextDraft, ...cur.slice(idx + 1)];
+    });
+  };
+
   const copyYesterday = async () => {
     setMessage(null);
     try {
@@ -334,7 +356,8 @@ export function ShiftsPanel() {
           </div>
         ) : (
           <div className="mt-4 flex flex-col gap-3">
-            {drafts.map((sh) => {
+            {drafts.map((sh, shIdx) => {
+              const staffShiftCount = drafts.filter((d) => d.staff_id === sh.staff_id).length;
               const staffObj = catalog.staff.find((s) => s.id === sh.staff_id);
               const hasCashierOption = Boolean(staffObj?.cashier_ids?.length) || sh.is_cashier;
               const cashierNames = staffObj?.cashiers?.map((c) => c.name).filter(Boolean) ?? [];
@@ -386,6 +409,14 @@ export function ShiftsPanel() {
 
                     <span className="flex-1" />
 
+                    <button
+                      type="button"
+                      disabled={sh.hour_to >= "23:59"}
+                      onClick={() => addNextSlot(sh)}
+                      className={GHOST}
+                    >
+                      + بازه بعدی
+                    </button>
                     <button
                       type="button"
                       onClick={() => updateDraft(sh.key, { showExtraRacks: !sh.showExtraRacks })}
@@ -459,18 +490,34 @@ export function ShiftsPanel() {
                                 ) : null}
                               </button>
                               {active && alloc ? (
-                                <label className="flex items-center gap-1 text-[11px] text-muted">
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    dir="ltr"
-                                    aria-label={`درصد سهم ${l.name}`}
-                                    value={alloc.share_percent}
-                                    onChange={(e) => setCategoryShare(sh.key, l.id, e.target.value)}
-                                    className="min-h-[26px] w-14 rounded-md border border-line bg-surface px-1.5 text-center text-[11.5px] font-semibold text-ink outline-none focus:border-accent"
-                                  />
-                                  <span>٪</span>
-                                </label>
+                                <div className="flex items-center gap-1">
+                                  <label className="flex items-center gap-1 text-[11px] text-muted">
+                                    <input
+                                      type="text"
+                                      inputMode="decimal"
+                                      dir="ltr"
+                                      aria-label={`درصد سهم ${l.name}`}
+                                      value={alloc.share_percent}
+                                      onChange={(e) => setCategoryShare(sh.key, l.id, e.target.value)}
+                                      className="min-h-[26px] w-12 rounded-md border border-line bg-surface px-1 text-center text-[11.5px] font-semibold text-ink outline-none focus:border-accent"
+                                    />
+                                    <span>٪</span>
+                                  </label>
+                                  {["100", "50", "33"].map((preset) => (
+                                    <button
+                                      key={preset}
+                                      type="button"
+                                      onClick={() => setCategoryShare(sh.key, l.id, preset)}
+                                      className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                        alloc.share_percent === preset
+                                          ? "border-accent bg-accent text-on-accent"
+                                          : "border-line bg-surface text-muted hover:text-ink"
+                                      }`}
+                                    >
+                                      {toFaDigits(preset)}
+                                    </button>
+                                  ))}
+                                </div>
                               ) : null}
                             </div>
                           );
@@ -513,14 +560,15 @@ export function ShiftsPanel() {
                         <span className="text-muted">هنوز فروشی برای این روز ثبت نشده است.</span>
                       ) : preview ? (
                         (() => {
-                          const p = preview.by_staff[String(sh.staff_id)];
+                          const p = preview.by_shift?.[shIdx] ?? preview.by_staff[String(sh.staff_id)];
+                          const staffTotal = preview.by_staff[String(sh.staff_id)];
                           if (!p) return null;
                           const hasCashier = p.invoices > 0 || p.cashier_commission > 0;
                           return (
                             <>
                               <div className="flex flex-wrap items-center gap-3 text-muted">
                                 <span>
-                                  پیش‌نمایش عملکرد:
+                                  {staffShiftCount > 1 ? "پیش‌نمایش این بازه:" : "پیش‌نمایش عملکرد:"}
                                   <strong className="ms-1 text-ink">{formatNumber(p.units)} عدد</strong>
                                   {" · "}
                                   <span className="text-ink">{formatToman(p.rack_commission)}</span>
@@ -534,8 +582,15 @@ export function ShiftsPanel() {
                                   </span>
                                 ) : null}
                               </div>
-                              <div className="font-bold text-accent">
-                                جمع: {formatToman(p.total_commission)}
+                              <div className="flex flex-wrap items-center gap-3">
+                                <span className="font-bold text-accent">
+                                  {staffShiftCount > 1 ? "جمع این بازه:" : "جمع:"} {formatToman(p.total_commission)}
+                                </span>
+                                {staffShiftCount > 1 && staffTotal ? (
+                                  <span className="rounded-md border border-line bg-elevated px-2 py-0.5 text-[11px] font-bold text-ink">
+                                    کل روز {staffObj?.name || ""}: {formatToman(staffTotal.total_commission)}
+                                  </span>
+                                ) : null}
                               </div>
                             </>
                           );

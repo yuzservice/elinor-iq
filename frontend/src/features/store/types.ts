@@ -218,6 +218,7 @@ export type ShiftsPreviewResponse = {
   date: string;
   has_sales: boolean;
   by_staff: Record<string, ShiftPreviewStaffRow>;
+  by_shift?: ShiftPreviewStaffRow[];
 };
 
 export type RackLinesResponse = {
