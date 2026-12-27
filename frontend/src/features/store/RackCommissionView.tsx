@@ -77,6 +77,7 @@ export function RackCommissionView({
   error: string;
 }) {
   const [expandedStaff, setExpandedStaff] = useState<number | null>(null);
+  const [onlyCashiers, setOnlyCashiers] = useState(false);
 
   if (loading && !data) {
     return <div className={`${CARD} text-center text-sm text-muted`}>در حال محاسبه پورسانت...</div>;
@@ -87,6 +88,12 @@ export function RackCommissionView({
   if (!data) return null;
 
   const { summary, staff_rows } = data;
+  const cashierStaffCount = staff_rows.filter(
+    (r) => (r.cashier_invoices ?? 0) > 0 || (r.cashier_commission ?? 0) > 0
+  ).length;
+  const visibleRows = onlyCashiers
+    ? staff_rows.filter((r) => (r.cashier_invoices ?? 0) > 0 || (r.cashier_commission ?? 0) > 0)
+    : staff_rows;
   const rackTotalComm = summary.total_commission;
   const cashierTotalComm =
     summary.cashier_commission ?? staff_rows.reduce((sum, r) => sum + (r.cashier_commission ?? 0), 0);
@@ -206,14 +213,38 @@ export function RackCommissionView({
               شامل فروشندگان رگال و صندوقداران · روی هر ردیف کلیک کنید تا تفکیک باز شود
             </span>
           </div>
-          <button
-            type="button"
-            disabled={!staff_rows.length}
-            onClick={() => exportCommissionCsv(data)}
-            className={GHOST}
-          >
-            خروجی اکسل
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {cashierStaffCount > 0 ? (
+              <div className="inline-flex rounded-[9px] border border-line bg-elevated p-0.5 text-[11.5px]">
+                <button
+                  type="button"
+                  onClick={() => setOnlyCashiers(false)}
+                  className={`cursor-pointer rounded-[7px] px-2.5 py-1 font-semibold transition ${
+                    !onlyCashiers ? "bg-surface text-ink shadow-xs" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  همه ({toFaDigits(staff_rows.length)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOnlyCashiers(true)}
+                  className={`cursor-pointer rounded-[7px] px-2.5 py-1 font-semibold transition ${
+                    onlyCashiers ? "bg-accent text-white shadow-xs" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  گزارش صندوق ({toFaDigits(cashierStaffCount)})
+                </button>
+              </div>
+            ) : null}
+            <button
+              type="button"
+              disabled={!staff_rows.length}
+              onClick={() => exportCommissionCsv(data)}
+              className={GHOST}
+            >
+              خروجی اکسل
+            </button>
+          </div>
         </div>
 
         {!staff_rows.length ? (
@@ -234,12 +265,13 @@ export function RackCommissionView({
                 </tr>
               </thead>
               <tbody>
-                {staff_rows.map((row) => {
+                {visibleRows.map((row) => {
                   const isOpen = expandedStaff === row.staff_id;
                   const totalComm = row.total_commission ?? row.commission + (row.cashier_commission ?? 0);
                   const cashierComm = row.cashier_commission ?? 0;
                   const cashierInvoices = row.cashier_invoices ?? 0;
-                  const isCashierOnly = row.units === 0 && (cashierInvoices > 0 || cashierComm > 0);
+                  const hasCashier = cashierInvoices > 0 || cashierComm > 0;
+                  const isCashierOnly = row.units === 0 && hasCashier;
                   const target = row.monthly_target_commission ?? 0;
                   const pct =
                     row.target_progress_percent ?? (target > 0 ? Math.round((totalComm / target) * 1000) / 10 : null);
@@ -269,32 +301,52 @@ export function RackCommissionView({
                               <span className="rounded bg-amber-500/15 px-1.5 py-px text-[10.5px] font-bold text-amber-500">
                                 صندوقدار
                               </span>
+                            ) : hasCashier ? (
+                              <span className="rounded border border-accent/25 bg-accent/10 px-1.5 py-px text-[10.5px] font-bold text-accent">
+                                صندوق
+                              </span>
                             ) : null}
                           </div>
                         </td>
                         <td className="px-3 py-2.5 text-ink">
                           {row.units > 0 && cashierInvoices > 0 ? (
-                            <div>
-                              <div className="font-semibold">{formatNumber(row.units)} عدد</div>
-                              <div className="text-[11px] font-semibold text-accent">
-                                {formatNumber(cashierInvoices)} فاکتور صندوق
+                            <div className="flex flex-col gap-1">
+                              <div className="flex items-center gap-1.5 text-[12px] font-bold tabular-nums">
+                                <span className="rounded bg-elevated px-1.5 py-px text-[10px] font-semibold text-muted">
+                                  رگال
+                                </span>
+                                <span>{formatNumber(row.units)} عدد</span>
+                              </div>
+                              <div className="inline-flex w-fit items-center gap-1.5 rounded-md border border-accent/25 bg-accent/10 px-1.5 py-0.5 text-[11.5px] font-bold text-accent tabular-nums">
+                                <span className="text-[10px] font-semibold opacity-80">صندوق</span>
+                                <span>{formatNumber(cashierInvoices)} فاکتور</span>
                               </div>
                             </div>
                           ) : cashierInvoices > 0 ? (
-                            <span className="font-semibold text-accent">{formatNumber(cashierInvoices)} فاکتور صندوق</span>
+                            <div className="inline-flex w-fit items-center gap-1.5 rounded-md border border-accent/25 bg-accent/10 px-2 py-0.5 text-[12px] font-bold text-accent tabular-nums">
+                              <span className="text-[10px] font-semibold opacity-80">صندوق</span>
+                              <span>{formatNumber(cashierInvoices)} فاکتور</span>
+                            </div>
                           ) : (
-                            <span className="font-semibold">{formatNumber(row.units)} عدد</span>
+                            <span className="font-semibold tabular-nums">{formatNumber(row.units)} عدد</span>
                           )}
                         </td>
                         <td className="px-3 py-2.5 font-semibold text-ink">
                           {row.revenue_share > 0 ? formatToman(row.revenue_share) : "—"}
                         </td>
                         <td className="px-3 py-2.5">
-                          <div className="font-extrabold text-sage">{formatToman(totalComm)}</div>
+                          <div className="font-extrabold text-sage tabular-nums">{formatToman(totalComm)}</div>
                           {row.commission > 0 && cashierComm > 0 ? (
-                            <div className="text-[10.5px] text-muted">
-                              رگال {formatNumber(row.commission)} + صندوق {formatNumber(cashierComm)}
+                            <div className="mt-1 flex flex-wrap items-center gap-1 text-[10.5px] tabular-nums">
+                              <span className="rounded bg-elevated px-1.5 py-px text-muted">
+                                رگال: {formatNumber(row.commission)}
+                              </span>
+                              <span className="rounded bg-accent/10 px-1.5 py-px font-semibold text-accent">
+                                صندوق: {formatNumber(cashierComm)}
+                              </span>
                             </div>
+                          ) : row.commission === 0 && cashierComm > 0 ? (
+                            <div className="mt-0.5 text-[10.5px] font-semibold text-accent">پورسانت صندوق</div>
                           ) : null}
                         </td>
                         <td className="min-w-[180px] px-3 py-2.5">
