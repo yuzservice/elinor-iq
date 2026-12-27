@@ -303,8 +303,6 @@ describe("ShiftsPanel product-category lines", () => {
 
     const addBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("+ افزودن کارمند"))!;
     act(() => addBtn.click());
-    const pickBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("ظاهری"))!;
-    act(() => pickBtn.click());
 
     expect(host.textContent).toContain("محصول");
     const accInput = host.querySelector<HTMLInputElement>("input[aria-label='درصد سهم اکسسوری']");
@@ -348,8 +346,6 @@ describe("ShiftsPanel product-category lines", () => {
 
     const addBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("+ افزودن کارمند"))!;
     act(() => addBtn.click());
-    const pickBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("ظاهری"))!;
-    act(() => pickBtn.click());
 
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -475,8 +471,6 @@ describe("ShiftsPanel product-category lines", () => {
 
     const addBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("+ افزودن کارمند"))!;
     act(() => addBtn.click());
-    const pickBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("حدیث"))!;
-    act(() => pickBtn.click());
 
     expect(host.textContent).toContain("صندوق ۱");
     const cashierBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("صندوق"))!;

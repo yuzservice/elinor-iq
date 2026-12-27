@@ -49,8 +49,6 @@ export function ShiftsPanel() {
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
   const [preview, setPreview] = useState<ShiftsPreviewResponse | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [empPickerOpen, setEmpPickerOpen] = useState(false);
-  const [empQuery, setEmpQuery] = useState("");
   const [openAddFor, setOpenAddFor] = useState<string | null>(null);
   const [openPctFor, setOpenPctFor] = useState<string | null>(null);
 
@@ -79,7 +77,6 @@ export function ShiftsPanel() {
   const load = useCallback(async (b: string, d: string) => {
     setLoading(true);
     setMessage(null);
-    setEmpPickerOpen(false);
     setOpenAddFor(null);
     setOpenPctFor(null);
     try {
@@ -157,23 +154,24 @@ export function ShiftsPanel() {
     };
   }, [branch, date, drafts, loading]);
 
-  const addStaffMember = (staffObj: ShiftsResponse["staff"][number]) => {
-    setDrafts((cur) => [
-      ...cur,
-      {
-        key: nextKey(),
-        staff_id: staffObj.id,
-        hour_from: staffObj.default_hour_from || "09:30",
-        hour_to: staffObj.default_hour_to || "22:30",
-        is_warehouse: false,
-        is_cashier: Boolean(staffObj.cashier_ids?.length),
-        allocations: staffObj.line_ids.map((id) => ({ line_id: id, share_percent: "100" })),
-        rack_ids: [],
-        showExtraRacks: false,
-      },
-    ]);
-    setEmpPickerOpen(false);
-    setEmpQuery("");
+  const addAllStaff = () => {
+    setDrafts((cur) => {
+      const existingIds = new Set(cur.map((d) => d.staff_id));
+      const toAdd = catalog.staff
+        .filter((s) => !existingIds.has(s.id))
+        .map((staffObj) => ({
+          key: nextKey(),
+          staff_id: staffObj.id,
+          hour_from: staffObj.default_hour_from || "09:30",
+          hour_to: staffObj.default_hour_to || "22:30",
+          is_warehouse: false,
+          is_cashier: Boolean(staffObj.cashier_ids?.length),
+          allocations: staffObj.line_ids.map((id) => ({ line_id: id, share_percent: "100" })),
+          rack_ids: [],
+          showExtraRacks: false,
+        }));
+      return toAdd.length ? [...cur, ...toAdd] : cur;
+    });
   };
 
   const addNextSlot = (sh: DraftShift) => {
@@ -319,9 +317,7 @@ export function ShiftsPanel() {
   });
 
   const addedStaffIds = new Set(drafts.map((d) => d.staff_id));
-  const filteredStaff = catalog.staff.filter((s) => !empQuery.trim() || s.name.includes(empQuery.trim()));
-  const unaddedStaff = filteredStaff.filter((s) => !addedStaffIds.has(s.id));
-  const alreadyAddedStaff = filteredStaff.filter((s) => addedStaffIds.has(s.id));
+  const hasUnaddedStaff = catalog.staff.some((s) => !addedStaffIds.has(s.id));
 
   return (
     <div className="flex flex-col gap-3">
@@ -344,65 +340,15 @@ export function ShiftsPanel() {
             </button>
           </div>
 
-          <div className="relative flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setEmpPickerOpen((v) => !v)}
-              disabled={!catalog.staff.length}
+              onClick={addAllStaff}
+              disabled={!hasUnaddedStaff}
               className={GHOST}
             >
-              + افزودن کارمند ▾
+              + افزودن کارمند
             </button>
-
-            {empPickerOpen ? (
-              <div className="absolute left-0 top-[calc(100%+6px)] z-30 flex min-w-[250px] flex-col gap-1.5 rounded-2xl border border-line bg-surface p-2.5 shadow-xl">
-                <div className="px-1 text-[11px] font-bold text-muted">کدام کارمند به لیست اضافه شود؟</div>
-                <input
-                  type="text"
-                  value={empQuery}
-                  onChange={(e) => setEmpQuery(e.target.value)}
-                  placeholder="جستجوی نام کارمند..."
-                  className="min-h-[30px] rounded-lg border border-line bg-elevated px-2.5 text-[12px] text-ink outline-none focus:border-accent"
-                />
-                <div className="flex max-h-56 flex-col gap-0.5 overflow-y-auto">
-                  {unaddedStaff.length ? (
-                    unaddedStaff.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => addStaffMember(s)}
-                        className="flex cursor-pointer items-center justify-between rounded-lg border-0 bg-transparent px-2 py-1.5 text-right text-[12px] text-ink hover:bg-elevated"
-                      >
-                        <span className="flex items-center gap-2 font-semibold">
-                          <span className="grid h-6 w-6 place-items-center rounded-md bg-accent/15 text-[11px] font-extrabold text-accent">
-                            {s.name.slice(0, 1)}
-                          </span>
-                          {s.name}
-                        </span>
-                        <span className="text-[11px] font-bold text-accent">+ افزودن</span>
-                      </button>
-                    ))
-                  ) : (
-                    <div className="px-2 py-1.5 text-[11px] text-faint">همه کارمندان در لیست امروز هستند.</div>
-                  )}
-                  {alreadyAddedStaff.length ? (
-                    <div className="mt-1 border-t border-line pt-1">
-                      {alreadyAddedStaff.map((s) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => addStaffMember(s)}
-                          className="flex w-full cursor-pointer items-center justify-between rounded-lg border-0 bg-transparent px-2 py-1 text-right text-[11.5px] text-muted opacity-70 hover:bg-elevated hover:opacity-100"
-                        >
-                          <span>{s.name}</span>
-                          <span className="text-[10.5px] text-sage">✓ در لیست</span>
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
 
             <button type="button" onClick={() => void saveAll()} disabled={saving || loading} className={BTN}>
               {saving ? "در حال ذخیره..." : "ذخیره عملکرد این روز"}
