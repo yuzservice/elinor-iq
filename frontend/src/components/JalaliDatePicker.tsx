@@ -139,14 +139,14 @@ export function JalaliDateField({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
-          <IconButton type="button" onClick={() => shiftMonth(1)} aria-label="ماه بعد">
-            ‹
+          <IconButton type="button" onClick={() => shiftMonth(-1)} aria-label="ماه قبل">
+            ›
           </IconButton>
           <div className="text-sm font-bold text-ink">
             {jalaliMonthName(cursor.jm)} {toFaDigits(cursor.jy)}
           </div>
-          <IconButton type="button" onClick={() => shiftMonth(-1)} aria-label="ماه قبل">
-            ›
+          <IconButton type="button" onClick={() => shiftMonth(1)} aria-label="ماه بعد">
+            ‹
           </IconButton>
         </div>
         <div className="mb-2 grid grid-cols-7 text-center text-[11px] text-faint font-semibold">
