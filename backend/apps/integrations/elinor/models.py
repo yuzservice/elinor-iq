@@ -8,6 +8,7 @@ class SyncRun(models.Model):
     KIND_CUSTOMERS = "customers"
     KIND_POS = "pos"
     KIND_HOURLY = "hourly"
+    KIND_LEVELS = "levels"
     STATUS_RUNNING = "running"
     STATUS_SUCCESS = "success"
     STATUS_FAILED = "failed"

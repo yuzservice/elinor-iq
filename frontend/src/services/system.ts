@@ -13,6 +13,7 @@ export const systemService = {
   status: () => api<SystemStatus>("/system/status/"),
   syncNow: () => api<{ ok: boolean; message?: string }>("/system/sync/", { method: "POST" }),
   stopSync: () => api<{ ok: boolean; message?: string }>("/system/sync/stop/", { method: "POST" }),
+  exportCustomerLevels: () => api<{ ok: boolean; message?: string }>("/system/levels-export/", { method: "POST" }),
   syncPosRange: (body: { from: string; to: string; branches: string[]; force?: boolean }) =>
     api<{ ok: boolean; message?: string }>("/system/sync/", { method: "POST", body: JSON.stringify(body) }),
   syncCoverage: (from: string, to: string) =>

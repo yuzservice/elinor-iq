@@ -19,6 +19,12 @@ from apps.core.coverage import coverage_payload
 from apps.customers.models import Customer
 from apps.customers.operators import exclude_operator_accounts
 from apps.integrations.elinor.client import current_elinor_credentials
+from apps.integrations.elinor.level_export import (
+    LEVELS_CURSOR_KEY,
+    levels_export_configured,
+    levels_export_interval_days,
+    run_customer_levels_export,
+)
 from apps.integrations.elinor.models import ElinorApiConfig, SyncCursor, SyncRun
 from apps.integrations.elinor.sync import POS_BRANCH_STORE_IDS, clear_stuck_sync_runs, pos_range_activity, pos_week_activity
 from apps.products.models import Product, Variant
@@ -31,9 +37,10 @@ POS_RANGE_MAX_DAYS = 60
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def status_view(request):
-    latest = SyncRun.objects.order_by("-started_at").first()
-    success = SyncRun.objects.filter(status=SyncRun.STATUS_SUCCESS).order_by("-finished_at").first()
-    running = SyncRun.objects.filter(status=SyncRun.STATUS_RUNNING).exists()
+    sync_qs = SyncRun.objects.exclude(kind=SyncRun.KIND_LEVELS)
+    latest = sync_qs.order_by("-started_at").first()
+    success = sync_qs.filter(status=SyncRun.STATUS_SUCCESS).order_by("-finished_at").first()
+    running = sync_qs.filter(status=SyncRun.STATUS_RUNNING).exists()
     counts = {
         "orders": Order.objects.count(),
         "customers": Customer.objects.count(),
@@ -71,6 +78,7 @@ def status_view(request):
             },
             "counts": counts,
             "data_coverage": coverage_payload(),
+            "levels_export": _levels_export_status(),
             "backup": {
                 "available": False,
                 "note": "پشتیبان‌گیری PostgreSQL در این نسخه فقط به‌صورت زیرساخت آماده شده است.",
@@ -127,6 +135,64 @@ def trigger_sync(request):
     thread = Thread(target=_run_recent_sync, daemon=True)
     thread.start()
     return Response({"ok": True, "message": "همگام‌سازی آنلاین و فروشگاه آغاز شد."})
+
+
+def _levels_export_status():
+    latest = SyncRun.objects.filter(kind=SyncRun.KIND_LEVELS).order_by("-started_at").first()
+    running = SyncRun.objects.filter(kind=SyncRun.KIND_LEVELS, status=SyncRun.STATUS_RUNNING).exists()
+    cursor = SyncCursor.objects.filter(key=LEVELS_CURSOR_KEY).first()
+    cval = (cursor.value or {}) if cursor else {}
+    report = (latest.report or {}) if latest else {}
+    interval_days = levels_export_interval_days()
+    last_success_at = cval.get("last_success_at") or (
+        latest.finished_at.isoformat() if latest and latest.status == SyncRun.STATUS_SUCCESS and latest.finished_at else None
+    )
+    next_due_at = cval.get("next_due_at")
+    if not next_due_at and last_success_at:
+        parsed = parse_datetime(str(last_success_at))
+        if parsed is not None:
+            next_due_at = (parsed + timedelta(days=interval_days)).isoformat()
+    return {
+        "configured": levels_export_configured(),
+        "running": running,
+        "interval_days": interval_days,
+        "last_status": latest.status if latest else None,
+        "last_started_at": latest.started_at if latest else None,
+        "last_finished_at": latest.finished_at if latest else None,
+        "last_success_at": last_success_at,
+        "next_due_at": next_due_at,
+        "mapped_count": report.get("mapped_count", cval.get("mapped_count", 0)),
+        "updated_count": report.get("updated_count", cval.get("updated_count", 0)),
+        "errors_count": report.get("errors_count", cval.get("errors_count", 0)),
+        "error": latest.error_message if latest and latest.status == SyncRun.STATUS_FAILED else "",
+    }
+
+
+def _run_levels_export_bg():
+    close_old_connections()
+    try:
+        run_customer_levels_export(force=True)
+    except Exception:
+        logger.exception("Panel customer levels export failed")
+    finally:
+        close_old_connections()
+
+
+@api_view(["POST"])
+@permission_classes([IsSuperAdmin])
+def trigger_levels_export(request):
+    if not levels_export_configured():
+        return Response(
+            {"detail": "آدرس یا توکن API ارسال سطح مشتریان در تنظیمات سرور (.env) تعریف نشده است."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if SyncRun.objects.filter(kind=SyncRun.KIND_LEVELS, status=SyncRun.STATUS_RUNNING).exists():
+        return Response(
+            {"detail": "ارسال سطح مشتریان هم‌اکنون در حال اجرا است."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    Thread(target=_run_levels_export_bg, daemon=True).start()
+    return Response({"ok": True, "message": "ارسال سطح مشتریان به سایت الینور آغاز شد."})
 
 
 @api_view(["PUT"])

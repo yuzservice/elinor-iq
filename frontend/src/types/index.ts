@@ -372,6 +372,20 @@ export type SystemStatus = {
     variants: number;
   };
   data_coverage: DataCoverage;
+  levels_export?: {
+    configured: boolean;
+    running: boolean;
+    interval_days: number;
+    last_status: string | null;
+    last_started_at: string | null;
+    last_finished_at: string | null;
+    last_success_at: string | null;
+    next_due_at: string | null;
+    mapped_count: number;
+    updated_count: number;
+    errors_count: number;
+    error: string;
+  };
   backup: { available: boolean; note: string };
 };
 

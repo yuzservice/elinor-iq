@@ -7,6 +7,7 @@ from apps.integrations.elinor.level_export import (
     ElinorLevelsClient,
     export_customer_levels,
     resolve_level_id,
+    run_customer_levels_export,
 )
 
 
@@ -94,3 +95,24 @@ def test_levels_client_raises_on_401():
     with pytest.raises(ElinorApiError) as exc:
         client.push_batch([{"mobile": "09120000001", "level_id": 1}])
     assert exc.value.status_code == 401
+
+
+@pytest.mark.django_db
+def test_run_customer_levels_export_respects_60_day_schedule(settings):
+    settings.ELINOR_LEVELS_API_URL = "https://example.test/v1/customer-import-levels-api"
+    settings.ELINOR_LEVELS_API_KEY = "test-token"
+    settings.ELINOR_LEVELS_EXPORT_INTERVAL_DAYS = 60
+
+    Customer.objects.create(source_id=201, mobile="09120000011", tier_code="VIP")
+    session = _FakeSession([
+        _FakeResponse(200, {"message": "ok", "updated_count": 1, "errors_count": 0, "errors": []}),
+    ])
+    client = ElinorLevelsClient(session=session, sleep=lambda _s: None)
+
+    first = run_customer_levels_export(client=client, if_due=True)
+    assert first["updated_count"] == 1
+    assert len(session.calls) == 1
+
+    second = run_customer_levels_export(client=client, if_due=True)
+    assert second["skipped"] == "not_due"
+    assert len(session.calls) == 1

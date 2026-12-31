@@ -165,6 +165,7 @@ ELINOR_SYNC_HOURLY_POS_DAYS = int(os.environ.get("ELINOR_SYNC_HOURLY_POS_DAYS", 
 ELINOR_SYNC_INTERVAL_SECONDS = int(os.environ.get("ELINOR_SYNC_INTERVAL_SECONDS", "3600"))
 ELINOR_LEVELS_API_URL = os.environ.get("ELINOR_LEVELS_API_URL", "")
 ELINOR_LEVELS_API_KEY = os.environ.get("ELINOR_LEVELS_API_KEY", "")
+ELINOR_LEVELS_EXPORT_INTERVAL_DAYS = int(os.environ.get("ELINOR_LEVELS_EXPORT_INTERVAL_DAYS", "60"))
 
 # Products intelligence thresholds (docs/business-rules/products.md). Percentile rules compare within one category.
 PRODUCTS_RULES = {

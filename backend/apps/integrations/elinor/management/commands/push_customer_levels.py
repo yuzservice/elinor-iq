@@ -3,7 +3,11 @@ import json
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.integrations.elinor.client import ElinorApiError
-from apps.integrations.elinor.level_export import ElinorLevelsClient, export_customer_levels
+from apps.integrations.elinor.level_export import (
+    ElinorLevelsClient,
+    export_customer_levels,
+    run_customer_levels_export,
+)
 
 
 class Command(BaseCommand):
@@ -16,6 +20,8 @@ class Command(BaseCommand):
         parser.add_argument("--limit", type=int, default=None, help="Maximum number of customers to include.")
         parser.add_argument("--batch-size", type=int, default=50, help="Users per API request (default: 50).")
         parser.add_argument("--dry-run", action="store_true", help="Preview counts and sample payload without calling API.")
+        parser.add_argument("--if-due", action="store_true", help="Run only when the 60-day schedule is due.")
+        parser.add_argument("--force", action="store_true", help="Ignore schedule interval when used with --if-due.")
         parser.add_argument(
             "--skip-no-purchase",
             action="store_true",
@@ -24,6 +30,22 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         dry_run = bool(options["dry_run"])
+        if options["if_due"] and not dry_run and not options["mobile"] and options["limit"] is None:
+            client = None
+            if options["url"] or options["api_key"]:
+                client = ElinorLevelsClient(url=options["url"] or None, api_key=options["api_key"] or None)
+            try:
+                summary = run_customer_levels_export(
+                    client=client,
+                    batch_size=options["batch_size"],
+                    force=bool(options["force"]),
+                    if_due=True,
+                )
+            except ElinorApiError as exc:
+                raise CommandError(f"{exc} (status={exc.status_code}, payload={exc.payload})") from exc
+            self.stdout.write(json.dumps(summary, ensure_ascii=False, indent=2))
+            return
+
         client = None
         if not dry_run:
             client = ElinorLevelsClient(url=options["url"] or None, api_key=options["api_key"] or None)

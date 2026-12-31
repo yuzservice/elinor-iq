@@ -7,6 +7,7 @@ urlpatterns = [
     path("sync/coverage/", views.sync_coverage),
     path("sync/", views.trigger_sync),
     path("sync/stop/", views.stop_sync),
+    path("levels-export/", views.trigger_levels_export),
     path("api-config/", views.api_config),
     path("branding/", views.branding_config),
     path("admins/", views.admins),

@@ -15,6 +15,7 @@ while true; do
   if [ "$hour" -ge "${NIGHTLY_FROM_HOUR:-2}" ] && [ "$hour" -lt "${NIGHTLY_TO_HOUR:-5}" ]; then
     echo "Nightly jobs at $(date -Iseconds)"
     python manage.py refresh_customer_tiers --if-due || echo "Customer tier refresh failed; will retry next interval."
+    python manage.py push_customer_levels --if-due || echo "Customer levels export failed; will retry next interval."
     python manage.py calls_daily --if-due || echo "Call Center daily job failed; will retry next interval."
     python manage.py products_daily --if-due || echo "Products daily job failed; will retry next interval."
     python manage.py sales_daily_summary --if-due || echo "Sales daily summary failed; will retry next interval."

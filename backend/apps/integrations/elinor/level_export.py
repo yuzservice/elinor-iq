@@ -1,19 +1,26 @@
 """Export customer tiers from Elinor IQ to Elinor's customer-import-levels API."""
 
 from collections import Counter
+from datetime import timedelta
 import logging
 import time
 
 import requests
 from django.conf import settings
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from apps.customers.models import Customer
 from apps.customers.operators import canonical_mobile, operator_customer_ids
 from apps.customers.tier_rules import ONLINE_CODE_PREFIX
 
 from .client import ElinorApiError
+from .models import SyncCursor, SyncRun
 
 logger = logging.getLogger(__name__)
+
+LEVELS_CURSOR_KEY = "customer_levels_export"
+DEFAULT_LEVELS_EXPORT_INTERVAL_DAYS = 60
 
 DEFAULT_TIER_TO_LEVEL_ID = {
     "VIP": 1,
@@ -191,3 +198,75 @@ def export_customer_levels(
         if res["errors"]:
             result["errors"].extend(res["errors"][:50 - len(result["errors"])])
     return result
+
+
+def levels_export_interval_days():
+    return max(1, int(getattr(settings, "ELINOR_LEVELS_EXPORT_INTERVAL_DAYS", DEFAULT_LEVELS_EXPORT_INTERVAL_DAYS) or DEFAULT_LEVELS_EXPORT_INTERVAL_DAYS))
+
+
+def levels_export_configured():
+    return bool(
+        (getattr(settings, "ELINOR_LEVELS_API_URL", "") or "").strip()
+        and (getattr(settings, "ELINOR_LEVELS_API_KEY", "") or "").strip()
+    )
+
+
+def run_customer_levels_export(*, client=None, batch_size=100, force=False, if_due=False):
+    """Run a tracked customer levels export, enforcing the 60-day schedule when if_due=True."""
+    if if_due and client is None and not levels_export_configured():
+        return {"skipped": "not_configured"}
+
+    interval_days = levels_export_interval_days()
+    cursor, _ = SyncCursor.objects.get_or_create(key=LEVELS_CURSOR_KEY, defaults={"value": {}})
+    if if_due and not force:
+        last_dt = parse_datetime(str((cursor.value or {}).get("last_success_at") or ""))
+        if last_dt is not None:
+            next_due = last_dt + timedelta(days=interval_days)
+            if timezone.now() < next_due:
+                return {"skipped": "not_due", "next_due_at": next_due.isoformat()}
+
+    stale_cutoff = timezone.now() - timedelta(minutes=30)
+    SyncRun.objects.filter(
+        kind=SyncRun.KIND_LEVELS,
+        status=SyncRun.STATUS_RUNNING,
+        started_at__lt=stale_cutoff,
+    ).update(status=SyncRun.STATUS_FAILED, finished_at=timezone.now(), error_message="Cleared stale levels export run.")
+
+    if SyncRun.objects.filter(kind=SyncRun.KIND_LEVELS, status=SyncRun.STATUS_RUNNING).exists():
+        if if_due:
+            return {"skipped": "already_running"}
+        raise ElinorApiError("ارسال سطح مشتریان هم‌اکنون در حال اجرا است.")
+
+    run = SyncRun.objects.create(kind=SyncRun.KIND_LEVELS, status=SyncRun.STATUS_RUNNING)
+    try:
+        summary = export_customer_levels(
+            client=client,
+            batch_size=batch_size,
+            dry_run=False,
+            include_no_purchase=True,
+        )
+    except Exception as exc:
+        run.status = SyncRun.STATUS_FAILED
+        run.finished_at = timezone.now()
+        run.error_message = str(exc)
+        run.save(update_fields=["status", "finished_at", "error_message"])
+        raise
+
+    finished_at = timezone.now()
+    next_due_at = finished_at + timedelta(days=interval_days)
+    run.status = SyncRun.STATUS_SUCCESS
+    run.finished_at = finished_at
+    run.customers_upserted = summary["updated_count"]
+    run.requests_made = summary["batches"]
+    run.report = summary
+    run.save(update_fields=["status", "finished_at", "customers_upserted", "requests_made", "report"])
+
+    cursor.value = {
+        "last_success_at": finished_at.isoformat(),
+        "next_due_at": next_due_at.isoformat(),
+        "mapped_count": summary["mapped_count"],
+        "updated_count": summary["updated_count"],
+        "errors_count": summary["errors_count"],
+    }
+    cursor.save(update_fields=["value", "updated_at"])
+    return {**summary, "next_due_at": next_due_at.isoformat()}

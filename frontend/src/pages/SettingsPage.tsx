@@ -94,6 +94,8 @@ export function SettingsPage() {
     typeof window !== "undefined" && window.location.hash === "#targets" ? "targets" : "sync",
   );
   const [syncing, setSyncing] = useState(false);
+  const [exportingLevels, setExportingLevels] = useState(false);
+  const [levelsMessage, setLevelsMessage] = useState("");
   const [message, setMessage] = useState("");
   const [posFrom, setPosFrom] = useState("2026-09-12");
   const [posTo, setPosTo] = useState(todayIso);
@@ -506,6 +508,83 @@ export function SettingsPage() {
                 ) : (
                   <p className="text-xs text-faint">تنظیم اتصال API فقط برای سوپر ادمین است.</p>
                 )}
+              </section>
+
+              <section className="bento-card glass-rim space-y-3 p-5 sm:p-6">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[15px] font-bold text-ink">ارسال سطح مشتریان به الینور</h2>
+                  <Badge
+                    tone={
+                      !data.levels_export?.configured
+                        ? "warning"
+                        : data.levels_export.running
+                          ? "accent"
+                          : "sage"
+                    }
+                  >
+                    {!data.levels_export?.configured
+                      ? "تنظیم نشده"
+                      : data.levels_export.running
+                        ? "در حال اجرا"
+                        : `هر ${toFaDigits(data.levels_export.interval_days || 60)} روز`}
+                  </Badge>
+                </div>
+                <p className="text-xs leading-6 text-muted">
+                  سطوح محاسبه‌شده در IQ به‌صورت خودکار هر {toFaDigits(data.levels_export?.interval_days || 60)} روز یک‌بار برای سایت الینور ارسال می‌شود و از اینجا می‌توانید دستی نیز اجرا کنید.
+                </p>
+                <div className="pt-1">
+                  <Field
+                    label="آخرین ارسال موفق"
+                    value={data.levels_export?.last_success_at ? formatDateTime(data.levels_export.last_success_at) : "—"}
+                  />
+                  <Field
+                    label="ارسال خودکار بعدی"
+                    value={data.levels_export?.next_due_at ? formatDateTime(data.levels_export.next_due_at) : "—"}
+                  />
+                  <Field
+                    label="نتیجه آخرین اجرا"
+                    value={
+                      data.levels_export?.last_status
+                        ? `${toFaDigits(data.levels_export.updated_count || 0)} آپدیت · ${toFaDigits(data.levels_export.errors_count || 0)} خطا`
+                        : "—"
+                    }
+                  />
+                </div>
+                {data.levels_export?.error ? (
+                  <p className="text-xs text-rose">{data.levels_export.error}</p>
+                ) : null}
+                {canManage ? (
+                  <div className="space-y-2 pt-1">
+                    <Button
+                      disabled={exportingLevels || !data.levels_export?.configured || data.levels_export?.running}
+                      onClick={async () => {
+                        setExportingLevels(true);
+                        setLevelsMessage("");
+                        try {
+                          const res = await systemService.exportCustomerLevels();
+                          setLevelsMessage(res.message || "ارسال سطح مشتریان آغاز شد.");
+                          setData(await systemService.status());
+                        } catch (err) {
+                          setLevelsMessage(
+                            err instanceof ApiError ? err.message : "شروع ارسال سطح مشتریان انجام نشد.",
+                          );
+                        } finally {
+                          setExportingLevels(false);
+                        }
+                      }}
+                    >
+                      {exportingLevels || data.levels_export?.running
+                        ? "در حال ارسال سطح مشتریان..."
+                        : "ارسال دستی سطح مشتریان"}
+                    </Button>
+                    {!data.levels_export?.configured ? (
+                      <p className="text-[11px] text-faint">
+                        ابتدا ELINOR_LEVELS_API_URL و ELINOR_LEVELS_API_KEY را در env سرور تنظیم کنید.
+                      </p>
+                    ) : null}
+                    {levelsMessage ? <p className="text-xs text-muted">{levelsMessage}</p> : null}
+                  </div>
+                ) : null}
               </section>
 
               <section className="bento-card glass-rim space-y-2 p-5 sm:p-6">
