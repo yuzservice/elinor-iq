@@ -16,6 +16,7 @@ import type {
   ShiftsPreviewResponse,
   ShiftsResponse,
   Slot,
+  StaffShiftsRangeResponse,
   TemplateResult,
 } from "../features/store/types";
 import { api, queryPath } from "./api";
@@ -187,6 +188,33 @@ export const storeMapService = {
     api<ShiftsPreviewResponse>(queryPath("/store-map/commission/shifts/preview/", { branch }), {
       method: "POST",
       body: JSON.stringify({ branch, date, shifts }),
+    }),
+  commissionShiftsRange: (branch: string, staffId: number, from: string, to: string) =>
+    api<StaffShiftsRangeResponse>(
+      queryPath("/store-map/commission/shifts/range/", { branch, staff_id: staffId, from, to }),
+    ),
+  saveCommissionShiftsRange: (
+    branch: string,
+    staffId: number,
+    from: string,
+    to: string,
+    days: {
+      date: string;
+      shifts: {
+        staff_id: number;
+        hour_from: string;
+        hour_to: string;
+        is_warehouse: boolean;
+        is_cashier?: boolean;
+        use_staff_lines: boolean;
+        line_allocations: { line_id: number; share_percent: number }[];
+        rack_ids: number[];
+      }[];
+    }[],
+  ) =>
+    api<StaffShiftsRangeResponse>(queryPath("/store-map/commission/shifts/range/", { branch }), {
+      method: "PUT",
+      body: JSON.stringify({ branch, staff_id: staffId, from, to, days }),
     }),
   commissionRates: () => api<CommissionRatesResponse>("/store-map/commission/rates/"),
   saveCommissionRates: (

@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   saveCommissionRates: vi.fn(),
   commissionShifts: vi.fn(),
   previewCommissionShifts: vi.fn(),
+  commissionShiftsRange: vi.fn(),
+  saveCommissionShiftsRange: vi.fn(),
   products: vi.fn(),
   productVariants: vi.fn(),
 }));
@@ -25,6 +27,8 @@ vi.mock("../../services/storeMap", () => ({
     saveCommissionRates: mocks.saveCommissionRates,
     commissionShifts: mocks.commissionShifts,
     previewCommissionShifts: mocks.previewCommissionShifts,
+    commissionShiftsRange: mocks.commissionShiftsRange,
+    saveCommissionShiftsRange: mocks.saveCommissionShiftsRange,
     products: mocks.products,
     productVariants: mocks.productVariants,
   },
@@ -496,6 +500,124 @@ describe("ShiftsPanel product-category lines", () => {
 
     act(() => cashierBtn.click());
     expect(cashierBtn.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("filters by single employee and date range, edits and saves via commissionShiftsRange", async () => {
+    const staffList = [
+      {
+        id: 5,
+        name: "فاطمه کلانتری",
+        branch: "SARI",
+        default_hour_from: "10:00",
+        default_hour_to: "22:00",
+        line_ids: [1],
+        cashier_ids: [],
+        cashiers: [],
+      },
+    ];
+    const linesList = [{ id: 1, name: "رگال راست سالن", category_ids: [] }];
+
+    mocks.commissionShifts.mockResolvedValue({
+      branch: "SARI",
+      date: "2026-12-04",
+      shifts: [],
+      staff: staffList,
+      lines: linesList,
+      racks: [],
+    });
+    mocks.commissionShiftsRange.mockResolvedValue({
+      branch: "SARI",
+      staff_id: 5,
+      from: "2026-12-01",
+      to: "2026-12-02",
+      days: [
+        {
+          date: "2026-12-01",
+          shifts: [
+            {
+              id: 101,
+              staff_id: 5,
+              staff_name: "فاطمه کلانتری",
+              minute_from: 600,
+              minute_to: 960,
+              hour_from: "10:00",
+              hour_to: "16:00",
+              is_warehouse: false,
+              is_cashier: false,
+              use_staff_lines: false,
+              line_ids: [1],
+              line_allocations: [{ line_id: 1, share_percent: 100 }],
+              rack_ids: [],
+            },
+          ],
+        },
+        { date: "2026-12-02", shifts: [] },
+      ],
+      staff: staffList,
+      lines: linesList,
+      racks: [],
+    });
+    mocks.saveCommissionShiftsRange.mockImplementation(async (_b, _sid, from, to, days) => ({
+      branch: "SARI",
+      staff_id: 5,
+      from,
+      to,
+      days,
+      staff: staffList,
+      lines: linesList,
+      racks: [],
+    }));
+
+    await act(async () => {
+      root.render(<ShiftsPanel />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const staffFilter = host.querySelector('select[aria-label="فیلتر کارمند"]') as HTMLSelectElement;
+    expect(staffFilter).toBeTruthy();
+
+    await act(async () => {
+      setInputValue(staffFilter, "5");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.commissionShiftsRange).toHaveBeenCalledWith("SARI", 5, expect.any(String), expect.any(String));
+    expect(host.textContent).toContain("ثبت‌شده: ۱ از ۲ روز");
+    expect(host.textContent).toContain("ثبت نشده");
+
+    const pctInput = host.querySelector('input[aria-label="درصد سهم رگال راست سالن"]') as HTMLInputElement;
+    expect(pctInput.value).toBe("100");
+    act(() => setInputValue(pctInput, "50"));
+
+    const saveBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("ذخیره تغییرات"))!;
+    await act(async () => {
+      saveBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.saveCommissionShiftsRange).toHaveBeenCalledWith(
+      "SARI",
+      5,
+      expect.any(String),
+      expect.any(String),
+      [
+        {
+          date: "2026-12-01",
+          shifts: [
+            expect.objectContaining({
+              staff_id: 5,
+              hour_from: "10:00",
+              hour_to: "16:00",
+              line_allocations: [{ line_id: 1, share_percent: 50 }],
+            }),
+          ],
+        },
+        { date: "2026-12-02", shifts: [] },
+      ],
+    );
   });
 });
 

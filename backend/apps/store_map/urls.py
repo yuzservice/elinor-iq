@@ -20,6 +20,7 @@ urlpatterns = [
     path("commission/rack-lines/", views.commission_rack_lines),
     path("commission/shifts/", views.commission_shifts),
     path("commission/shifts/preview/", views.commission_shifts_preview),
+    path("commission/shifts/range/", views.commission_shifts_range),
     path("commission/rates/", views.commission_rates),
     path("commission/overrides/<int:pos_item_id>/", views.commission_override),
     path("commission/lines/", views.commission_lines),

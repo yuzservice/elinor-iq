@@ -203,6 +203,22 @@ export type ShiftsResponse = {
   racks: { id: number; code: string; commission_line_id: number | null }[];
 };
 
+export type StaffShiftsRangeDay = {
+  date: string;
+  shifts: StaffShiftItem[];
+};
+
+export type StaffShiftsRangeResponse = {
+  branch: string;
+  staff_id: number;
+  from: string;
+  to: string;
+  days: StaffShiftsRangeDay[];
+  staff: ShiftsResponse["staff"];
+  lines: ShiftsResponse["lines"];
+  racks: ShiftsResponse["racks"];
+};
+
 export type ShiftPreviewStaffRow = {
   staff_id: number;
   units: number;

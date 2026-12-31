@@ -42,12 +42,14 @@ from .rack_commission import (
     list_rack_lines,
     list_rates,
     list_shifts,
+    list_staff_shifts_range,
     preview_shifts,
     rack_commission_report,
     save_item_override,
     save_rack_lines,
     save_rates,
     save_shifts,
+    save_staff_shifts_range,
 )
 from .templates import delete_template, live_parts, save_template, template_payload
 
@@ -513,6 +515,44 @@ def commission_shifts_preview(request):
     except Invalid as error:
         return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
     return Response(preview)
+
+
+@api_view(["GET", "PUT"])
+def commission_shifts_range(request):
+    if request.method == "GET":
+        if not store_commission_access(request.user):
+            return DENIED
+        branch = _branch(request)
+        if branch is None:
+            return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            payload = list_staff_shifts_range(
+                branch,
+                request.query_params.get("staff_id"),
+                request.query_params.get("from"),
+                request.query_params.get("to"),
+            )
+        except Invalid as error:
+            return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(payload)
+
+    if not store_commission_manage_access(request.user):
+        return DENIED
+    branch = _branch(request)
+    if branch is None:
+        return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        saved = save_staff_shifts_range(
+            branch,
+            request.data.get("staff_id"),
+            request.data.get("from"),
+            request.data.get("to"),
+            request.data.get("days"),
+            request.user,
+        )
+    except Invalid as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(saved)
 
 
 @api_view(["GET", "PUT"])

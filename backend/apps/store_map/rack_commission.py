@@ -167,29 +167,19 @@ def _serialize_shift(shift, racks_by_line, category_line_ids=()):
     }
 
 
-def list_shifts(branch, raw_date=None):
-    target_date = _parse_date(raw_date, timezone.localdate())
+def _serialize_shifts_catalog(branch):
     racks = _branch_racks(branch)
     racks_by_line = defaultdict(list)
     for r in racks:
         if r.commission_line_id and r.commission_line and r.commission_line.deleted_at is None:
             racks_by_line[r.commission_line_id].append(r)
 
-    shifts = (
-        StoreStaffShift.objects.filter(branch=branch, date=target_date, staff__deleted_at__isnull=True)
-        .select_related("staff")
-        .prefetch_related("racks", "lines", "staff__lines", "line_allocations__line")
-        .order_by("minute_from", "staff__name", "id")
-    )
     lines = list(StoreCommissionLine.objects.filter(deleted_at__isnull=True).order_by("name", "id"))
     category_line_ids = {l.id for l in lines if l.category_ids}
     staff_list = _branch_staff(branch)
     all_cashier_ids = {int(cid) for s in staff_list for cid in (s.cashier_ids or [])}
     c_names = _cashier_names(all_cashier_ids) if all_cashier_ids else {}
-    return {
-        "branch": branch,
-        "date": target_date.isoformat(),
-        "shifts": [_serialize_shift(s, racks_by_line, category_line_ids) for s in shifts],
+    catalog = {
         "staff": [
             {
                 "id": s.id,
@@ -213,6 +203,100 @@ def list_shifts(branch, raw_date=None):
             for r in racks
         ],
     }
+    return catalog, racks_by_line, category_line_ids
+
+
+def list_shifts(branch, raw_date=None):
+    target_date = _parse_date(raw_date, timezone.localdate())
+    catalog, racks_by_line, category_line_ids = _serialize_shifts_catalog(branch)
+
+    shifts = (
+        StoreStaffShift.objects.filter(branch=branch, date=target_date, staff__deleted_at__isnull=True)
+        .select_related("staff")
+        .prefetch_related("racks", "lines", "staff__lines", "line_allocations__line")
+        .order_by("minute_from", "staff__name", "id")
+    )
+    return {
+        "branch": branch,
+        "date": target_date.isoformat(),
+        "shifts": [_serialize_shift(s, racks_by_line, category_line_ids) for s in shifts],
+        **catalog,
+    }
+
+
+def _validate_shift_item(item, valid_staff, valid_racks, valid_lines, staff_objs, forced_staff_id=None):
+    if not isinstance(item, dict):
+        raise Invalid("ساختار شیفت نامعتبر است.")
+    sid = forced_staff_id if forced_staff_id is not None else item.get("staff_id")
+    if isinstance(sid, bool) or not isinstance(sid, int) or sid not in valid_staff:
+        raise Invalid("کارمند انتخاب‌شده معتبر نیست.")
+
+    if "minute_from" in item and isinstance(item["minute_from"], int):
+        m_from = item["minute_from"]
+    else:
+        m_from = _parse_clock(item.get("hour_from"), -1)
+    if "minute_to" in item and isinstance(item["minute_to"], int):
+        m_to = item["minute_to"]
+    else:
+        m_to = _parse_clock(item.get("hour_to"), -1)
+
+    if not (0 <= m_from < m_to <= MINUTES_PER_DAY):
+        raise Invalid("بازه ساعت حضور باید معتبر و ساعت پایان بزرگ‌تر از شروع باشد.")
+
+    raw_racks = item.get("rack_ids") or []
+    if not isinstance(raw_racks, list) or any(isinstance(r, bool) or not isinstance(r, int) for r in raw_racks):
+        raise Invalid("لیست رگال‌ها نامعتبر است.")
+    rack_ids = list(dict.fromkeys(raw_racks))
+    if any(rid not in valid_racks for rid in rack_ids):
+        raise Invalid("یکی از رگال‌های انتخاب‌شده به این شعبه تعلق ندارد.")
+
+    raw_allocs = item.get("line_allocations")
+    allocs = []
+    if isinstance(raw_allocs, list):
+        seen_lids = set()
+        for a in raw_allocs:
+            if not isinstance(a, dict):
+                raise Invalid("ساختار تخصیص دسته رگال نامعتبر است.")
+            lid = a.get("line_id")
+            if isinstance(lid, bool) or not isinstance(lid, int) or lid not in valid_lines:
+                raise Invalid("یکی از دسته‌های رگال انتخاب‌شده معتبر نیست.")
+            if lid in seen_lids:
+                continue
+            try:
+                sp = Decimal(str(a.get("share_percent", 100)))
+            except Exception as exc:
+                raise Invalid("درصد سهم نامعتبر است.") from exc
+            if sp < 0 or sp > 200:
+                raise Invalid("درصد سهم باید بین ۰ تا ۲۰۰ باشد.")
+            seen_lids.add(lid)
+            allocs.append((lid, sp.quantize(Decimal("0.01"))))
+        line_ids = [lid for lid, _ in allocs]
+    else:
+        raw_lines = item.get("line_ids") or []
+        if not isinstance(raw_lines, list) or any(isinstance(l, bool) or not isinstance(l, int) for l in raw_lines):
+            raise Invalid("لیست دسته‌های رگال نامعتبر است.")
+        line_ids = list(dict.fromkeys(raw_lines))
+        if any(lid not in valid_lines for lid in line_ids):
+            raise Invalid("یکی از دسته‌های رگال انتخاب‌شده معتبر نیست.")
+        allocs = [(lid, Decimal("100.00")) for lid in line_ids]
+
+    is_wh = bool(item.get("is_warehouse"))
+    is_cashier = bool(item["is_cashier"]) if "is_cashier" in item else bool(staff_objs[sid].cashier_ids)
+    use_staff_lines = bool(item.get("use_staff_lines", not bool(rack_ids or line_ids or is_cashier)))
+    if not use_staff_lines and not rack_ids and not line_ids and not is_wh and not is_cashier:
+        raise Invalid("برای هر کارمند دسته رگال، رگال، صندوق یا نقش «مسئول انبار» را مشخص کنید.")
+
+    return {
+        "staff_id": sid,
+        "minute_from": m_from,
+        "minute_to": m_to,
+        "use_staff_lines": use_staff_lines,
+        "line_ids": line_ids,
+        "allocs": allocs,
+        "rack_ids": rack_ids,
+        "is_warehouse": is_wh,
+        "is_cashier": is_cashier,
+    }
 
 
 def _validate_shifts_payload(branch, raw_date, shifts_data):
@@ -227,81 +311,34 @@ def _validate_shifts_payload(branch, raw_date, shifts_data):
     valid_racks = {r.id for r in _branch_racks(branch)}
     valid_lines = set(StoreCommissionLine.objects.filter(deleted_at__isnull=True).values_list("id", flat=True))
 
-    cleaned = []
-    for item in shifts_data:
-        if not isinstance(item, dict):
-            raise Invalid("ساختار شیفت نامعتبر است.")
-        sid = item.get("staff_id")
-        if isinstance(sid, bool) or not isinstance(sid, int) or sid not in valid_staff:
-            raise Invalid("کارمند انتخاب‌شده معتبر نیست.")
-
-        if "minute_from" in item and isinstance(item["minute_from"], int):
-            m_from = item["minute_from"]
-        else:
-            m_from = _parse_clock(item.get("hour_from"), -1)
-        if "minute_to" in item and isinstance(item["minute_to"], int):
-            m_to = item["minute_to"]
-        else:
-            m_to = _parse_clock(item.get("hour_to"), -1)
-
-        if not (0 <= m_from < m_to <= MINUTES_PER_DAY):
-            raise Invalid("بازه ساعت حضور باید معتبر و ساعت پایان بزرگ‌تر از شروع باشد.")
-
-        raw_racks = item.get("rack_ids") or []
-        if not isinstance(raw_racks, list) or any(isinstance(r, bool) or not isinstance(r, int) for r in raw_racks):
-            raise Invalid("لیست رگال‌ها نامعتبر است.")
-        rack_ids = list(dict.fromkeys(raw_racks))
-        if any(rid not in valid_racks for rid in rack_ids):
-            raise Invalid("یکی از رگال‌های انتخاب‌شده به این شعبه تعلق ندارد.")
-
-        raw_allocs = item.get("line_allocations")
-        allocs = []
-        if isinstance(raw_allocs, list):
-            seen_lids = set()
-            for a in raw_allocs:
-                if not isinstance(a, dict):
-                    raise Invalid("ساختار تخصیص دسته رگال نامعتبر است.")
-                lid = a.get("line_id")
-                if isinstance(lid, bool) or not isinstance(lid, int) or lid not in valid_lines:
-                    raise Invalid("یکی از دسته‌های رگال انتخاب‌شده معتبر نیست.")
-                if lid in seen_lids:
-                    continue
-                try:
-                    sp = Decimal(str(a.get("share_percent", 100)))
-                except Exception as exc:
-                    raise Invalid("درصد سهم نامعتبر است.") from exc
-                if sp < 0 or sp > 200:
-                    raise Invalid("درصد سهم باید بین ۰ تا ۲۰۰ باشد.")
-                seen_lids.add(lid)
-                allocs.append((lid, sp.quantize(Decimal("0.01"))))
-            line_ids = [lid for lid, _ in allocs]
-        else:
-            raw_lines = item.get("line_ids") or []
-            if not isinstance(raw_lines, list) or any(isinstance(l, bool) or not isinstance(l, int) for l in raw_lines):
-                raise Invalid("لیست دسته‌های رگال نامعتبر است.")
-            line_ids = list(dict.fromkeys(raw_lines))
-            if any(lid not in valid_lines for lid in line_ids):
-                raise Invalid("یکی از دسته‌های رگال انتخاب‌شده معتبر نیست.")
-            allocs = [(lid, Decimal("100.00")) for lid in line_ids]
-
-        is_wh = bool(item.get("is_warehouse"))
-        is_cashier = bool(item["is_cashier"]) if "is_cashier" in item else bool(staff_objs[sid].cashier_ids)
-        use_staff_lines = bool(item.get("use_staff_lines", not bool(rack_ids or line_ids or is_cashier)))
-        if not use_staff_lines and not rack_ids and not line_ids and not is_wh and not is_cashier:
-            raise Invalid("برای هر کارمند دسته رگال، رگال، صندوق یا نقش «مسئول انبار» را مشخص کنید.")
-
-        cleaned.append({
-            "staff_id": sid,
-            "minute_from": m_from,
-            "minute_to": m_to,
-            "use_staff_lines": use_staff_lines,
-            "line_ids": line_ids,
-            "allocs": allocs,
-            "rack_ids": rack_ids,
-            "is_warehouse": is_wh,
-            "is_cashier": is_cashier,
-        })
+    cleaned = [
+        _validate_shift_item(item, valid_staff, valid_racks, valid_lines, staff_objs)
+        for item in shifts_data
+    ]
     return target_date, cleaned
+
+
+def _create_shift_rows(branch, target_date, cleaned, user):
+    for row in cleaned:
+        shift = StoreStaffShift.objects.create(
+            branch=branch,
+            date=target_date,
+            staff_id=row["staff_id"],
+            minute_from=row["minute_from"],
+            minute_to=row["minute_to"],
+            use_staff_lines=row["use_staff_lines"],
+            is_warehouse=row["is_warehouse"],
+            is_cashier=row["is_cashier"],
+            updated_by=user,
+        )
+        if row["line_ids"]:
+            shift.lines.set(row["line_ids"])
+        if row["allocs"]:
+            StoreStaffShiftLine.objects.bulk_create(
+                [StoreStaffShiftLine(shift=shift, line_id=lid, share_percent=sp) for lid, sp in row["allocs"]]
+            )
+        if row["rack_ids"]:
+            shift.racks.set(row["rack_ids"])
 
 
 def save_shifts(branch, raw_date, shifts_data, user):
@@ -309,28 +346,97 @@ def save_shifts(branch, raw_date, shifts_data, user):
 
     with transaction.atomic():
         StoreStaffShift.objects.filter(branch=branch, date=target_date).delete()
-        for row in cleaned:
-            shift = StoreStaffShift.objects.create(
-                branch=branch,
-                date=target_date,
-                staff_id=row["staff_id"],
-                minute_from=row["minute_from"],
-                minute_to=row["minute_to"],
-                use_staff_lines=row["use_staff_lines"],
-                is_warehouse=row["is_warehouse"],
-                is_cashier=row["is_cashier"],
-                updated_by=user,
-            )
-            if row["line_ids"]:
-                shift.lines.set(row["line_ids"])
-            if row["allocs"]:
-                StoreStaffShiftLine.objects.bulk_create(
-                    [StoreStaffShiftLine(shift=shift, line_id=lid, share_percent=sp) for lid, sp in row["allocs"]]
-                )
-            if row["rack_ids"]:
-                shift.racks.set(row["rack_ids"])
+        _create_shift_rows(branch, target_date, cleaned, user)
 
     return list_shifts(branch, target_date.isoformat())
+
+
+def _parse_staff_range_args(staff_id, raw_from, raw_to):
+    try:
+        sid = int(staff_id)
+    except (TypeError, ValueError) as exc:
+        raise Invalid("کارمند انتخاب‌شده معتبر نیست.") from exc
+    if not StoreCommissionStaff.objects.filter(id=sid, deleted_at__isnull=True).exists():
+        raise Invalid("کارمند انتخاب‌شده یافت نشد.")
+    d_from = _parse_date(raw_from, None)
+    d_to = _parse_date(raw_to, None)
+    if d_from is None or d_to is None:
+        raise Invalid("بازه تاریخ نامعتبر است.")
+    if d_from > d_to:
+        raise Invalid("تاریخ شروع باید کوچک‌تر یا مساوی تاریخ پایان باشد.")
+    if (d_to - d_from).days > 62:
+        raise Invalid("حداکثر بازه قابل نمایش برای مقایسه ۶۲ روز است.")
+    return sid, d_from, d_to
+
+
+def list_staff_shifts_range(branch, staff_id, raw_from, raw_to):
+    sid, d_from, d_to = _parse_staff_range_args(staff_id, raw_from, raw_to)
+    catalog, racks_by_line, category_line_ids = _serialize_shifts_catalog(branch)
+
+    shifts = (
+        StoreStaffShift.objects.filter(
+            branch=branch,
+            staff_id=sid,
+            date__gte=d_from,
+            date__lte=d_to,
+            staff__deleted_at__isnull=True,
+        )
+        .select_related("staff")
+        .prefetch_related("racks", "lines", "staff__lines", "line_allocations__line")
+        .order_by("date", "minute_from", "id")
+    )
+    by_date = defaultdict(list)
+    for s in shifts:
+        by_date[s.date].append(_serialize_shift(s, racks_by_line, category_line_ids))
+
+    days = []
+    cur = d_from
+    while cur <= d_to:
+        days.append({"date": cur.isoformat(), "shifts": by_date.get(cur, [])})
+        cur += timedelta(days=1)
+
+    return {
+        "branch": branch,
+        "staff_id": sid,
+        "from": d_from.isoformat(),
+        "to": d_to.isoformat(),
+        "days": days,
+        **catalog,
+    }
+
+
+def save_staff_shifts_range(branch, staff_id, raw_from, raw_to, days_data, user):
+    sid, d_from, d_to = _parse_staff_range_args(staff_id, raw_from, raw_to)
+    if not isinstance(days_data, list):
+        raise Invalid("لیست روزها نامعتبر است.")
+
+    staff_objs = {s.id: s for s in StoreCommissionStaff.objects.filter(deleted_at__isnull=True)}
+    valid_staff = set(staff_objs)
+    valid_racks = {r.id for r in _branch_racks(branch)}
+    valid_lines = set(StoreCommissionLine.objects.filter(deleted_at__isnull=True).values_list("id", flat=True))
+
+    validated_days = []
+    for entry in days_data:
+        if not isinstance(entry, dict):
+            raise Invalid("ساختار روز نامعتبر است.")
+        day_date = _parse_date(entry.get("date"), None)
+        if day_date is None or day_date < d_from or day_date > d_to:
+            raise Invalid("تاریخ روز خارج از بازه انتخاب‌شده است.")
+        day_shifts = entry.get("shifts") or []
+        if not isinstance(day_shifts, list):
+            raise Invalid("لیست شیفت‌های روز نامعتبر است.")
+        cleaned = [
+            _validate_shift_item(item, valid_staff, valid_racks, valid_lines, staff_objs, forced_staff_id=sid)
+            for item in day_shifts
+        ]
+        validated_days.append((day_date, cleaned))
+
+    with transaction.atomic():
+        for day_date, cleaned in validated_days:
+            StoreStaffShift.objects.filter(branch=branch, staff_id=sid, date=day_date).delete()
+            _create_shift_rows(branch, day_date, cleaned, user)
+
+    return list_staff_shifts_range(branch, sid, d_from.isoformat(), d_to.isoformat())
 
 
 # ---------------------------------------------------------------- rates (staff x line)
