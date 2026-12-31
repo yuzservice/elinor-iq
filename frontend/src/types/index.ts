@@ -385,6 +385,13 @@ export type SystemStatus = {
     updated_count: number;
     errors_count: number;
     error: string;
+    mapping?: {
+      online: Record<string, number>;
+      pos: Record<string, number>;
+      no_purchase: number | null;
+    };
+    iq_tiers?: { code: string; title: string }[];
+    site_levels?: { source_id: number; title: string }[];
   };
   backup: { available: boolean; note: string };
 };

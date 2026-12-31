@@ -7,12 +7,14 @@ import time
 
 import requests
 from django.conf import settings
+from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from apps.customers.models import Customer
+from apps.customers.models import Customer, CustomerLevel
 from apps.customers.operators import canonical_mobile, operator_customer_ids
-from apps.customers.tier_rules import ONLINE_CODE_PREFIX
+from apps.customers.tier_rules import ONLINE_CODE_PREFIX, active_rule_set, default_rules, tier_lists
+from apps.sales.models import Order, PosSale
 
 from .client import ElinorApiError
 from .models import SyncCursor, SyncRun
@@ -20,9 +22,10 @@ from .models import SyncCursor, SyncRun
 logger = logging.getLogger(__name__)
 
 LEVELS_CURSOR_KEY = "customer_levels_export"
+LEVELS_MAPPING_CURSOR_KEY = "customer_levels_mapping"
 DEFAULT_LEVELS_EXPORT_INTERVAL_DAYS = 60
 
-DEFAULT_TIER_TO_LEVEL_ID = {
+DEFAULT_ONLINE_TIER_TO_LEVEL_ID = {
     "VIP": 1,
     "DIAMOND": 2,
     "GOLD_1": 3,
@@ -32,22 +35,169 @@ DEFAULT_TIER_TO_LEVEL_ID = {
     "BRONZE_2": 7,
     "BRONZE_3": 8,
 }
+DEFAULT_POS_TIER_TO_LEVEL_ID = {
+    "VIP": 11,
+    "DIAMOND": 12,
+    "GOLD_1": 13,
+    "GOLD_2": 15,
+    "SILVER": 16,
+    "BRONZE_1": 17,
+    "BRONZE_2": 18,
+    "BRONZE_3": 19,
+}
+DEFAULT_TIER_TO_LEVEL_ID = DEFAULT_ONLINE_TIER_TO_LEVEL_ID
 DEFAULT_NO_PURCHASE_LEVEL_ID = 27
 VALID_MOBILE_LENGTH = 11
+_EXCLUDED_ONLINE_STATUSES = ("canceled", "failed", "wait_for_payment")
 
 
-def resolve_level_id(tier_code, *, mapping=None, no_purchase_level_id=DEFAULT_NO_PURCHASE_LEVEL_ID):
-    """Map an IQ Customer.tier_code to Elinor's numeric CustomerLevel.source_id."""
+def default_levels_mapping():
+    return {
+        "online": dict(DEFAULT_ONLINE_TIER_TO_LEVEL_ID),
+        "pos": dict(DEFAULT_POS_TIER_TO_LEVEL_ID),
+        "no_purchase": DEFAULT_NO_PURCHASE_LEVEL_ID,
+    }
+
+
+def _clean_channel_map(raw, fallback):
+    out = dict(fallback)
+    if not isinstance(raw, dict):
+        return out
+    for k, v in raw.items():
+        code = str(k or "").strip().upper()
+        if not code:
+            continue
+        if v in (None, ""):
+            out.pop(code, None)
+            continue
+        try:
+            num = int(v)
+        except (TypeError, ValueError):
+            continue
+        if num > 0:
+            out[code] = num
+    return out
+
+
+def current_levels_mapping():
+    """Return {online: {...}, pos: {...}, no_purchase: int|None} from SyncCursor with clean defaults."""
+    base = default_levels_mapping()
+    cursor = SyncCursor.objects.filter(key=LEVELS_MAPPING_CURSOR_KEY).first()
+    val = (cursor.value or {}) if cursor else {}
+    if not isinstance(val, dict):
+        return base
+    no_purchase = base["no_purchase"]
+    if "no_purchase" in val:
+        raw_np = val.get("no_purchase")
+        if raw_np in (None, ""):
+            no_purchase = None
+        else:
+            try:
+                num = int(raw_np)
+                if num > 0:
+                    no_purchase = num
+            except (TypeError, ValueError):
+                pass
+    return {
+        "online": _clean_channel_map(val.get("online"), base["online"]),
+        "pos": _clean_channel_map(val.get("pos"), base["pos"]),
+        "no_purchase": no_purchase,
+    }
+
+
+def save_levels_mapping(payload):
+    """Validate and persist level mapping to SyncCursor."""
+    if not isinstance(payload, dict):
+        raise ValueError("ساختار نگاشت سطوح نامعتبر است.")
+    base = default_levels_mapping()
+    cleaned = {
+        "online": {},
+        "pos": {},
+        "no_purchase": None,
+    }
+    for channel in ("online", "pos"):
+        raw_map = payload.get(channel)
+        if raw_map is None:
+            cleaned[channel] = dict(base[channel])
+            continue
+        if not isinstance(raw_map, dict):
+            raise ValueError("ساختار نگاشت کانال نامعتبر است.")
+        for k, v in raw_map.items():
+            code = str(k or "").strip().upper()
+            if not code or v in (None, ""):
+                continue
+            try:
+                num = int(v)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"شناسه سطح سایت برای {code} باید عدد باشد.") from exc
+            if num <= 0:
+                raise ValueError(f"شناسه سطح سایت برای {code} باید بزرگ‌تر از صفر باشد.")
+            cleaned[channel][code] = num
+
+    raw_np = payload.get("no_purchase")
+    if raw_np not in (None, ""):
+        try:
+            num = int(raw_np)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("شناسه سطح بدون خرید باید عدد باشد.") from exc
+        if num <= 0:
+            raise ValueError("شناسه سطح بدون خرید باید بزرگ‌تر از صفر باشد.")
+        cleaned["no_purchase"] = num
+
+    cursor, _ = SyncCursor.objects.get_or_create(key=LEVELS_MAPPING_CURSOR_KEY, defaults={"value": cleaned})
+    cursor.value = cleaned
+    cursor.save(update_fields=["value", "updated_at"])
+    return current_levels_mapping()
+
+
+def levels_mapping_metadata():
+    """Return active IQ tiers + site CustomerLevel options for the Settings mapping UI."""
+    rs = active_rule_set()
+    rules = rs.rules if rs else default_rules()
+    seen = {}
+    for _ch, tiers in tier_lists(rules):
+        for t in tiers:
+            raw_code = str(t.get("code") or "").strip().upper()
+            base_code = raw_code[len(ONLINE_CODE_PREFIX):] if raw_code.startswith(ONLINE_CODE_PREFIX) else raw_code
+            if base_code and base_code not in seen:
+                seen[base_code] = str(t.get("title") or base_code)
+    iq_tiers = [{"code": code, "title": title} for code, title in seen.items()]
+    site_levels = list(CustomerLevel.objects.order_by("sort_order", "source_id").values("source_id", "title"))
+    return {
+        "mapping": current_levels_mapping(),
+        "iq_tiers": iq_tiers,
+        "site_levels": site_levels,
+    }
+
+
+def resolve_level_id(
+    tier_code,
+    *,
+    channel=None,
+    mapping=None,
+    no_purchase_level_id=DEFAULT_NO_PURCHASE_LEVEL_ID,
+):
+    """Map an IQ Customer.tier_code + channel ('online'|'pos') to Elinor's numeric level_id."""
     code = (tier_code or "").strip().upper()
     if not code:
+        if mapping is not None and "no_purchase" in mapping:
+            return mapping.get("no_purchase")
         return no_purchase_level_id
-    table = mapping if mapping is not None else DEFAULT_TIER_TO_LEVEL_ID
+
+    effective_channel = "online" if code.startswith(ONLINE_CODE_PREFIX) else (channel if channel in ("online", "pos") else "online")
+    base_code = code[len(ONLINE_CODE_PREFIX):] if code.startswith(ONLINE_CODE_PREFIX) else code
+
+    if mapping is not None and ("online" in mapping or "pos" in mapping):
+        table = mapping.get(effective_channel) or {}
+    elif mapping is not None:
+        table = mapping
+    else:
+        table = DEFAULT_POS_TIER_TO_LEVEL_ID if effective_channel == "pos" else DEFAULT_ONLINE_TIER_TO_LEVEL_ID
+
     if code in table:
         return table[code]
-    if code.startswith(ONLINE_CODE_PREFIX):
-        base_code = code[len(ONLINE_CODE_PREFIX):]
-        if base_code in table:
-            return table[base_code]
+    if base_code in table:
+        return table[base_code]
     return None
 
 
@@ -129,6 +279,18 @@ def _iter_batches(items, size):
         yield items[idx:idx + size]
 
 
+def _customer_channel_counts(customer_ids=None):
+    """Return (online_counts, pos_counts) dicts keyed by customer_id."""
+    order_qs = Order.objects.filter(customer_id__isnull=False).exclude(status__in=_EXCLUDED_ONLINE_STATUSES)
+    pos_qs = PosSale.objects.filter(customer_id__isnull=False, deleted_at__isnull=True, is_cancelled=False, type="sell")
+    if customer_ids is not None:
+        order_qs = order_qs.filter(customer_id__in=customer_ids)
+        pos_qs = pos_qs.filter(customer_id__in=customer_ids)
+    online_counts = dict(order_qs.values("customer_id").annotate(c=Count("id")).values_list("customer_id", "c"))
+    pos_counts = dict(pos_qs.values("customer_id").annotate(c=Count("id")).values_list("customer_id", "c"))
+    return online_counts, pos_counts
+
+
 def export_customer_levels(
     *,
     client=None,
@@ -140,8 +302,9 @@ def export_customer_levels(
     mapping=None,
 ):
     """Collect customer tier mappings and optionally push them in batches to Elinor."""
+    active_mapping = mapping if mapping is not None else current_levels_mapping()
     no_purchase_id = DEFAULT_NO_PURCHASE_LEVEL_ID if include_no_purchase else None
-    qs = Customer.objects.order_by("source_id").only("id", "source_id", "mobile", "tier_code")
+    qs = Customer.objects.order_by("source_id").only("id", "source_id", "mobile", "tier_code", "tier_channel")
 
     mobile_filter = {canonical_mobile(m) for m in (mobiles or []) if canonical_mobile(m)}
     if not mobile_filter:
@@ -149,7 +312,7 @@ def export_customer_levels(
         if op_ids:
             qs = qs.exclude(pk__in=op_ids)
 
-    payload_rows = []
+    customers = []
     seen_mobiles = set()
     skipped_reasons = Counter()
     total_scanned = 0
@@ -165,14 +328,37 @@ def export_customer_levels(
         if mobile in seen_mobiles:
             skipped_reasons["duplicate_mobile"] += 1
             continue
-        level_id = resolve_level_id(customer.tier_code, mapping=mapping, no_purchase_level_id=no_purchase_id)
+        seen_mobiles.add(mobile)
+        customers.append((customer, mobile))
+        if limit and len(customers) >= limit:
+            break
+
+    need_channel_lookup = [c.id for c, _m in customers if c.tier_code and c.tier_channel not in ("online", "pos")]
+    online_counts, pos_counts = _customer_channel_counts(need_channel_lookup) if need_channel_lookup else ({}, {})
+
+    payload_rows = []
+    for customer, mobile in customers:
+        if customer.tier_channel in ("online", "pos"):
+            ch = customer.tier_channel
+        else:
+            oc = online_counts.get(customer.id, 0)
+            pc = pos_counts.get(customer.id, 0)
+            ch = "pos" if pc >= oc and pc > 0 else "online"
+
+        eff_no_purchase = no_purchase_id
+        if isinstance(active_mapping, dict) and "no_purchase" in active_mapping and include_no_purchase:
+            eff_no_purchase = active_mapping.get("no_purchase")
+
+        level_id = resolve_level_id(
+            customer.tier_code,
+            channel=ch,
+            mapping=active_mapping,
+            no_purchase_level_id=eff_no_purchase,
+        )
         if level_id is None:
             skipped_reasons[f"unmapped:{customer.tier_code or 'empty'}"] += 1
             continue
-        seen_mobiles.add(mobile)
         payload_rows.append({"mobile": mobile, "level_id": level_id})
-        if limit and len(payload_rows) >= limit:
-            break
 
     result = {
         "dry_run": dry_run,

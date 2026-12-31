@@ -1,6 +1,7 @@
 import pytest
 
 from apps.customers.models import Customer
+from apps.sales.models import Order, PosSale
 from apps.integrations.elinor.client import ElinorApiError
 from apps.integrations.elinor.level_export import (
     DEFAULT_NO_PURCHASE_LEVEL_ID,
@@ -8,6 +9,7 @@ from apps.integrations.elinor.level_export import (
     export_customer_levels,
     resolve_level_id,
     run_customer_levels_export,
+    save_levels_mapping,
 )
 
 
@@ -32,9 +34,12 @@ class _FakeSession:
 
 
 def test_resolve_level_id_handles_base_online_empty_and_unknown():
-    assert resolve_level_id("VIP") == 1
-    assert resolve_level_id("BRONZE_3") == 8
-    assert resolve_level_id("ONLINE_GOLD_1") == 3
+    assert resolve_level_id("VIP", channel="online") == 1
+    assert resolve_level_id("VIP", channel="pos") == 11
+    assert resolve_level_id("GOLD_2", channel="pos") == 15
+    assert resolve_level_id("BRONZE_3", channel="online") == 8
+    assert resolve_level_id("BRONZE_3", channel="pos") == 19
+    assert resolve_level_id("ONLINE_GOLD_1", channel="pos") == 3
     assert resolve_level_id("") == DEFAULT_NO_PURCHASE_LEVEL_ID
     assert resolve_level_id(None) == DEFAULT_NO_PURCHASE_LEVEL_ID
     assert resolve_level_id("", no_purchase_level_id=None) is None
@@ -116,3 +121,23 @@ def test_run_customer_levels_export_respects_60_day_schedule(settings):
     second = run_customer_levels_export(client=client, if_due=True)
     assert second["skipped"] == "not_due"
     assert len(session.calls) == 1
+
+
+@pytest.mark.django_db
+def test_export_splits_pos_and_online_and_uses_saved_mapping():
+    c_pos = Customer.objects.create(source_id=301, mobile="09120000021", tier_code="VIP", tier_channel=None)
+    PosSale.objects.create(source_id=9001, customer=c_pos, type="sell", branch="SARI", total_amount=1_000_000)
+    Customer.objects.create(source_id=302, mobile="09120000022", tier_code="VIP", tier_channel="online")
+
+    saved = save_levels_mapping({
+        "online": {"VIP": 1},
+        "pos": {"VIP": 11},
+        "no_purchase": 27,
+    })
+    assert saved["pos"]["VIP"] == 11
+
+    dry = export_customer_levels(dry_run=True)
+    assert dry["sample_payload"] == [
+        {"mobile": "09120000021", "level_id": 11},
+        {"mobile": "09120000022", "level_id": 1},
+    ]

@@ -23,7 +23,9 @@ from apps.integrations.elinor.level_export import (
     LEVELS_CURSOR_KEY,
     levels_export_configured,
     levels_export_interval_days,
+    levels_mapping_metadata,
     run_customer_levels_export,
+    save_levels_mapping,
 )
 from apps.integrations.elinor.models import ElinorApiConfig, SyncCursor, SyncRun
 from apps.integrations.elinor.sync import POS_BRANCH_STORE_IDS, clear_stuck_sync_runs, pos_range_activity, pos_week_activity
@@ -165,6 +167,7 @@ def _levels_export_status():
         "updated_count": report.get("updated_count", cval.get("updated_count", 0)),
         "errors_count": report.get("errors_count", cval.get("errors_count", 0)),
         "error": latest.error_message if latest and latest.status == SyncRun.STATUS_FAILED else "",
+        **levels_mapping_metadata(),
     }
 
 
@@ -193,6 +196,16 @@ def trigger_levels_export(request):
         )
     Thread(target=_run_levels_export_bg, daemon=True).start()
     return Response({"ok": True, "message": "ارسال سطح مشتریان به سایت الینور آغاز شد."})
+
+
+@api_view(["PUT"])
+@permission_classes([IsSuperAdmin])
+def levels_export_mapping(request):
+    try:
+        mapping = save_levels_mapping(request.data)
+    except ValueError as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return Response({"ok": True, "mapping": mapping})
 
 
 @api_view(["PUT"])

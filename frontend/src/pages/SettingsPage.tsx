@@ -96,6 +96,14 @@ export function SettingsPage() {
   const [syncing, setSyncing] = useState(false);
   const [exportingLevels, setExportingLevels] = useState(false);
   const [levelsMessage, setLevelsMessage] = useState("");
+  const [mappingOpen, setMappingOpen] = useState(false);
+  const [savingMapping, setSavingMapping] = useState(false);
+  const [mappingMessage, setMappingMessage] = useState("");
+  const [levelMapDraft, setLevelMapDraft] = useState<{
+    online: Record<string, string>;
+    pos: Record<string, string>;
+    no_purchase: string;
+  } | null>(null);
   const [message, setMessage] = useState("");
   const [posFrom, setPosFrom] = useState("2026-09-12");
   const [posTo, setPosTo] = useState(todayIso);
@@ -136,7 +144,15 @@ export function SettingsPage() {
     if (!data || !canManage) return;
     if (data.api.base_url) setApiBase(data.api.base_url);
     if (data.api.username) setApiUsername(data.api.username);
-  }, [canManage, data]);
+    if (data.levels_export?.mapping && !levelMapDraft) {
+      const m = data.levels_export.mapping;
+      setLevelMapDraft({
+        online: Object.fromEntries(Object.entries(m.online || {}).map(([k, v]) => [k, String(v)])),
+        pos: Object.fromEntries(Object.entries(m.pos || {}).map(([k, v]) => [k, String(v)])),
+        no_purchase: m.no_purchase != null ? String(m.no_purchase) : "",
+      });
+    }
+  }, [canManage, data, levelMapDraft]);
 
   useEffect(() => {
     if (!canManage) return;
@@ -554,35 +570,154 @@ export function SettingsPage() {
                   <p className="text-xs text-rose">{data.levels_export.error}</p>
                 ) : null}
                 {canManage ? (
-                  <div className="space-y-2 pt-1">
-                    <Button
-                      disabled={exportingLevels || !data.levels_export?.configured || data.levels_export?.running}
-                      onClick={async () => {
-                        setExportingLevels(true);
-                        setLevelsMessage("");
-                        try {
-                          const res = await systemService.exportCustomerLevels();
-                          setLevelsMessage(res.message || "ارسال سطح مشتریان آغاز شد.");
-                          setData(await systemService.status());
-                        } catch (err) {
-                          setLevelsMessage(
-                            err instanceof ApiError ? err.message : "شروع ارسال سطح مشتریان انجام نشد.",
-                          );
-                        } finally {
-                          setExportingLevels(false);
-                        }
-                      }}
-                    >
-                      {exportingLevels || data.levels_export?.running
-                        ? "در حال ارسال سطح مشتریان..."
-                        : "ارسال دستی سطح مشتریان"}
-                    </Button>
+                  <div className="space-y-2.5 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        disabled={exportingLevels || !data.levels_export?.configured || data.levels_export?.running}
+                        onClick={async () => {
+                          setExportingLevels(true);
+                          setLevelsMessage("");
+                          try {
+                            const res = await systemService.exportCustomerLevels();
+                            setLevelsMessage(res.message || "ارسال سطح مشتریان آغاز شد.");
+                            setData(await systemService.status());
+                          } catch (err) {
+                            setLevelsMessage(
+                              err instanceof ApiError ? err.message : "شروع ارسال سطح مشتریان انجام نشد.",
+                            );
+                          } finally {
+                            setExportingLevels(false);
+                          }
+                        }}
+                      >
+                        {exportingLevels || data.levels_export?.running
+                          ? "در حال ارسال سطح مشتریان..."
+                          : "ارسال دستی سطح مشتریان"}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        onClick={() => {
+                          setMappingOpen((v) => !v);
+                          setMappingMessage("");
+                        }}
+                      >
+                        {mappingOpen ? "بستن تنظیمات سطوح" : "تنظیم اتصال سطوح"}
+                      </Button>
+                    </div>
                     {!data.levels_export?.configured ? (
                       <p className="text-[11px] text-faint">
                         ابتدا ELINOR_LEVELS_API_URL و ELINOR_LEVELS_API_KEY را در env سرور تنظیم کنید.
                       </p>
                     ) : null}
                     {levelsMessage ? <p className="text-xs text-muted">{levelsMessage}</p> : null}
+
+                    {mappingOpen && levelMapDraft ? (
+                      <div className="mt-2 space-y-2.5 rounded-2xl border border-line bg-elevated p-3">
+                        <div className="text-[11.5px] font-semibold text-ink">
+                          نگاشت کد سطح IQ به شناسه سطح در سایت الینور
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full border-collapse text-right text-[11.5px]">
+                            <thead>
+                              <tr className="border-b border-line text-[11px] text-faint">
+                                <th className="py-1.5 font-medium">سطح IQ</th>
+                                <th className="px-1.5 py-1.5 font-medium">کد اینترنتی</th>
+                                <th className="px-1.5 py-1.5 font-medium">کد فروشگاه (حضوری)</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {(data.levels_export?.iq_tiers || []).map((t) => (
+                                <tr key={t.code} className="border-b border-line/50">
+                                  <td className="py-1.5 font-medium text-ink">{t.title}</td>
+                                  <td className="px-1.5 py-1">
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      dir="ltr"
+                                      value={levelMapDraft.online[t.code] ?? ""}
+                                      onChange={(e) =>
+                                        setLevelMapDraft((cur) =>
+                                          cur
+                                            ? { ...cur, online: { ...cur.online, [t.code]: e.target.value } }
+                                            : cur,
+                                        )
+                                      }
+                                      className="h-7 w-16 rounded-lg border border-line bg-surface px-1.5 text-center text-xs text-ink outline-none focus:border-accent"
+                                    />
+                                  </td>
+                                  <td className="px-1.5 py-1">
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      dir="ltr"
+                                      value={levelMapDraft.pos[t.code] ?? ""}
+                                      onChange={(e) =>
+                                        setLevelMapDraft((cur) =>
+                                          cur ? { ...cur, pos: { ...cur.pos, [t.code]: e.target.value } } : cur,
+                                        )
+                                      }
+                                      className="h-7 w-16 rounded-lg border border-line bg-surface px-1.5 text-center text-xs text-ink outline-none focus:border-accent"
+                                    />
+                                  </td>
+                                </tr>
+                              ))}
+                              <tr>
+                                <td className="py-1.5 font-medium text-ink">بدون خرید</td>
+                                <td colSpan={2} className="px-1.5 py-1">
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    dir="ltr"
+                                    value={levelMapDraft.no_purchase}
+                                    onChange={(e) =>
+                                      setLevelMapDraft((cur) =>
+                                        cur ? { ...cur, no_purchase: e.target.value } : cur,
+                                      )
+                                    }
+                                    className="h-7 w-16 rounded-lg border border-line bg-surface px-1.5 text-center text-xs text-ink outline-none focus:border-accent"
+                                  />
+                                </td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <Button
+                            type="button"
+                            disabled={savingMapping}
+                            onClick={async () => {
+                              setSavingMapping(true);
+                              setMappingMessage("");
+                              try {
+                                const toNums = (rec: Record<string, string>) =>
+                                  Object.fromEntries(
+                                    Object.entries(rec).map(([k, v]) => [k, v.trim() ? Number(v) : null]),
+                                  );
+                                await systemService.saveLevelsMapping({
+                                  online: toNums(levelMapDraft.online),
+                                  pos: toNums(levelMapDraft.pos),
+                                  no_purchase: levelMapDraft.no_purchase.trim()
+                                    ? Number(levelMapDraft.no_purchase)
+                                    : null,
+                                });
+                                setData(await systemService.status());
+                                setMappingMessage("اتصال سطوح با موفقیت ذخیره شد.");
+                              } catch (err) {
+                                setMappingMessage(
+                                  err instanceof ApiError ? err.message : "ذخیره اتصال سطوح انجام نشد.",
+                                );
+                              } finally {
+                                setSavingMapping(false);
+                              }
+                            }}
+                          >
+                            {savingMapping ? "در حال ذخیره..." : "ذخیره اتصال سطوح"}
+                          </Button>
+                          {mappingMessage ? <span className="text-[11px] text-muted">{mappingMessage}</span> : null}
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
               </section>

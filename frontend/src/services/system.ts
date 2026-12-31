@@ -14,6 +14,11 @@ export const systemService = {
   syncNow: () => api<{ ok: boolean; message?: string }>("/system/sync/", { method: "POST" }),
   stopSync: () => api<{ ok: boolean; message?: string }>("/system/sync/stop/", { method: "POST" }),
   exportCustomerLevels: () => api<{ ok: boolean; message?: string }>("/system/levels-export/", { method: "POST" }),
+  saveLevelsMapping: (body: {
+    online: Record<string, number | null>;
+    pos: Record<string, number | null>;
+    no_purchase: number | null;
+  }) => api<{ ok: boolean }>("/system/levels-export/mapping/", { method: "PUT", body: JSON.stringify(body) }),
   syncPosRange: (body: { from: string; to: string; branches: string[]; force?: boolean }) =>
     api<{ ok: boolean; message?: string }>("/system/sync/", { method: "POST", body: JSON.stringify(body) }),
   syncCoverage: (from: string, to: string) =>
