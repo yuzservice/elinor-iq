@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ChevronLeftIcon, ChevronRightIcon } from "../../components/JalaliDatePicker";
 import { toFaDigits, toEnDigits } from "../../lib/dates";
 import { formatDateTime } from "../../lib/format";
 import { ApiError } from "../../services/api";
@@ -105,9 +106,9 @@ export function TargetsPanel({ initialYear }: { initialYear: number }) {
           <p className="m-0 mt-1 text-xs text-faint">مبالغ به میلیون تومان، با همان معیار کارت فروش صفحه خانه. تارگت کل = جمع {toFaDigits(visibleLines().length)} شعبه.</p>
         </div>
         <div className="flex items-center gap-1.5">
-          <button type="button" aria-label="سال قبل" className={GHOST} disabled={busy} onClick={() => setYear(year - 1)}>›</button>
+          <button type="button" aria-label="سال قبل" className={`${GHOST} inline-flex items-center justify-center`} disabled={busy} onClick={() => setYear(year - 1)}><ChevronRightIcon /></button>
           <span className="min-w-14 text-center text-sm font-semibold text-ink">{toFaDigits(year)}</span>
-          <button type="button" aria-label="سال بعد" className={GHOST} disabled={busy} onClick={() => setYear(year + 1)}>‹</button>
+          <button type="button" aria-label="سال بعد" className={`${GHOST} inline-flex items-center justify-center`} disabled={busy} onClick={() => setYear(year + 1)}><ChevronLeftIcon /></button>
         </div>
       </div>
 

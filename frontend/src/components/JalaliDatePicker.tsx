@@ -14,6 +14,40 @@ import { IconButton } from "./ui";
 
 const WEEKDAYS = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
 
+export function ChevronRightIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0"
+      aria-hidden="true"
+    >
+      <path d="M6 3.5 10.5 8 6 12.5" />
+    </svg>
+  );
+}
+
+export function ChevronLeftIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0"
+      aria-hidden="true"
+    >
+      <path d="M10 3.5 5.5 8 10 12.5" />
+    </svg>
+  );
+}
+
 export function JalaliDateRange({
   from,
   to,
@@ -140,13 +174,13 @@ export function JalaliDateField({
       >
         <div className="mb-3 flex items-center justify-between">
           <IconButton type="button" onClick={() => shiftMonth(-1)} aria-label="ماه قبل">
-            ›
+            <ChevronRightIcon />
           </IconButton>
           <div className="text-sm font-bold text-ink">
             {jalaliMonthName(cursor.jm)} {toFaDigits(cursor.jy)}
           </div>
           <IconButton type="button" onClick={() => shiftMonth(1)} aria-label="ماه بعد">
-            ‹
+            <ChevronLeftIcon />
           </IconButton>
         </div>
         <div className="mb-2 grid grid-cols-7 text-center text-[11px] text-faint font-semibold">
@@ -245,9 +279,9 @@ export function JalaliRangePopover({ from, to, max, onApply, onClose }: {
   return (
     <div ref={root} role="dialog" aria-label="انتخاب بازه تاریخ" className="absolute right-0 top-[calc(100%+8px)] z-40 flex w-[292px] flex-col gap-2.5 rounded-2xl border border-line bg-elevated p-3.5 shadow-2xl">
       <div className="flex items-center justify-between">
-        <button type="button" onClick={() => shift(-1)} aria-label="ماه قبل" className="h-8 w-8 cursor-pointer rounded-[9px] border-0 bg-transparent text-base text-muted hover:bg-hover">›</button>
+        <button type="button" onClick={() => shift(-1)} aria-label="ماه قبل" className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] border-0 bg-transparent text-muted hover:bg-hover"><ChevronRightIcon /></button>
         <span className="text-sm font-semibold text-ink">{jalaliMonthName(cursor.jm)} {toFaDigits(cursor.jy)}</span>
-        <button type="button" onClick={() => shift(1)} aria-label="ماه بعد" className="h-8 w-8 cursor-pointer rounded-[9px] border-0 bg-transparent text-base text-muted hover:bg-hover">‹</button>
+        <button type="button" onClick={() => shift(1)} aria-label="ماه بعد" className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] border-0 bg-transparent text-muted hover:bg-hover"><ChevronLeftIcon /></button>
       </div>
       <div className="grid grid-cols-7 gap-0.5 text-center">
         {WEEKDAYS.map((day) => <span key={day} className="py-1 text-[11.5px] text-faint">{day}</span>)}
@@ -563,7 +597,7 @@ export function JalaliRangeField({
                     aria-label="ماه قبل"
                     className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-line bg-elevated text-sm text-muted hover:bg-hover hover:text-ink"
                   >
-                    ›
+                    <ChevronRightIcon />
                   </button>
                   <button
                     type="button"
@@ -578,7 +612,7 @@ export function JalaliRangeField({
                     aria-label="ماه بعد"
                     className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-line bg-elevated text-sm text-muted hover:bg-hover hover:text-ink"
                   >
-                    ‹
+                    <ChevronLeftIcon />
                   </button>
                 </div>
 
@@ -588,17 +622,17 @@ export function JalaliRangeField({
                       <button
                         type="button"
                         onClick={() => setCursor((c) => ({ ...c, jy: c.jy - 1 }))}
-                        className="cursor-pointer rounded-full border border-line bg-transparent px-2.5 py-1 text-xs text-muted hover:bg-hover hover:text-ink"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-line bg-transparent px-2.5 py-1 text-xs text-muted hover:bg-hover hover:text-ink"
                       >
-                        › سال قبل
+                        <ChevronRightIcon /> سال قبل
                       </button>
                       <strong className="tabular text-sm text-ink">{toFaDigits(cursor.jy)}</strong>
                       <button
                         type="button"
                         onClick={() => setCursor((c) => ({ ...c, jy: c.jy + 1 }))}
-                        className="cursor-pointer rounded-full border border-line bg-transparent px-2.5 py-1 text-xs text-muted hover:bg-hover hover:text-ink"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-line bg-transparent px-2.5 py-1 text-xs text-muted hover:bg-hover hover:text-ink"
                       >
-                        سال بعد ‹
+                        سال بعد <ChevronLeftIcon />
                       </button>
                     </div>
                     <div className="grid grid-cols-3 gap-1.5">
