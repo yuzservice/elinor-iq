@@ -1,4 +1,5 @@
 import pytest
+from django.utils import timezone
 
 from apps.customers.models import Customer
 from apps.sales.models import Order, PosSale
@@ -126,7 +127,7 @@ def test_run_customer_levels_export_respects_60_day_schedule(settings):
 @pytest.mark.django_db
 def test_export_splits_pos_and_online_and_uses_saved_mapping():
     c_pos = Customer.objects.create(source_id=301, mobile="09120000021", tier_code="VIP", tier_channel=None)
-    PosSale.objects.create(source_id=9001, customer=c_pos, type="sell", store_source_id=1)
+    PosSale.objects.create(source_id=9001, customer=c_pos, type="sell", store_source_id=1, created_at=timezone.now())
     Customer.objects.create(source_id=302, mobile="09120000022", tier_code="VIP", tier_channel="online")
 
     saved = save_levels_mapping({
