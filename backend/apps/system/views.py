@@ -22,6 +22,7 @@ from apps.integrations.elinor.client import current_elinor_credentials
 from apps.integrations.elinor.level_export import (
     LEVELS_CURSOR_KEY,
     clear_stale_levels_runs,
+    get_levels_checkpoint,
     levels_export_configured,
     levels_export_interval_days,
     levels_mapping_metadata,
@@ -169,6 +170,7 @@ def _levels_export_status():
         "errors_count": report.get("errors_count", cval.get("errors_count", 0)),
         "batches": report.get("batches", 0),
         "total_batches": report.get("total_batches", 0),
+        "has_checkpoint": bool(get_levels_checkpoint()),
         "error": latest.error_message if latest and latest.status == SyncRun.STATUS_FAILED else "",
         **levels_mapping_metadata(),
     }

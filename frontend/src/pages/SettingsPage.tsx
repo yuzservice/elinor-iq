@@ -594,7 +594,9 @@ export function SettingsPage() {
                       >
                         {exportingLevels || data.levels_export?.running
                           ? "در حال ارسال سطح مشتریان..."
-                          : "ارسال دستی سطح مشتریان"}
+                          : data.levels_export?.has_checkpoint
+                            ? "ادامه ارسال سطح مشتریان"
+                            : "ارسال دستی سطح مشتریان"}
                       </Button>
                       <Button
                         variant="ghost"

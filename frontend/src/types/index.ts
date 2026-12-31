@@ -386,6 +386,7 @@ export type SystemStatus = {
     errors_count: number;
     batches?: number;
     total_batches?: number;
+    has_checkpoint?: boolean;
     error: string;
     mapping?: {
       online: Record<string, number>;

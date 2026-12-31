@@ -22,8 +22,10 @@ from .models import SyncCursor, SyncRun
 logger = logging.getLogger(__name__)
 
 LEVELS_CURSOR_KEY = "customer_levels_export"
+LEVELS_CHECKPOINT_CURSOR_KEY = "customer_levels_export_checkpoint"
 LEVELS_MAPPING_CURSOR_KEY = "customer_levels_mapping"
 DEFAULT_LEVELS_EXPORT_INTERVAL_DAYS = 60
+DEFAULT_LEVELS_BATCH_SIZE = 200
 
 DEFAULT_ONLINE_TIER_TO_LEVEL_ID = {
     "VIP": 1,
@@ -296,16 +298,20 @@ def export_customer_levels(
     client=None,
     mobiles=None,
     limit=None,
-    batch_size=50,
+    batch_size=DEFAULT_LEVELS_BATCH_SIZE,
     dry_run=True,
     include_no_purchase=True,
     mapping=None,
+    resume_after_source_id=0,
     on_progress=None,
+    on_batch_done=None,
 ):
     """Collect customer tier mappings and optionally push them in batches to Elinor."""
     active_mapping = mapping if mapping is not None else current_levels_mapping()
     no_purchase_id = DEFAULT_NO_PURCHASE_LEVEL_ID if include_no_purchase else None
     qs = Customer.objects.order_by("source_id").only("id", "source_id", "mobile", "tier_code", "tier_channel")
+    if resume_after_source_id:
+        qs = qs.filter(source_id__gt=resume_after_source_id)
 
     mobile_filter = {canonical_mobile(m) for m in (mobiles or []) if canonical_mobile(m)}
     if not mobile_filter:
@@ -318,7 +324,7 @@ def export_customer_levels(
     skipped_reasons = Counter()
     total_scanned = 0
 
-    for customer in qs.iterator(chunk_size=1000):
+    for customer in qs.iterator(chunk_size=2000):
         mobile = canonical_mobile(customer.mobile)
         if mobile_filter and mobile not in mobile_filter:
             continue
@@ -338,6 +344,7 @@ def export_customer_levels(
     online_counts, pos_counts = _customer_channel_counts(need_channel_lookup) if need_channel_lookup else ({}, {})
 
     payload_rows = []
+    row_source_ids = []
     for customer, mobile in customers:
         if customer.tier_channel in ("online", "pos"):
             ch = customer.tier_channel
@@ -360,6 +367,7 @@ def export_customer_levels(
             skipped_reasons[f"unmapped:{customer.tier_code or 'empty'}"] += 1
             continue
         payload_rows.append({"mobile": mobile, "level_id": level_id})
+        row_source_ids.append(customer.source_id)
 
     result = {
         "dry_run": dry_run,
@@ -371,6 +379,7 @@ def export_customer_levels(
         "errors_count": 0,
         "errors": [],
         "sample_payload": payload_rows[:5],
+        "last_source_id": resume_after_source_id,
     }
     if dry_run or not payload_rows:
         return result
@@ -378,25 +387,36 @@ def export_customer_levels(
     active_client = client or ElinorLevelsClient()
     batch_size = max(1, int(batch_size))
     batches = list(_iter_batches(payload_rows, batch_size))
+    id_batches = list(_iter_batches(row_source_ids, batch_size))
     total_batches = len(batches)
     result["total_batches"] = total_batches
-    logger.info("Levels export starting: mapped=%d total_batches=%d batch_size=%d", len(payload_rows), total_batches, batch_size)
+    logger.info(
+        "Levels export starting: mapped=%d total_batches=%d batch_size=%d resume_after=%s",
+        len(payload_rows),
+        total_batches,
+        batch_size,
+        resume_after_source_id,
+    )
     if on_progress:
         on_progress(result)
-    for idx, batch in enumerate(batches, start=1):
+    for idx, (batch, batch_ids) in enumerate(zip(batches, id_batches), start=1):
         res = active_client.push_batch(batch)
         result["batches"] += 1
         result["updated_count"] += res["updated_count"]
         result["errors_count"] += res["errors_count"]
+        result["last_source_id"] = batch_ids[-1]
         if res["errors"]:
             result["errors"].extend(res["errors"][:50 - len(result["errors"])])
+        if on_batch_done:
+            on_batch_done(result)
         if idx == 1 or idx % 10 == 0 or idx == total_batches:
             logger.info(
-                "Levels export progress: batch=%d/%d updated=%d errors=%d",
+                "Levels export progress: batch=%d/%d updated=%d errors=%d last_source_id=%s",
                 idx,
                 total_batches,
                 result["updated_count"],
                 result["errors_count"],
+                result["last_source_id"],
             )
             if on_progress:
                 on_progress(result)
@@ -426,14 +446,27 @@ def clear_stale_levels_runs(minutes=3):
             run.save(update_fields=["status", "finished_at", "error_message"])
 
 
-def run_customer_levels_export(*, client=None, batch_size=100, force=False, if_due=False):
-    """Run a tracked customer levels export, enforcing the 60-day schedule when if_due=True."""
+def get_levels_checkpoint():
+    cursor = SyncCursor.objects.filter(key=LEVELS_CHECKPOINT_CURSOR_KEY).first()
+    val = (cursor.value or {}) if cursor else {}
+    return val if isinstance(val, dict) and int(val.get("last_source_id") or 0) > 0 else None
+
+
+def run_customer_levels_export(*, client=None, batch_size=DEFAULT_LEVELS_BATCH_SIZE, force=False, if_due=False, restart=False):
+    """Run a tracked, checkpoint-resumable customer levels export (60-day schedule when if_due=True)."""
     if if_due and client is None and not levels_export_configured():
         return {"skipped": "not_configured"}
 
+    checkpoint_cursor, _ = SyncCursor.objects.get_or_create(key=LEVELS_CHECKPOINT_CURSOR_KEY, defaults={"value": {}})
+    if restart:
+        checkpoint_cursor.value = {}
+        checkpoint_cursor.save(update_fields=["value", "updated_at"])
+    cp = checkpoint_cursor.value if isinstance(checkpoint_cursor.value, dict) else {}
+    resume_after = int(cp.get("last_source_id") or 0)
+
     interval_days = levels_export_interval_days()
     cursor, _ = SyncCursor.objects.get_or_create(key=LEVELS_CURSOR_KEY, defaults={"value": {}})
-    if if_due and not force:
+    if if_due and not force and resume_after == 0:
         last_dt = parse_datetime(str((cursor.value or {}).get("last_success_at") or ""))
         if last_dt is not None:
             next_due = last_dt + timedelta(days=interval_days)
@@ -447,17 +480,36 @@ def run_customer_levels_export(*, client=None, batch_size=100, force=False, if_d
             return {"skipped": "already_running"}
         raise ElinorApiError("ارسال سطح مشتریان هم‌اکنون در حال اجرا است.")
 
+    base_updated = int(cp.get("updated_count") or 0)
+    base_errors = int(cp.get("errors_count") or 0)
+    base_batches = int(cp.get("batches") or 0)
+
     run = SyncRun.objects.create(
         kind=SyncRun.KIND_LEVELS,
         status=SyncRun.STATUS_RUNNING,
-        report={"heartbeat": timezone.now().isoformat()},
+        customers_upserted=base_updated,
+        requests_made=base_batches,
+        report={"heartbeat": timezone.now().isoformat(), "resumed_from": resume_after},
     )
 
+    def _on_batch_done(progress):
+        checkpoint_cursor.value = {
+            "last_source_id": progress["last_source_id"],
+            "updated_count": base_updated + progress["updated_count"],
+            "errors_count": base_errors + progress["errors_count"],
+            "batches": base_batches + progress["batches"],
+        }
+        checkpoint_cursor.save(update_fields=["value", "updated_at"])
+
     def _save_progress(progress):
-        run.customers_upserted = progress["updated_count"]
-        run.requests_made = progress["batches"]
+        run.customers_upserted = base_updated + progress["updated_count"]
+        run.requests_made = base_batches + progress["batches"]
         run.report = {
             **progress,
+            "updated_count": run.customers_upserted,
+            "errors_count": base_errors + progress["errors_count"],
+            "batches": progress["batches"],
+            "resumed_from": resume_after,
             "sample_payload": progress.get("sample_payload", [])[:5],
             "heartbeat": timezone.now().isoformat(),
         }
@@ -469,7 +521,9 @@ def run_customer_levels_export(*, client=None, batch_size=100, force=False, if_d
             batch_size=batch_size,
             dry_run=False,
             include_no_purchase=True,
+            resume_after_source_id=resume_after,
             on_progress=_save_progress,
+            on_batch_done=_on_batch_done,
         )
     except Exception as exc:
         run.status = SyncRun.STATUS_FAILED
@@ -478,21 +532,35 @@ def run_customer_levels_export(*, client=None, batch_size=100, force=False, if_d
         run.save(update_fields=["status", "finished_at", "error_message"])
         raise
 
+    total_updated = base_updated + summary["updated_count"]
+    total_errors = base_errors + summary["errors_count"]
+    total_batches = base_batches + summary["batches"]
+    final_report = {
+        **summary,
+        "updated_count": total_updated,
+        "errors_count": total_errors,
+        "batches": total_batches,
+        "resumed_from": resume_after,
+    }
+
     finished_at = timezone.now()
     next_due_at = finished_at + timedelta(days=interval_days)
     run.status = SyncRun.STATUS_SUCCESS
     run.finished_at = finished_at
-    run.customers_upserted = summary["updated_count"]
-    run.requests_made = summary["batches"]
-    run.report = summary
+    run.customers_upserted = total_updated
+    run.requests_made = total_batches
+    run.report = final_report
     run.save(update_fields=["status", "finished_at", "customers_upserted", "requests_made", "report"])
+
+    checkpoint_cursor.value = {}
+    checkpoint_cursor.save(update_fields=["value", "updated_at"])
 
     cursor.value = {
         "last_success_at": finished_at.isoformat(),
         "next_due_at": next_due_at.isoformat(),
         "mapped_count": summary["mapped_count"],
-        "updated_count": summary["updated_count"],
-        "errors_count": summary["errors_count"],
+        "updated_count": total_updated,
+        "errors_count": total_errors,
     }
     cursor.save(update_fields=["value", "updated_at"])
-    return {**summary, "next_due_at": next_due_at.isoformat()}
+    return {**final_report, "next_due_at": next_due_at.isoformat()}

@@ -8,6 +8,7 @@ from apps.integrations.elinor.level_export import (
     DEFAULT_NO_PURCHASE_LEVEL_ID,
     ElinorLevelsClient,
     export_customer_levels,
+    get_levels_checkpoint,
     resolve_level_id,
     run_customer_levels_export,
     save_levels_mapping,
@@ -142,3 +143,40 @@ def test_export_splits_pos_and_online_and_uses_saved_mapping():
         {"mobile": "09120000021", "level_id": 11},
         {"mobile": "09120000022", "level_id": 1},
     ]
+
+
+@pytest.mark.django_db
+def test_run_customer_levels_export_resumes_from_checkpoint_on_error(settings):
+    settings.ELINOR_LEVELS_API_URL = "https://example.test/v1/customer-import-levels-api"
+    settings.ELINOR_LEVELS_API_KEY = "test-token"
+    settings.ELINOR_LEVELS_EXPORT_INTERVAL_DAYS = 60
+
+    Customer.objects.create(source_id=401, mobile="09120000031", tier_code="VIP", tier_channel="online")
+    Customer.objects.create(source_id=402, mobile="09120000032", tier_code="VIP", tier_channel="online")
+
+    failing_session = _FakeSession([
+        _FakeResponse(200, {"message": "ok", "updated_count": 1, "errors_count": 0, "errors": []}),
+        _FakeResponse(500, {"message": "server error"}),
+        _FakeResponse(500, {"message": "server error"}),
+        _FakeResponse(500, {"message": "server error"}),
+    ])
+    failing_client = ElinorLevelsClient(session=failing_session, sleep=lambda _s: None)
+
+    with pytest.raises(ElinorApiError):
+        run_customer_levels_export(client=failing_client, batch_size=1, force=True)
+
+    cp = get_levels_checkpoint()
+    assert cp is not None
+    assert cp["last_source_id"] == 401
+    assert cp["updated_count"] == 1
+
+    resume_session = _FakeSession([
+        _FakeResponse(200, {"message": "ok", "updated_count": 1, "errors_count": 0, "errors": []}),
+    ])
+    resume_client = ElinorLevelsClient(session=resume_session, sleep=lambda _s: None)
+    resumed = run_customer_levels_export(client=resume_client, batch_size=1, if_due=True)
+
+    assert len(resume_session.calls) == 1
+    assert resume_session.calls[0]["json"]["users"] == [{"mobile": "09120000032", "level_id": 1}]
+    assert resumed["updated_count"] == 2
+    assert get_levels_checkpoint() is None
