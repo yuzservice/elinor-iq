@@ -511,7 +511,12 @@ def commission_shifts_preview(request):
     if branch is None:
         return Response({"detail": "شعبه نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
     try:
-        preview = preview_shifts(branch, request.data.get("date"), request.data.get("shifts"))
+        preview = preview_shifts(
+            branch,
+            request.data.get("date"),
+            request.data.get("shifts"),
+            staff_id=request.data.get("staff_id"),
+        )
     except Invalid as error:
         return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
     return Response(preview)

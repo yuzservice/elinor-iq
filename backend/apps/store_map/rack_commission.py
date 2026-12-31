@@ -369,6 +369,29 @@ def _parse_staff_range_args(staff_id, raw_from, raw_to):
     return sid, d_from, d_to
 
 
+def _shift_model_to_override_row(s):
+    allocs_qs = [a for a in s.line_allocations.all() if a.line and a.line.deleted_at is None]
+    if allocs_qs:
+        allocs = [(a.line_id, a.share_percent) for a in allocs_qs]
+        line_ids = [lid for lid, _ in allocs]
+    else:
+        line_ids = [l.id for l in s.lines.all() if l.deleted_at is None]
+        if not line_ids and s.use_staff_lines:
+            line_ids = [l.id for l in s.staff.lines.all() if l.deleted_at is None]
+        allocs = [(lid, Decimal("100.00")) for lid in line_ids]
+    return {
+        "staff_id": s.staff_id,
+        "minute_from": s.minute_from,
+        "minute_to": s.minute_to,
+        "use_staff_lines": s.use_staff_lines,
+        "line_ids": line_ids,
+        "allocs": allocs,
+        "rack_ids": [r.id for r in s.racks.all() if r.deleted_at is None],
+        "is_warehouse": s.is_warehouse,
+        "is_cashier": s.is_cashier,
+    }
+
+
 def _day_staff_commission_summary(branch, sid, day_date, day_shifts):
     """Compute saved rack + cashier commission for one staff member on one day (and per-slot breakdown)."""
     from .cashier_commission import cashier_commission_report
@@ -401,26 +424,7 @@ def _day_staff_commission_summary(branch, sid, day_date, day_shifts):
 
     by_shift = []
     for s in day_shifts:
-        allocs_qs = [a for a in s.line_allocations.all() if a.line and a.line.deleted_at is None]
-        if allocs_qs:
-            allocs = [(a.line_id, a.share_percent) for a in allocs_qs]
-            line_ids = [lid for lid, _ in allocs]
-        else:
-            line_ids = [l.id for l in s.lines.all() if l.deleted_at is None]
-            if not line_ids and s.use_staff_lines:
-                line_ids = [l.id for l in s.staff.lines.all() if l.deleted_at is None]
-            allocs = [(lid, Decimal("100.00")) for lid in line_ids]
-        row = {
-            "staff_id": sid,
-            "minute_from": s.minute_from,
-            "minute_to": s.minute_to,
-            "use_staff_lines": s.use_staff_lines,
-            "line_ids": line_ids,
-            "allocs": allocs,
-            "rack_ids": [r.id for r in s.racks.all() if r.deleted_at is None],
-            "is_warehouse": s.is_warehouse,
-            "is_cashier": s.is_cashier,
-        }
+        row = _shift_model_to_override_row(s)
         s_rack = rack_commission_report(params, override_shifts=[row])
         s_cash = cashier_commission_report({"branch": branch, "from": date_iso, "to": date_iso}, override_shifts=[row])
         ssr = next((r for r in (s_rack or {}).get("staff_rows", []) if r["staff_id"] == sid), None)
@@ -1185,7 +1189,7 @@ def rack_commission_report(params, today=None, override_shifts=None):
     }
 
 
-def preview_shifts(branch, raw_date, shifts_data):
+def preview_shifts(branch, raw_date, shifts_data, staff_id=None):
     """Dry-run rack + cashier commission preview for unsaved daily shifts without writing to DB."""
     from .cashier_commission import cashier_commission_report
 
@@ -1193,8 +1197,22 @@ def preview_shifts(branch, raw_date, shifts_data):
     date_iso = target_date.isoformat()
     params = {"branch": branch, "from": date_iso, "to": date_iso, "include_unracked": "0"}
 
-    rack_rep = rack_commission_report(params, override_shifts=cleaned)
-    cashier_rep = cashier_commission_report({"branch": branch, "from": date_iso, "to": date_iso}, override_shifts=cleaned)
+    override_for_day = cleaned
+    if staff_id is not None:
+        try:
+            sid_filter = int(staff_id)
+        except (TypeError, ValueError) as exc:
+            raise Invalid("کارمند انتخاب‌شده معتبر نیست.") from exc
+        other_shifts = (
+            StoreStaffShift.objects.filter(branch=branch, date=target_date, staff__deleted_at__isnull=True)
+            .exclude(staff_id=sid_filter)
+            .select_related("staff")
+            .prefetch_related("racks", "lines", "staff__lines", "line_allocations__line")
+        )
+        override_for_day = [_shift_model_to_override_row(s) for s in other_shifts] + cleaned
+
+    rack_rep = rack_commission_report(params, override_shifts=override_for_day)
+    cashier_rep = cashier_commission_report({"branch": branch, "from": date_iso, "to": date_iso}, override_shifts=override_for_day)
 
     has_sales = bool(
         (rack_rep and rack_rep["summary"].get("total_units", 0) > 0)

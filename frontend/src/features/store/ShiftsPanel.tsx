@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { JalaliDateField, JalaliRangeField } from "../../components/JalaliDatePicker";
 import { formatJalali, jalaliWeekday, toEnDigits, toFaDigits } from "../../lib/dates";
 import { formatNumber, formatToman, tehranTodayIso } from "../../lib/format";
@@ -58,11 +58,15 @@ export function ShiftsPanel() {
   });
   const [drafts, setDrafts] = useState<DraftShift[]>([]);
   const [rangeDays, setRangeDays] = useState<RangeDayDraft[]>([]);
+  const rangeDaysRef = useRef<RangeDayDraft[]>(rangeDays);
+  rangeDaysRef.current = rangeDays;
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
   const [preview, setPreview] = useState<ShiftsPreviewResponse | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [dirtyPreview, setDirtyPreview] = useState<{ date: string; seq: number } | null>(null);
+  const [previewingDate, setPreviewingDate] = useState<string | null>(null);
   const [openAddFor, setOpenAddFor] = useState<string | null>(null);
   const [openPctFor, setOpenPctFor] = useState<string | null>(null);
 
@@ -111,6 +115,8 @@ export function ShiftsPanel() {
     setMessage(null);
     setOpenAddFor(null);
     setOpenPctFor(null);
+    setDirtyPreview(null);
+    setPreviewingDate(null);
     try {
       const res = await storeMapService.commissionShiftsRange(b, staffId, from, to);
       setCatalog({ staff: res.staff, lines: res.lines, racks: res.racks });
@@ -207,6 +213,71 @@ export function ShiftsPanel() {
     };
   }, [branch, date, drafts, isRangeMode, loading]);
 
+  useEffect(() => {
+    if (!isRangeMode || loading || !dirtyPreview || selectedStaffId === null || !storeMapService.previewCommissionShifts) {
+      setPreviewingDate(null);
+      return;
+    }
+    const targetDate = dirtyPreview.date;
+    const day = rangeDaysRef.current.find((d) => d.date === targetDate);
+    if (!day || !day.slots.length) {
+      setPreviewingDate(null);
+      return;
+    }
+    let payload: Parameters<NonNullable<typeof storeMapService.previewCommissionShifts>>[2];
+    try {
+      payload = day.slots.map((d) => {
+        if (!d.hour_from || !d.hour_to || d.hour_from >= d.hour_to) {
+          throw new Error("invalid_hours");
+        }
+        if (!d.is_warehouse && !d.is_cashier && !d.allocations.length && !d.rack_ids.length) {
+          throw new Error("empty_scope");
+        }
+        return serializeDraft(d, false);
+      });
+    } catch {
+      setPreviewingDate(null);
+      return;
+    }
+
+    let cancelled = false;
+    setPreviewingDate(targetDate);
+    const timer = window.setTimeout(() => {
+      void storeMapService
+        .previewCommissionShifts?.(branch, targetDate, payload, selectedStaffId)
+        .then((res) => {
+          if (cancelled) return;
+          setRangeDays((cur) =>
+            cur.map((d) =>
+              d.date === targetDate
+                ? {
+                    ...d,
+                    preview: {
+                      has_sales: res.has_sales,
+                      day_total: res.by_staff[String(selectedStaffId)] ?? null,
+                      by_shift: res.by_shift ?? [],
+                    },
+                  }
+                : d,
+            ),
+          );
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setPreviewingDate((cur) => (cur === targetDate ? null : cur));
+        });
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [branch, dirtyPreview, isRangeMode, loading, selectedStaffId]);
+
+  const touchRangeDay = (dayDate: string) => {
+    setDirtyPreview((cur) => ({ date: dayDate, seq: (cur?.seq ?? 0) + 1 }));
+  };
+
   const makeDefaultDraft = (staffObj: ShiftsResponse["staff"][number]): DraftShift => ({
     key: nextKey(),
     staff_id: staffObj.id,
@@ -256,6 +327,7 @@ export function ShiftsPanel() {
       setRangeDays((cur) =>
         cur.map((day) => (day.date === dayDate ? { ...day, slots: [...day.slots, nextDraft] } : day)),
       );
+      touchRangeDay(dayDate);
     }
   };
 
@@ -266,6 +338,7 @@ export function ShiftsPanel() {
     setRangeDays((cur) =>
       cur.map((day) => (day.date === dayDate ? { ...day, slots: [makeDefaultDraft(staffObj)] } : day)),
     );
+    touchRangeDay(dayDate);
   };
 
   const copyPrevRangeDay = (dayDate: string, prevSlots: DraftShift[]) => {
@@ -276,10 +349,12 @@ export function ShiftsPanel() {
       rack_ids: [...s.rack_ids],
     }));
     setRangeDays((cur) => cur.map((day) => (day.date === dayDate ? { ...day, slots: cloned } : day)));
+    touchRangeDay(dayDate);
   };
 
   const clearRangeDay = (dayDate: string) => {
-    setRangeDays((cur) => cur.map((day) => (day.date === dayDate ? { ...day, slots: [] } : day)));
+    setRangeDays((cur) => cur.map((day) => (day.date === dayDate ? { ...day, slots: [], preview: null } : day)));
+    setDirtyPreview((cur) => (cur?.date === dayDate ? null : cur));
   };
 
   const deleteSlot = (key: string, dayDate: string | null = null) => {
@@ -289,6 +364,7 @@ export function ShiftsPanel() {
       setRangeDays((cur) =>
         cur.map((day) => (day.date === dayDate ? { ...day, slots: day.slots.filter((x) => x.key !== key) } : day)),
       );
+      touchRangeDay(dayDate);
     }
   };
 
@@ -317,6 +393,7 @@ export function ShiftsPanel() {
           day.date === dayDate ? { ...day, slots: day.slots.map((d) => (d.key === key ? fn(d) : d)) } : day,
         ),
       );
+      touchRangeDay(dayDate);
     }
   };
 
@@ -800,7 +877,9 @@ export function ShiftsPanel() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    {day.slots.length && dayPreview && !dayPreview.has_sales ? (
+                    {previewingDate === day.date ? (
+                      <span className="text-[11px] text-muted">در حال محاسبه...</span>
+                    ) : day.slots.length && dayPreview && !dayPreview.has_sales ? (
                       <span className="text-[11px] text-muted">بدون فروش در این روز</span>
                     ) : day.slots.length && dayTotal ? (
                       <div className="flex items-center gap-2 rounded-[10px] bg-sage/10 px-2.5 py-1 text-[12px] font-extrabold text-sage">

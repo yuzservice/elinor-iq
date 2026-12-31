@@ -184,10 +184,11 @@ export const storeMapService = {
       line_allocations: { line_id: number; share_percent: number }[];
       rack_ids: number[];
     }[],
+    staffId?: number,
   ) =>
     api<ShiftsPreviewResponse>(queryPath("/store-map/commission/shifts/preview/", { branch }), {
       method: "POST",
-      body: JSON.stringify({ branch, date, shifts }),
+      body: JSON.stringify(staffId != null ? { branch, date, shifts, staff_id: staffId } : { branch, date, shifts }),
     }),
   commissionShiftsRange: (branch: string, staffId: number, from: string, to: string) =>
     api<StaffShiftsRangeResponse>(

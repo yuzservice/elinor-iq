@@ -614,7 +614,54 @@ describe("ShiftsPanel product-category lines", () => {
 
     const pctInput = host.querySelector('input[aria-label="درصد سهم رگال راست سالن"]') as HTMLInputElement;
     expect(pctInput.value).toBe("100");
+    mocks.previewCommissionShifts.mockResolvedValue({
+      branch: "SARI",
+      date: "2026-12-01",
+      has_sales: true,
+      by_staff: {
+        "5": {
+          staff_id: 5,
+          units: 6,
+          revenue_share: 7_500_000,
+          rack_commission: 75_000,
+          invoices: 0,
+          cashier_commission: 0,
+          total_commission: 75_000,
+        },
+      },
+      by_shift: [
+        {
+          staff_id: 5,
+          units: 6,
+          revenue_share: 7_500_000,
+          rack_commission: 75_000,
+          invoices: 0,
+          cashier_commission: 0,
+          total_commission: 75_000,
+        },
+      ],
+    });
     act(() => setInputValue(pctInput, "50"));
+
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.previewCommissionShifts).toHaveBeenCalledTimes(1);
+    expect(mocks.previewCommissionShifts).toHaveBeenCalledWith(
+      "SARI",
+      "2026-12-01",
+      [
+        expect.objectContaining({
+          staff_id: 5,
+          line_allocations: [{ line_id: 1, share_percent: 50 }],
+        }),
+      ],
+      5,
+    );
+    expect(host.textContent).toContain("کل روز: ۷۵٬۰۰۰ تومان");
 
     const saveBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.includes("ذخیره تغییرات"))!;
     await act(async () => {
