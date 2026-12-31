@@ -560,9 +560,11 @@ export function SettingsPage() {
                   <Field
                     label="نتیجه آخرین اجرا"
                     value={
-                      data.levels_export?.last_status
-                        ? `${toFaDigits(data.levels_export.updated_count || 0)} آپدیت · ${toFaDigits(data.levels_export.errors_count || 0)} خطا`
-                        : "—"
+                      data.levels_export?.running && (data.levels_export?.total_batches || 0) > 0
+                        ? `دسته ${toFaDigits(data.levels_export.batches || 0)} از ${toFaDigits(data.levels_export.total_batches || 0)} · ${toFaDigits(data.levels_export.updated_count || 0)} آپدیت`
+                        : data.levels_export?.last_status
+                          ? `${toFaDigits(data.levels_export.updated_count || 0)} آپدیت · ${toFaDigits(data.levels_export.errors_count || 0)} خطا`
+                          : "—"
                     }
                   />
                 </div>

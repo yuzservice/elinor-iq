@@ -283,7 +283,7 @@ def _customer_channel_counts(customer_ids=None):
     """Return (online_counts, pos_counts) dicts keyed by customer_id."""
     order_qs = Order.objects.filter(customer_id__isnull=False).exclude(status__in=_EXCLUDED_ONLINE_STATUSES)
     pos_qs = PosSale.objects.filter(customer_id__isnull=False, deleted_at__isnull=True, is_cancelled=False, type="sell")
-    if customer_ids is not None:
+    if customer_ids is not None and len(customer_ids) <= 5000:
         order_qs = order_qs.filter(customer_id__in=customer_ids)
         pos_qs = pos_qs.filter(customer_id__in=customer_ids)
     online_counts = dict(order_qs.values("customer_id").annotate(c=Count("id")).values_list("customer_id", "c"))
@@ -300,6 +300,7 @@ def export_customer_levels(
     dry_run=True,
     include_no_purchase=True,
     mapping=None,
+    on_progress=None,
 ):
     """Collect customer tier mappings and optionally push them in batches to Elinor."""
     active_mapping = mapping if mapping is not None else current_levels_mapping()
@@ -378,7 +379,10 @@ def export_customer_levels(
     batch_size = max(1, int(batch_size))
     batches = list(_iter_batches(payload_rows, batch_size))
     total_batches = len(batches)
+    result["total_batches"] = total_batches
     logger.info("Levels export starting: mapped=%d total_batches=%d batch_size=%d", len(payload_rows), total_batches, batch_size)
+    if on_progress:
+        on_progress(result)
     for idx, batch in enumerate(batches, start=1):
         res = active_client.push_batch(batch)
         result["batches"] += 1
@@ -394,6 +398,8 @@ def export_customer_levels(
                 result["updated_count"],
                 result["errors_count"],
             )
+            if on_progress:
+                on_progress(result)
     return result
 
 
@@ -406,6 +412,18 @@ def levels_export_configured():
         (getattr(settings, "ELINOR_LEVELS_API_URL", "") or "").strip()
         and (getattr(settings, "ELINOR_LEVELS_API_KEY", "") or "").strip()
     )
+
+
+def clear_stale_levels_runs(minutes=3):
+    cutoff = timezone.now() - timedelta(minutes=minutes)
+    for run in SyncRun.objects.filter(kind=SyncRun.KIND_LEVELS, status=SyncRun.STATUS_RUNNING):
+        report = run.report or {}
+        beat = parse_datetime(str(report.get("heartbeat") or "")) or run.started_at
+        if beat < cutoff:
+            run.status = SyncRun.STATUS_FAILED
+            run.finished_at = timezone.now()
+            run.error_message = "اجرای قبلی متوقف شده بود و بسته شد."
+            run.save(update_fields=["status", "finished_at", "error_message"])
 
 
 def run_customer_levels_export(*, client=None, batch_size=100, force=False, if_due=False):
@@ -422,25 +440,36 @@ def run_customer_levels_export(*, client=None, batch_size=100, force=False, if_d
             if timezone.now() < next_due:
                 return {"skipped": "not_due", "next_due_at": next_due.isoformat()}
 
-    stale_cutoff = timezone.now() - timedelta(minutes=30)
-    SyncRun.objects.filter(
-        kind=SyncRun.KIND_LEVELS,
-        status=SyncRun.STATUS_RUNNING,
-        started_at__lt=stale_cutoff,
-    ).update(status=SyncRun.STATUS_FAILED, finished_at=timezone.now(), error_message="Cleared stale levels export run.")
+    clear_stale_levels_runs(minutes=3)
 
     if SyncRun.objects.filter(kind=SyncRun.KIND_LEVELS, status=SyncRun.STATUS_RUNNING).exists():
         if if_due:
             return {"skipped": "already_running"}
         raise ElinorApiError("ارسال سطح مشتریان هم‌اکنون در حال اجرا است.")
 
-    run = SyncRun.objects.create(kind=SyncRun.KIND_LEVELS, status=SyncRun.STATUS_RUNNING)
+    run = SyncRun.objects.create(
+        kind=SyncRun.KIND_LEVELS,
+        status=SyncRun.STATUS_RUNNING,
+        report={"heartbeat": timezone.now().isoformat()},
+    )
+
+    def _save_progress(progress):
+        run.customers_upserted = progress["updated_count"]
+        run.requests_made = progress["batches"]
+        run.report = {
+            **progress,
+            "sample_payload": progress.get("sample_payload", [])[:5],
+            "heartbeat": timezone.now().isoformat(),
+        }
+        run.save(update_fields=["customers_upserted", "requests_made", "report"])
+
     try:
         summary = export_customer_levels(
             client=client,
             batch_size=batch_size,
             dry_run=False,
             include_no_purchase=True,
+            on_progress=_save_progress,
         )
     except Exception as exc:
         run.status = SyncRun.STATUS_FAILED

@@ -21,6 +21,7 @@ from apps.customers.operators import exclude_operator_accounts
 from apps.integrations.elinor.client import current_elinor_credentials
 from apps.integrations.elinor.level_export import (
     LEVELS_CURSOR_KEY,
+    clear_stale_levels_runs,
     levels_export_configured,
     levels_export_interval_days,
     levels_mapping_metadata,
@@ -166,6 +167,8 @@ def _levels_export_status():
         "mapped_count": report.get("mapped_count", cval.get("mapped_count", 0)),
         "updated_count": report.get("updated_count", cval.get("updated_count", 0)),
         "errors_count": report.get("errors_count", cval.get("errors_count", 0)),
+        "batches": report.get("batches", 0),
+        "total_batches": report.get("total_batches", 0),
         "error": latest.error_message if latest and latest.status == SyncRun.STATUS_FAILED else "",
         **levels_mapping_metadata(),
     }
@@ -189,6 +192,7 @@ def trigger_levels_export(request):
             {"detail": "آدرس یا توکن API ارسال سطح مشتریان در تنظیمات سرور (.env) تعریف نشده است."},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    clear_stale_levels_runs(minutes=3)
     if SyncRun.objects.filter(kind=SyncRun.KIND_LEVELS, status=SyncRun.STATUS_RUNNING).exists():
         return Response(
             {"detail": "ارسال سطح مشتریان هم‌اکنون در حال اجرا است."},
