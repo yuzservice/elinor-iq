@@ -163,6 +163,8 @@ ELINOR_SYNC_MAX_REQUESTS = int(os.environ.get("ELINOR_SYNC_MAX_REQUESTS", "900")
 ELINOR_SYNC_HOURLY_ONLINE_DETAILS_LIMIT = int(os.environ.get("ELINOR_SYNC_HOURLY_ONLINE_DETAILS_LIMIT", "250"))
 ELINOR_SYNC_HOURLY_POS_DAYS = int(os.environ.get("ELINOR_SYNC_HOURLY_POS_DAYS", "3"))
 ELINOR_SYNC_INTERVAL_SECONDS = int(os.environ.get("ELINOR_SYNC_INTERVAL_SECONDS", "3600"))
+ELINOR_LEVELS_API_URL = os.environ.get("ELINOR_LEVELS_API_URL", "")
+ELINOR_LEVELS_API_KEY = os.environ.get("ELINOR_LEVELS_API_KEY", "")
 
 # Products intelligence thresholds (docs/business-rules/products.md). Percentile rules compare within one category.
 PRODUCTS_RULES = {
