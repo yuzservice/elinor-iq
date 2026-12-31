@@ -29,6 +29,11 @@ type DraftShift = {
 type RangeDayDraft = {
   date: string;
   slots: DraftShift[];
+  preview?: {
+    has_sales: boolean;
+    day_total: ShiftPreviewStaffRow | null;
+    by_shift: ShiftPreviewStaffRow[];
+  } | null;
 };
 
 function isoShift(iso: string, deltaDays: number): string {
@@ -109,7 +114,13 @@ export function ShiftsPanel() {
     try {
       const res = await storeMapService.commissionShiftsRange(b, staffId, from, to);
       setCatalog({ staff: res.staff, lines: res.lines, racks: res.racks });
-      setRangeDays(res.days.map((day) => ({ date: day.date, slots: day.shifts.map((s) => toDraft(s, res.staff)) })));
+      setRangeDays(
+        res.days.map((day) => ({
+          date: day.date,
+          slots: day.shifts.map((s) => toDraft(s, res.staff)),
+          preview: day.preview ?? null,
+        })),
+      );
     } catch (err) {
       setRangeDays([]);
       setMessage({ text: (err as Error).message || "خطا در دریافت عملکرد بازه‌ای کارمند", bad: true });
@@ -387,7 +398,13 @@ export function ShiftsPanel() {
         shifts: day.slots.map((d) => serializeDraft(d, true)),
       }));
       const res = await storeMapService.saveCommissionShiftsRange(branch, selectedStaffId, dateFrom, dateTo, daysPayload);
-      setRangeDays(res.days.map((day) => ({ date: day.date, slots: day.shifts.map((s) => toDraft(s, res.staff)) })));
+      setRangeDays(
+        res.days.map((day) => ({
+          date: day.date,
+          slots: day.shifts.map((s) => toDraft(s, res.staff)),
+          preview: day.preview ?? null,
+        })),
+      );
       const staffName = catalog.staff.find((s) => s.id === selectedStaffId)?.name || "";
       setMessage({
         text: `تغییرات عملکرد ${staffName} از ${formatJalali(dateFrom)} تا ${formatJalali(dateTo)} ذخیره شد.`,
@@ -435,6 +452,7 @@ export function ShiftsPanel() {
     dayDate: string | null,
     staffObj: ShiftsResponse["staff"][number] | undefined,
     slotPreview: ShiftPreviewStaffRow | undefined,
+    hasSales: boolean,
     canDelete: boolean,
   ) => {
     const hasCashierOption = Boolean(staffObj?.cashier_ids?.length);
@@ -591,7 +609,7 @@ export function ShiftsPanel() {
 
           {/* Slot Preview + Delete Slot */}
           <div className="flex items-center justify-between gap-2.5 md:justify-end">
-            {preview && preview.has_sales && slotPreview ? (
+            {hasSales && slotPreview ? (
               <div className="text-left text-[11px]">
                 <div className="font-extrabold text-ink">{formatToman(slotPreview.total_commission)}</div>
                 <div className="text-[10px] text-muted">
@@ -769,6 +787,8 @@ export function ShiftsPanel() {
             const staffName = activeRangeStaff?.name || `کارمند #${selectedStaffId}`;
             const lastSlot = day.slots[day.slots.length - 1];
             const weekday = jalaliWeekday(day.date);
+            const dayPreview = day.preview;
+            const dayTotal = dayPreview?.day_total;
 
             return (
               <section key={day.date} className={CARD}>
@@ -789,6 +809,19 @@ export function ShiftsPanel() {
                   </div>
 
                   <div className="flex items-center gap-2">
+                    {day.slots.length && dayPreview && !dayPreview.has_sales ? (
+                      <span className="text-[11px] text-muted">بدون فروش در این روز</span>
+                    ) : day.slots.length && dayTotal ? (
+                      <div className="flex items-center gap-2 rounded-[10px] bg-sage/10 px-2.5 py-1 text-[12px] font-extrabold text-sage">
+                        <span>کل روز: {formatToman(dayTotal.total_commission)}</span>
+                        {dayTotal.units > 0 ? (
+                          <span className="text-[10.5px] font-semibold opacity-80">({formatNumber(dayTotal.units)} عدد)</span>
+                        ) : dayTotal.invoices > 0 ? (
+                          <span className="text-[10.5px] font-semibold opacity-80">({formatNumber(dayTotal.invoices)} فاکتور)</span>
+                        ) : null}
+                      </div>
+                    ) : null}
+
                     {day.slots.length ? (
                       <button
                         type="button"
@@ -818,8 +851,15 @@ export function ShiftsPanel() {
 
                 {day.slots.length ? (
                   <div className="flex flex-col gap-2">
-                    {day.slots.map((sh) =>
-                      renderSlotRow(sh, day.date, activeRangeStaff, undefined, day.slots.length > 1),
+                    {day.slots.map((sh, shIdx) =>
+                      renderSlotRow(
+                        sh,
+                        day.date,
+                        activeRangeStaff,
+                        dayPreview?.by_shift?.[shIdx] ?? dayTotal ?? undefined,
+                        Boolean(dayPreview?.has_sales),
+                        day.slots.length > 1,
+                      ),
                     )}
                     <button
                       type="button"
@@ -898,7 +938,14 @@ export function ShiftsPanel() {
               {/* Compact Gray Time Slots */}
               <div className="flex flex-col gap-2">
                 {group.slots.map(({ draft: sh, index: shIdx }) =>
-                  renderSlotRow(sh, null, staffObj, preview?.by_shift?.[shIdx] ?? staffTotal, group.slots.length > 1),
+                  renderSlotRow(
+                    sh,
+                    null,
+                    staffObj,
+                    preview?.by_shift?.[shIdx] ?? staffTotal,
+                    Boolean(preview?.has_sales),
+                    group.slots.length > 1,
+                  ),
                 )}
 
                 <button

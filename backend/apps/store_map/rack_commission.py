@@ -369,6 +369,77 @@ def _parse_staff_range_args(staff_id, raw_from, raw_to):
     return sid, d_from, d_to
 
 
+def _day_staff_commission_summary(branch, sid, day_date, day_shifts):
+    """Compute saved rack + cashier commission for one staff member on one day (and per-slot breakdown)."""
+    from .cashier_commission import cashier_commission_report
+
+    date_iso = day_date.isoformat()
+    params = {"branch": branch, "from": date_iso, "to": date_iso, "staff_id": str(sid), "include_unracked": "0"}
+    rack_rep = rack_commission_report(params)
+    cashier_rep = cashier_commission_report({"branch": branch, "from": date_iso, "to": date_iso, "staff_id": str(sid)})
+
+    has_sales = bool(
+        (rack_rep and rack_rep["summary"].get("total_units", 0) > 0)
+        or (cashier_rep and cashier_rep["summary"].get("invoices", 0) > 0)
+    )
+    sr = next((r for r in (rack_rep or {}).get("staff_rows", []) if r["staff_id"] == sid), None)
+    cr = next((c for c in (cashier_rep or {}).get("staff_rows", []) if c["staff_id"] == sid), None)
+    rack_comm = sr["commission"] if sr else 0
+    cash_comm = int(cr.get("commission") or 0) if cr else 0
+    day_total = {
+        "staff_id": sid,
+        "units": sr["units"] if sr else 0.0,
+        "revenue_share": sr["revenue_share"] if sr else 0,
+        "rack_commission": rack_comm,
+        "invoices": int(cr.get("invoices") or 0) if cr else 0,
+        "cashier_commission": cash_comm,
+        "total_commission": rack_comm + cash_comm,
+    }
+
+    if len(day_shifts) <= 1:
+        return {"has_sales": has_sales, "day_total": day_total, "by_shift": [dict(day_total)] if day_shifts else []}
+
+    by_shift = []
+    for s in day_shifts:
+        allocs_qs = [a for a in s.line_allocations.all() if a.line and a.line.deleted_at is None]
+        if allocs_qs:
+            allocs = [(a.line_id, a.share_percent) for a in allocs_qs]
+            line_ids = [lid for lid, _ in allocs]
+        else:
+            line_ids = [l.id for l in s.lines.all() if l.deleted_at is None]
+            if not line_ids and s.use_staff_lines:
+                line_ids = [l.id for l in s.staff.lines.all() if l.deleted_at is None]
+            allocs = [(lid, Decimal("100.00")) for lid in line_ids]
+        row = {
+            "staff_id": sid,
+            "minute_from": s.minute_from,
+            "minute_to": s.minute_to,
+            "use_staff_lines": s.use_staff_lines,
+            "line_ids": line_ids,
+            "allocs": allocs,
+            "rack_ids": [r.id for r in s.racks.all() if r.deleted_at is None],
+            "is_warehouse": s.is_warehouse,
+            "is_cashier": s.is_cashier,
+        }
+        s_rack = rack_commission_report(params, override_shifts=[row])
+        s_cash = cashier_commission_report({"branch": branch, "from": date_iso, "to": date_iso}, override_shifts=[row])
+        ssr = next((r for r in (s_rack or {}).get("staff_rows", []) if r["staff_id"] == sid), None)
+        scr = next((c for c in (s_cash or {}).get("staff_rows", []) if c["staff_id"] == sid), None)
+        s_rack_comm = ssr["commission"] if ssr else 0
+        s_cash_comm = int(scr.get("commission") or 0) if scr else 0
+        by_shift.append({
+            "staff_id": sid,
+            "units": ssr["units"] if ssr else 0.0,
+            "revenue_share": ssr["revenue_share"] if ssr else 0,
+            "rack_commission": s_rack_comm,
+            "invoices": int(scr.get("invoices") or 0) if scr else 0,
+            "cashier_commission": s_cash_comm,
+            "total_commission": s_rack_comm + s_cash_comm,
+        })
+
+    return {"has_sales": has_sales, "day_total": day_total, "by_shift": by_shift}
+
+
 def list_staff_shifts_range(branch, staff_id, raw_from, raw_to):
     sid, d_from, d_to = _parse_staff_range_args(staff_id, raw_from, raw_to)
     catalog, racks_by_line, category_line_ids = _serialize_shifts_catalog(branch)
@@ -386,13 +457,20 @@ def list_staff_shifts_range(branch, staff_id, raw_from, raw_to):
         .order_by("date", "minute_from", "id")
     )
     by_date = defaultdict(list)
+    raw_by_date = defaultdict(list)
     for s in shifts:
+        raw_by_date[s.date].append(s)
         by_date[s.date].append(_serialize_shift(s, racks_by_line, category_line_ids))
 
     days = []
     cur = d_from
     while cur <= d_to:
-        days.append({"date": cur.isoformat(), "shifts": by_date.get(cur, [])})
+        day_models = raw_by_date.get(cur, [])
+        days.append({
+            "date": cur.isoformat(),
+            "shifts": by_date.get(cur, []),
+            "preview": _day_staff_commission_summary(branch, sid, cur, day_models) if day_models else None,
+        })
         cur += timedelta(days=1)
 
     return {

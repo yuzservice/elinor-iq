@@ -550,6 +550,29 @@ describe("ShiftsPanel product-category lines", () => {
               rack_ids: [],
             },
           ],
+          preview: {
+            has_sales: true,
+            day_total: {
+              staff_id: 5,
+              units: 12,
+              revenue_share: 15_000_000,
+              rack_commission: 150_000,
+              invoices: 0,
+              cashier_commission: 0,
+              total_commission: 150_000,
+            },
+            by_shift: [
+              {
+                staff_id: 5,
+                units: 12,
+                revenue_share: 15_000_000,
+                rack_commission: 150_000,
+                invoices: 0,
+                cashier_commission: 0,
+                total_commission: 150_000,
+              },
+            ],
+          },
         },
         { date: "2026-12-02", shifts: [] },
       ],
@@ -586,6 +609,8 @@ describe("ShiftsPanel product-category lines", () => {
     expect(mocks.commissionShiftsRange).toHaveBeenCalledWith("SARI", 5, expect.any(String), expect.any(String));
     expect(host.textContent).toContain("ثبت‌شده: ۱ از ۲ روز");
     expect(host.textContent).toContain("ثبت نشده");
+    expect(host.textContent).toContain("کل روز: ۱۵۰٬۰۰۰ تومان");
+    expect(host.textContent).toContain("۱۲ عدد");
 
     const pctInput = host.querySelector('input[aria-label="درصد سهم رگال راست سالن"]') as HTMLInputElement;
     expect(pctInput.value).toBe("100");

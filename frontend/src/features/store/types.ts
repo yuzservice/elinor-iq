@@ -206,6 +206,11 @@ export type ShiftsResponse = {
 export type StaffShiftsRangeDay = {
   date: string;
   shifts: StaffShiftItem[];
+  preview?: {
+    has_sales: boolean;
+    day_total: ShiftPreviewStaffRow | null;
+    by_shift: ShiftPreviewStaffRow[];
+  } | null;
 };
 
 export type StaffShiftsRangeResponse = {
