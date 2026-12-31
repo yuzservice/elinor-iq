@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { JalaliDateField } from "../../components/JalaliDatePicker";
+import { JalaliDateField, JalaliRangeField } from "../../components/JalaliDatePicker";
 import { formatJalali, jalaliWeekday, toEnDigits, toFaDigits } from "../../lib/dates";
 import { formatNumber, formatToman, tehranTodayIso } from "../../lib/format";
 import { visibleStoreLines } from "../../lib/salesLines";
@@ -690,30 +690,21 @@ export function ShiftsPanel() {
 
             {isRangeMode ? (
               <>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11.5px] text-muted">از</span>
-                  <JalaliDateField
-                    value={dateFrom}
-                    compact
-                    onChange={(iso) => {
-                      if (!iso) return;
-                      setDateFrom(iso);
-                      if (iso > dateTo) setDateTo(iso);
-                    }}
-                  />
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11.5px] text-muted">تا</span>
-                  <JalaliDateField
-                    value={dateTo}
-                    compact
-                    onChange={(iso) => {
-                      if (!iso) return;
-                      setDateTo(iso);
-                      if (iso < dateFrom) setDateFrom(iso);
-                    }}
-                  />
-                </div>
+                <JalaliRangeField
+                  compact
+                  label="بازه"
+                  displayValue={
+                    dateFrom === dateTo
+                      ? formatJalali(dateFrom)
+                      : `${formatJalali(dateFrom)} تا ${formatJalali(dateTo)}`
+                  }
+                  from={dateFrom}
+                  to={dateTo}
+                  onChange={({ from: a, to: b }) => {
+                    if (a) setDateFrom(a);
+                    if (b) setDateTo(b);
+                  }}
+                />
                 {!loading ? (
                   <span className="rounded-lg bg-elevated px-2.5 py-1 text-[11px] font-semibold text-muted">
                     ثبت‌شده: {toFaDigits(filledRangeDays)} از {toFaDigits(rangeDays.length)} روز
