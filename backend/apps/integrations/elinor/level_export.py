@@ -376,13 +376,24 @@ def export_customer_levels(
 
     active_client = client or ElinorLevelsClient()
     batch_size = max(1, int(batch_size))
-    for batch in _iter_batches(payload_rows, batch_size):
+    batches = list(_iter_batches(payload_rows, batch_size))
+    total_batches = len(batches)
+    logger.info("Levels export starting: mapped=%d total_batches=%d batch_size=%d", len(payload_rows), total_batches, batch_size)
+    for idx, batch in enumerate(batches, start=1):
         res = active_client.push_batch(batch)
         result["batches"] += 1
         result["updated_count"] += res["updated_count"]
         result["errors_count"] += res["errors_count"]
         if res["errors"]:
             result["errors"].extend(res["errors"][:50 - len(result["errors"])])
+        if idx == 1 or idx % 10 == 0 or idx == total_batches:
+            logger.info(
+                "Levels export progress: batch=%d/%d updated=%d errors=%d",
+                idx,
+                total_batches,
+                result["updated_count"],
+                result["errors_count"],
+            )
     return result
 
 
